@@ -1193,10 +1193,11 @@ def render_data_table(
     body {{ font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
             background:transparent; color:{t['ink_primary']};
             font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1,"zero" 1; }}
-    /* A hair of top padding so the sticky header cannot sit flush against
-       the panel header rendered directly above this iframe — the two read as
-       one doubled, overlapping header row without it. */
-    .tt-scroll {{ padding-top:2px; max-height:{max_height}px; overflow:auto;
+    /* No top padding: the panel's header band above this iframe ends in its
+       own rule, so the sticky header sits flush under it. The 2px that once
+       kept the two apart showed the panel's surface as a white strip between
+       two grey header rows (Vyāpti's Daily Breadth, on a phone). */
+    .tt-scroll {{ padding-top:0; max-height:{max_height}px; overflow:auto;
                   scrollbar-width:thin; scrollbar-color:{t['ink_tertiary']} transparent; }}
     .tt-scroll::-webkit-scrollbar {{ width:9px; height:9px; }}
     .tt-scroll::-webkit-scrollbar-track {{ background:transparent; }}
