@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.7.1] — 2026-12-08
+### Added
+- **The ISIN in the Cashflows and Maturity tables.** Issuer and account do not name a bond — 15 issuers in
+  the book hold two to four bonds each — so two "Keertana Finserv · MANTHAN" rows on one date could not be
+  told apart. Both tables now carry the ISIN after the issuer, on the history rows above today too, as the
+  Positions, Issuers, Ledger and Securities tables already do. Each projected cashflow carries its ISIN
+  (`core.views.cashflow_projection`; the golden capture adds the same line to the 2.8.0 loop).
+
+---
+
 ## [3.7.0] — 2026-12-08
 ### Added
 - **History above today, in the tables themselves.** The Nearterm Cashflows table opens at a "Today" rule

@@ -138,6 +138,7 @@ def _ladder_figure(buckets):
 _COLS = (
     ("mb", "Final maturity", None),
     ("issuer", "Issuer", None),
+    ("isin", "ISIN", None),
     ("account", "Acct", None),
     ("position_face_value", "Face Value", fmt_inr),
     ("coupon_rate", "Coupon", fmt_pct),

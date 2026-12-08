@@ -201,6 +201,7 @@ def cashflow_projection(df, cf_filter='All'):  # seam
         for cf in schedule:
             cf['issuer'] = p['issuer']
             cf['account'] = p['account']
+            cf['isin'] = p['isin']          # 3.7.1: issuer and account do not name a bond (15 issuers hold several)
             all_cf.append(cf)
 
     if not all_cf:  # seam
@@ -617,8 +618,8 @@ def retired_positions(flt='All') -> pd.DataFrame:
     in the Maturity table's columns: ``mb`` (Sold / Redeemed), issuer, account, ``position_face_value``
     (the principal that came back: sale proceeds or repayments), coupon_rate, maturity_date, plus
     ``exit_date``. ``days_to_maturity`` is left empty: there is nothing left to mature."""
-    cols = ["mb", "issuer", "account", "position_face_value", "coupon_rate", "maturity_date", "days_to_maturity",
-            "exit_date"]
+    cols = ["mb", "issuer", "isin", "account", "position_face_value", "coupon_rate", "maturity_date",
+            "days_to_maturity", "exit_date"]
     secs, tx = _ledger_frames()
     if secs.empty or tx.empty:
         return pd.DataFrame(columns=cols)
@@ -639,7 +640,8 @@ def retired_positions(flt='All') -> pd.DataFrame:
         sold = units <= 1e-9
         exit_dt = pd.to_datetime((sells if sold and not sells.empty else reps if not reps.empty else g)["trade_date"]).max()
         back = float(sells["amount"].sum()) + float(reps["amount"].sum())
-        out.append({"mb": "Sold" if sold and not sells.empty else "Redeemed", "issuer": s["issuer"], "account": acct,
+        out.append({"mb": "Sold" if sold and not sells.empty else "Redeemed", "issuer": s["issuer"], "isin": s["isin"],
+                    "account": acct,
                     "position_face_value": back, "coupon_rate": s["coupon_rate"],
                     "maturity_date": pd.to_datetime(s["maturity_date"]), "days_to_maturity": float("nan"),
                     "exit_date": exit_dt})

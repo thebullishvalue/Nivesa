@@ -104,3 +104,22 @@ def test_the_table_draws_history_and_opens_at_today(book, apptest):
     assert "box.scrollTop" in docs                         # opened at the rule
     first_future = docs.index('class="today"')
     assert docs.rfind('class="past"', 0, first_future) != -1 and docs.find('class="past"', first_future) == -1
+
+
+def test_both_tables_name_the_bond_by_isin(book, apptest):
+    """Issuer and account do not name a bond — 15 issuers in the book hold several — so both tables carry
+    the ISIN, on the history rows too."""
+    from core.views import retired_positions
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('s1', ?, 'REKHA', '2026-10-01', 'Sell', -50, 1040, 52000)", (DEODAR,))
+    con.commit()
+    con.close()
+    assert retired_positions()["isin"].tolist() == ["INE000D01014"]
+    at = apptest().run()
+    for url in ("cashflows", "maturity"):
+        _goto(at, url)
+        docs = " ".join(getattr(getattr(n, "proto", None), "srcdoc", "") or "" for n in at.main)
+        assert ">ISIN</th>" in docs, url
+        assert "INE000C01013" in docs, url                               # a live bond's ISIN
+    assert "INE000D01014" in docs                                        # the retired one, above today

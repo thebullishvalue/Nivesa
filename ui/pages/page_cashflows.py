@@ -172,7 +172,7 @@ def render_cashflows_page() -> None:
         f"{fmt_inr_short(n_cpn)} of coupons and {fmt_inr_short(n_prin)} of principal. Scroll up for the last "
         f"twelve months ({fmt_inr_short(p_tot)} received), dimmed above today.",
         icon="activity", accent="cyan")
-    cols = ["date", "issuer", "account", "type", "coupon", "principal", "total"]
+    cols = ["date", "issuer", "isin", "account", "type", "coupon", "principal", "total"]
     view = pd.concat([past[cols], n12[cols]], ignore_index=True) if not past.empty else n12[cols].reset_index(drop=True)
     render_table_panel(
         view, "cashflow-nearterm",
@@ -182,7 +182,7 @@ def render_cashflows_page() -> None:
         footer=html.escape("Above today: principal as recorded; coupons worked out from what each account held on "
                            "each date (interest is not recorded), ex-interest when bought within 15 days of a coupon."),
         label_col="date",
-        col_labels={"date": "Date", "issuer": "Issuer", "account": "Acct", "type": "Type", "coupon": "Coupon",
+        col_labels={"date": "Date", "issuer": "Issuer", "isin": "ISIN", "account": "Acct", "type": "Type", "coupon": "Coupon",
                     "principal": "Principal", "total": "Total"},
         col_format={"coupon": fmt_inr, "principal": lambda v: fmt_inr(v) if v > 0 else "—", "total": fmt_inr},
     )

@@ -171,6 +171,9 @@ _INSERTS = (
 #: platform-statement reconciliation (CHANGELOG 3.5.0). ``load_original`` swaps the engine in; the one
 #: call the 2.8.0 page makes into it directly takes the same arguments core.views passes:
 FIXES = (
+    # 3.7.1: each projected cashflow carries its ISIN (core.views.cashflow_projection)
+    ("                cf['account'] = p['account']\n",
+     "                cf['account'] = p['account']\n                cf['isin'] = p['isin']\n"),
     ("                p['maturity_date'], p['amort_installment'], p['amort_months'],\n            )\n",
      "                p['maturity_date'], p['amort_installment'], p['amort_months'],\n"
      "                principal_plan=p.get('principal_plan'), coupon_day=_day(p.get('coupon_day')),\n"
