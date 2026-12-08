@@ -15,13 +15,14 @@ positions engine's totals; nothing here computes.
 from __future__ import annotations
 
 import html
+from datetime import date
 
 import pandas as pd
 import plotly.graph_objects as go
 
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
 from core.views import (cashflow_projection, cashflow_totals, is_empty_book, matured_mask, maturity_ladder,
-                        maturity_rows, nearterm_cashflows, next_maturities, principal_ladder)
+                        maturity_rows, nearterm_cashflows, next_maturities, principal_ladder, retired_positions)
 from ui.book import load_book
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_sub_header, render_table_panel
@@ -178,10 +179,19 @@ def render_maturity_page() -> None:
     render_sub_header("Bond by bond")
     rows = maturity_rows(mat_df)
     view = rows[[c for c, _h, _f in _COLS]].reset_index(drop=True)
+    # Above today: positions that have left the book (every bond sold, or the whole face repaid), oldest
+    # exit first, with the principal that came back — dimmed, one scroll up (3.7.0).
+    gone = retired_positions(acct)
+    if not gone.empty:
+        gone = gone.assign(mb=[f"{m} {d:%d %b %Y}" for m, d in zip(gone["mb"], gone["exit_date"])])
+        view = pd.concat([gone[[c for c, _h, _f in _COLS]], view], ignore_index=True)
     view["maturity_date"] = pd.to_datetime(view["maturity_date"])
     render_table_panel(
         view, "maturity-rows",
-        context=f"{scope} · {plural(len(view), 'position')} · by final maturity, soonest first within a bucket",
+        past_rows=len(gone),
+        today_label=f"Today · {date.today():%d %b %Y} · left the book above, held below",
+        context=f"{scope} · {plural(len(view) - len(gone), 'position')} · by final maturity, soonest first within a "
+                f"bucket" + (f" · {len(gone)} retired above" if len(gone) else ""),
         label_col="issuer",
         col_labels={c: h for c, h, _f in _COLS},
         col_format={c: f for c, _h, f in _COLS if f is not None},

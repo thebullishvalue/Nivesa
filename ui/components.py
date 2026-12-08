@@ -1061,6 +1061,8 @@ def render_data_table(
     row_height: int = 30,
     col_format: "dict[str, object] | None" = None,
     keep: str = "last",
+    past_rows: int = 0,
+    today_label: str = "",
 ) -> None:
     """Render a DataFrame as the app's one institutional table.
 
@@ -1098,6 +1100,10 @@ def render_data_table(
         colouring. A missing value still renders "—".
     keep : with ``max_rows``, keep the ``"last"`` rows (time-ascending tables) or
         the ``"first"`` (newest-first ledgers).
+    past_rows : the first ``past_rows`` rows are history: drawn dimmed, above a "today" rule
+        (``today_label``), and the table opens scrolled to that rule — the rows from today on are
+        the default view, the history is one scroll up. The visible height is sized to the rows from
+        today on, so the history never shows unasked.
     """
     if df is None or getattr(df, "empty", True):
         st.markdown('<div class="panel-state">No rows to display.</div>',
@@ -1167,21 +1173,31 @@ def render_data_table(
                 pass
         return text
 
+    past_rows = max(0, min(int(past_rows or 0), len(view)))
+    n_cols = len(cols) + (1 if show_index else 0)
     body_rows = []
-    for idx, row in view.iterrows():
+    for i, (idx, row) in enumerate(view.iterrows()):
+        if past_rows and i == past_rows:
+            body_rows.append(f'<tr class="today"><td colspan="{n_cols}">{html_mod.escape(today_label or "Today")}</td></tr>')
         tds = []
         if show_index:
             tds.append(f'<td class="lbl">{_fmt_cell(idx, precision)}</td>')
         for c in cols:
             cls = "num" if c in numeric_cols and c != label_col else "lbl" if c == label_col else "txt"
             tds.append(f'<td class="{cls}">{_value_html(c, row[c])}</td>')
-        body_rows.append(f"<tr>{''.join(tds)}</tr>")
+        attr = ' class="past"' if i < past_rows else ""
+        body_rows.append(f"<tr{attr}>{''.join(tds)}</tr>")
+    if past_rows and past_rows == len(view):          # nothing from today on: the rule closes the history
+        body_rows.append(f'<tr class="today"><td colspan="{n_cols}">{html_mod.escape(today_label or "Today")}</td></tr>')
 
     n_rows = len(view)
     _HEADER_H = 30                      # sticky header row, matches the CSS above
     _pad_v = max(0.0, (row_height - 17.5) / 2)   # 16.5px line box + 1px row rule
-    content_h = _HEADER_H + n_rows * row_height + 4
-    iframe_h = min(content_h, max_height)
+    _RULE_H = 24 if past_rows else 0    # the "today" rule
+    content_h = _HEADER_H + n_rows * row_height + _RULE_H + 4
+    # With history, the visible height is the rows from today on (the history is above the fold).
+    shown_h = _HEADER_H + max(n_rows - past_rows, 3) * row_height + _RULE_H + 4 if past_rows else content_h
+    iframe_h = min(content_h, shown_h, max_height)
 
     # The iframe cannot see the app's stylesheet, so the design tokens it needs
     # are restated here as literals (see _TABLE_TOKENS_*). Values below mirror
@@ -1236,11 +1252,30 @@ def render_data_table(
     tbody td.num {{ text-align:right; }}
     tbody td.lbl {{ font-weight:600; color:{t['ink_primary']}; }}
     tbody td.txt {{ color:{t['ink_tertiary']}; }}
+    /* History above the "today" rule: the same rows, quieter — read on purpose, never mistaken for
+       what is still to come. */
+    tbody tr.past td {{ opacity:0.5; }}
+    tbody tr.past td.lbl {{ font-weight:500; }}
+    tbody tr.today td {{ padding:0.3rem 0.75rem; font-size:0.5625rem; font-weight:600; letter-spacing:0.12em;
+                         text-transform:uppercase; color:{t['ink_tertiary']}; background:{t['header_a']};
+                         border-top:1px solid {t['border']}; border-bottom:1px solid {t['border']}; }}
+    tbody tr.today:hover {{ background:transparent; }}
     </style></head><body>
     <div class="tt-scroll"><table>
     <thead><tr>{_header_cells()}</tr></thead>
     <tbody>{''.join(body_rows)}</tbody>
-    </table></div></body></html>"""
+    </table></div>
+    <script>
+    // Open at today: the rule sits just under the sticky header; the history is one scroll up.
+    (function () {{
+      var rule = document.querySelector('tr.today'), box = document.querySelector('.tt-scroll');
+      if (!rule || !box) return;
+      var head = document.querySelector('thead');
+      function go() {{ box.scrollTop = Math.max(0, rule.offsetTop - (head ? head.offsetHeight : 0)); }}
+      go(); window.addEventListener('load', go);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(go);
+    }})();
+    </script></body></html>"""
 
     # +8: the panel pads the table's element container by --s2 (8px) under its
     # header (theme.css); the container's height is the one given here, so the

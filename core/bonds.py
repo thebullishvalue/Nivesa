@@ -47,6 +47,12 @@ def _coupon_grid(maturity, months, after, coupon_day=None):
     return dates
 
 
+#: Days before a coupon its record date falls (SEBI's standard 15). A coupon whose record date would fall
+#: before the bond was issued cannot be paid on its own: the issuer pays that short first stub with the
+#: next coupon (verified on the platform statements: 8- and 10-day stubs paid as 39- and 41-day coupons).
+RECORD_DAYS = 15
+
+
 def _coupon_periods(maturity, months, after, coupon_day=None, issue=None):
     """[(start, end)] for every coupon date `end` after `after`, oldest first; `start` is the coupon
     date before it (the one at or before `after` for the first). No period starts before ``issue``:
@@ -54,13 +60,23 @@ def _coupon_periods(maturity, months, after, coupon_day=None, issue=None):
     ends = sorted(_coupon_grid(maturity, months, after, coupon_day))
     if issue is not None:
         ends = [e for e in ends if e > issue]
+        # a first coupon too close to issue to have a record date is paid with the next one
+        if len(ends) > 1 and (ends[0] - issue).days < RECORD_DAYS and _first_after(maturity, months, issue, coupon_day) == ends[0]:
+            ends = ends[1:]
     if not ends:
         return []
     first = prev_coupon_date(maturity, None, ends[0] - relativedelta(days=1), months=months, coupon_day=coupon_day)
     starts = [first] + ends[:-1]
     if issue is not None:
-        starts = [max(s, issue) for s in starts]
+        starts = [max(s, issue) if (s - issue).days >= RECORD_DAYS or s <= issue else issue for s in starts[:1]] + \
+                 [max(s, issue) for s in starts[1:]]
     return list(zip(starts, ends))
+
+
+def _first_after(maturity, months, issue, coupon_day=None):
+    """The first coupon date on the grid after ``issue``."""
+    grid = _coupon_grid(maturity, months, issue, coupon_day)
+    return min(grid) if grid else None
 
 
 def coupon_fraction(start, end, convention):
@@ -152,6 +168,8 @@ def accrued_at(balance, coupon_rate, frequency, maturity_str, as_of, day_count="
     pc = prev_coupon_date(maturity_str, frequency, as_of, coupon_day=coupon_day)
     if issue is not None:
         pc = max(pc, issue)
+        if pc > issue and (pc - issue).days < RECORD_DAYS:
+            pc = issue          # a merged first stub (see RECORD_DAYS): interest has run since issue
     return balance * coupon_rate * coupon_fraction(pc, as_of, day_count)
 
 def calc_accrued_interest(face_value, coupon_rate, frequency, day_count="Actual/365", last_coupon_date=None, maturity_date=None):

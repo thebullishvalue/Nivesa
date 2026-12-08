@@ -23,7 +23,7 @@ Appearance, pinned to the rail's foot on a desktop at least 1000px tall and the 
 |---|---|---|
 | — | **Overview** | What do we hold, and what does it earn? Cost, yield, coupon income, duration and composition; capital allocation by account; where the book sits by maturity. |
 | Analytics | **Positions** | What exactly do we hold? Every position, with export. |
-| | **Cashflows** | What comes in, and when? Future coupons and principal, month by month (the window looks forward), and every payment in the next twelve months. |
+| | **Cashflows** | What comes in, and when? Future coupons and principal, month by month (the window looks forward), and every payment in the next twelve months — with the last twelve months above it, dimmed, one scroll up. |
 | | **Maturity** | When does capital come back? Principal by when it is repaid (instalments on their own dates), average life against final maturity, and every bond by final maturity. |
 | | **Issuers** | Where is the book concentrated? Issuer weights (amber at 5% of cost, red at 10%) and issuer detail. |
 | Operations | **Record Transaction** | Buy, Sell, Interest Receipt, Principal Repayment. |

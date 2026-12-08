@@ -115,7 +115,8 @@ def test_cashflows_page_cards_are_the_golden_values_per_account(apptest, frozen,
     ctx = _contexts(md)
     assert any(c.startswith(f"{_scope(acct)} · 6M · ") for c in ctx), ctx
     n12 = len(g["nearterm"])
-    assert f"{_scope(acct)} · next 12 months · {n12} payment{'s' if n12 != 1 else ''}" in ctx
+    assert any(c.startswith(f"{_scope(acct)} · next 12 months · {n12} payment{'s' if n12 != 1 else ''} · ")
+               and c.endswith(" in the last 12 above") for c in ctx), ctx
     assert ('<span class="k">Window</span>' in md)
 
 

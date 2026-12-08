@@ -22,6 +22,7 @@ import pandas as pd
 from core.bonds import calc_days_to_maturity, generate_amortizing_schedule
 from core.book import MATURITY_BUCKET_ORDER, _maturity_bucket, get_transaction_ledger_dataframe
 from core.db import db_query
+from core.config import FREQ_MAP
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
 
 __all__ = [
@@ -29,7 +30,7 @@ __all__ = [
     "maturity_ladder", "maturity_rows", "cashflow_projection", "cashflow_totals", "nearterm_cashflows",
     "issuer_detail", "ledger_tab", "ledger_page", "securities_master", "account_options",
     "allocation_by_bucket", "matured_mask", "maturing_soon", "tape_items", "command_bar", "book_notices",
-    "is_empty_book", "due_repayment_notices", "principal_ladder",
+    "is_empty_book", "due_repayment_notices", "principal_ladder", "past_cashflows", "retired_positions",
     "FORWARD_WINDOW_MONTHS", "forward_window_end", "in_forward_window", "CONCENTRATION_CAUTION",
     "CONCENTRATION_DANGER", "concentration_tier", "top_issuers", "top_share", "next_maturities",
 ]
@@ -537,3 +538,111 @@ def principal_ladder(df, flt='All'):
     t = pd.DataFrame(rows, columns=["mb", "Cost", "Face", "pos"])
     present = [b for b in MATURITY_BUCKET_ORDER if (t['mb'] == b).any()]
     return t.groupby('mb').agg(Cost=('Cost', 'sum'), Face=('Face', 'sum'), N=('pos', 'nunique')).reindex(present)
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# HISTORY (3.7.0): what the book has already paid, and what has left it
+# ═══════════════════════════════════════════════════════════════════════
+
+def _ledger_frames():
+    """(securities with their terms, transactions) — the raw ledger the history is read from."""
+    from core.schedule import coupon_days
+    secs = db_query("SELECT s.bond_id, s.issuer, s.isin, s.maturity_date, s.frequency, s.coupon_rate, s.face_value, "
+                    "m.day_count, m.issue_date FROM securities s LEFT JOIN security_metadata m USING (bond_id)")
+    tx = db_query("SELECT bond_id, account, trade_date, transaction_type, units, price, amount FROM transactions")
+    if not secs.empty:
+        days = coupon_days()
+        secs["coupon_day"] = secs["bond_id"].map(days)
+    return secs, tx
+
+
+def past_cashflows(flt='All', days: int = 365) -> pd.DataFrame:
+    """Every payment the book received in the last ``days`` days, oldest first, in the Nearterm table's
+    columns (date, issuer, account, type, coupon, principal, total).
+
+    Principal is what the ledger records (each Principal_Repayment). Coupons are not recorded, so each is
+    worked out the way the projections are (core.bonds): on the bonds the account held on its date, at
+    the face per bond that period carried, for the actual days it covers on the bond's interest day."""
+    from core.bonds import RECORD_DAYS, _coupon, _coupon_periods
+    from dateutil.relativedelta import relativedelta
+    cols = ["date", "issuer", "account", "type", "coupon", "principal", "total"]
+    secs, tx = _ledger_frames()
+    if secs.empty or tx.empty:
+        return pd.DataFrame(columns=cols)
+    today, start = date.today(), date.today() - timedelta(days=days)
+    if flt != 'All':
+        tx = tx[tx["account"] == flt]
+    tx = tx.assign(trade_date=pd.to_datetime(tx["trade_date"]).dt.date)
+    out = []
+    for (bid, acct), g in tx.groupby(["bond_id", "account"]):
+        s = secs[secs["bond_id"] == bid]
+        if s.empty:
+            continue
+        s = s.iloc[0]
+        freq = FREQ_MAP.get(s["frequency"], 1)
+        mat = pd.to_datetime(s["maturity_date"]).date()
+        lots = [(d, u) for d, t, u in zip(g["trade_date"], g["transaction_type"], g["units"]) if t in ("Buy", "Sell")]
+        if not lots:
+            continue
+        reps = [(d, p, a) for d, t, p, a in zip(g["trade_date"], g["transaction_type"], g["price"], g["amount"])
+                if t == "Principal_Repayment"]
+        issue = pd.to_datetime(s["issue_date"]).date() if pd.notna(s["issue_date"]) else None
+        cday = _day(s["coupon_day"])
+        dc = s["day_count"] if pd.notna(s["day_count"]) else "Actual/365"
+        first = min(d for d, _u in lots)
+        rows = {}
+        for ps, d in _coupon_periods(mat, 12 // freq, max(first, start) - relativedelta(days=1), cday, issue):
+            if d > today or d < start:
+                continue
+            # the record date: bonds settled within RECORD_DAYS of the coupon go ex-interest — the seller
+            # is paid that coupon, so it is not in this account's history
+            held = sum(u for td, u in lots if td <= d - timedelta(days=RECORD_DAYS))
+            face_pu = float(s["face_value"]) + sum(p for rd, p, _a in reps if rd >= d)
+            if held > 1e-9 and face_pu > 0:
+                rows.setdefault(d, [0.0, 0.0])[0] += _coupon(held * face_pu, s["coupon_rate"], freq, ps, d, dc)
+        for rd, _p, a in reps:
+            if start <= rd <= today:
+                rows.setdefault(rd, [0.0, 0.0])[1] += float(a)
+        for d, (c, p) in rows.items():
+            kind = "Coupon + Principal" if c and p else ("Principal" if p else "Coupon")
+            out.append({"date": pd.Timestamp(d), "issuer": s["issuer"], "account": acct, "type": kind,
+                        "coupon": c, "principal": p, "total": c + p, "isin": s["isin"]})
+    if not out:
+        return pd.DataFrame(columns=cols + ["isin"])
+    return pd.DataFrame(out)[cols + ["isin"]].sort_values(["date", "issuer", "account"]).reset_index(drop=True)
+
+
+def retired_positions(flt='All') -> pd.DataFrame:
+    """Positions that have left the book — every bond sold, or its whole face repaid — oldest exit first,
+    in the Maturity table's columns: ``mb`` (Sold / Redeemed), issuer, account, ``position_face_value``
+    (the principal that came back: sale proceeds or repayments), coupon_rate, maturity_date, plus
+    ``exit_date``. ``days_to_maturity`` is left empty: there is nothing left to mature."""
+    cols = ["mb", "issuer", "account", "position_face_value", "coupon_rate", "maturity_date", "days_to_maturity",
+            "exit_date"]
+    secs, tx = _ledger_frames()
+    if secs.empty or tx.empty:
+        return pd.DataFrame(columns=cols)
+    if flt != 'All':
+        tx = tx[tx["account"] == flt]
+    out = []
+    for (bid, acct), g in tx.groupby(["bond_id", "account"]):
+        s = secs[secs["bond_id"] == bid]
+        trades = g[g["transaction_type"].isin(["Buy", "Sell"])]
+        if s.empty or trades.empty:
+            continue
+        s = s.iloc[0]
+        units = trades["units"].sum()
+        sells = g[g["transaction_type"] == "Sell"]
+        reps = g[g["transaction_type"] == "Principal_Repayment"]
+        if units > 1e-9 and float(s["face_value"]) > 1e-6:
+            continue                                               # still held: a live position
+        sold = units <= 1e-9
+        exit_dt = pd.to_datetime((sells if sold and not sells.empty else reps if not reps.empty else g)["trade_date"]).max()
+        back = float(sells["amount"].sum()) + float(reps["amount"].sum())
+        out.append({"mb": "Sold" if sold and not sells.empty else "Redeemed", "issuer": s["issuer"], "account": acct,
+                    "position_face_value": back, "coupon_rate": s["coupon_rate"],
+                    "maturity_date": pd.to_datetime(s["maturity_date"]), "days_to_maturity": float("nan"),
+                    "exit_date": exit_dt})
+    if not out:
+        return pd.DataFrame(columns=cols)
+    return pd.DataFrame(out)[cols].sort_values("exit_date").reset_index(drop=True)

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.7.0] — 2026-12-08
+### Added
+- **History above today, in the tables themselves.** The Nearterm Cashflows table opens at a "Today" rule
+  with the next twelve months below it, as before; scrolled up, the last twelve months of payments sit
+  above the rule, dimmed. The Maturity table does the same with the positions that have left the book —
+  every bond sold, or the whole face repaid — with when they left and the principal that came back. The
+  table's visible height is the rows from today on, so the history is never in the way.
+- **Past payments as the platforms paid them.** Principal is what the ledger records. Coupons are not
+  recorded, so each is worked out on the bonds the account held on its date, at the face per bond of its
+  period, for its actual days — and a purchase settled within 15 days of a coupon (after the record date)
+  misses it, the seller is paid. Checked against the four platform statements: Jun–Nov 2026, Rs 9,65,714.52
+  against Rs 9,65,714.53, no month off.
+### Fixed
+- **A short first stub is paid with the next coupon.** A first coupon falling fewer than 15 days after issue
+  has no record date of its own; issuers pay it with the following coupon (Share India's 41-day and
+  Unifinz's 39-day first coupons). Projections, yield and the history now do the same, and a buyer's accrued
+  interest runs from issue across the merged stub.
+
+---
+
 ## [3.6.5] — 2026-12-04 — *Every number signed with a minus*
 ### Fixed
 - **Every signed number carries the typographic minus** (−0.97, not -0.97), as the family writes them. It

@@ -17,13 +17,15 @@ Every figure comes from ``core.views`` (``cashflow_projection``, ``cashflow_tota
 from __future__ import annotations
 
 import html
+from datetime import date
 
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
 from core.formatting import fmt_inr, fmt_inr_short
 from core.views import (FORWARD_WINDOW_MONTHS, cashflow_projection, cashflow_totals, forward_window_end,
-                        in_forward_window, is_empty_book, nearterm_cashflows)
+                        in_forward_window, is_empty_book, nearterm_cashflows, past_cashflows)
 from ui.book import load_book
 from ui.components import WINDOWS, panel, render_chart_panel, render_empty_state, render_kpi_strip
 from ui.components import render_section_header, render_table_panel
@@ -157,20 +159,28 @@ def render_cashflows_page() -> None:
                            window=True)
 
     n12 = nearterm_cashflows(cdf)
-    if n12.empty:
+    past = past_cashflows(acct)
+    if n12.empty and past.empty:
         render_section_header("Nearterm Cashflows", "Nothing is due in the next twelve months.", icon="activity",
                               accent="cyan")
         return
-    n_cpn, n_prin, n_tot = cashflow_totals(n12)
+    n_cpn, n_prin, n_tot = cashflow_totals(n12) if not n12.empty else (0.0, 0.0, 0.0)
+    p_tot = float(past["total"].sum()) if not past.empty else 0.0
     render_section_header(
         "Nearterm Cashflows",
         f"Every payment due in the next twelve months, soonest first: {fmt_inr_short(n_tot)} — "
-        f"{fmt_inr_short(n_cpn)} of coupons and {fmt_inr_short(n_prin)} of principal.",
+        f"{fmt_inr_short(n_cpn)} of coupons and {fmt_inr_short(n_prin)} of principal. Scroll up for the last "
+        f"twelve months ({fmt_inr_short(p_tot)} received), dimmed above today.",
         icon="activity", accent="cyan")
-    view = n12[["date", "issuer", "account", "type", "coupon", "principal", "total"]].reset_index(drop=True)
+    cols = ["date", "issuer", "account", "type", "coupon", "principal", "total"]
+    view = pd.concat([past[cols], n12[cols]], ignore_index=True) if not past.empty else n12[cols].reset_index(drop=True)
     render_table_panel(
         view, "cashflow-nearterm",
-        context=f"{scope} · next 12 months · {plural(len(view), 'payment')}",
+        context=f"{scope} · next 12 months · {plural(len(n12), 'payment')} · {len(past)} in the last 12 above",
+        past_rows=len(past),
+        today_label=f"Today · {date.today():%d %b %Y} · received above, due below",
+        footer=html.escape("Above today: principal as recorded; coupons worked out from what each account held on "
+                           "each date (interest is not recorded), ex-interest when bought within 15 days of a coupon."),
         label_col="date",
         col_labels={"date": "Date", "issuer": "Issuer", "account": "Acct", "type": "Type", "coupon": "Coupon",
                     "principal": "Principal", "total": "Total"},

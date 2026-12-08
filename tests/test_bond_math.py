@@ -218,11 +218,17 @@ def test_month_end_interest_day_clips_to_short_months():
     assert [round(c["coupon"], 2) for c in s[1:]] == [8493.15, 7671.23, 3287.67]
 
 
-def test_no_interest_before_issue():
-    """Issued 31 Jul, pays on the 10th: the first coupon covers 31 Jul - 10 Aug, not 10 Jul - 10 Aug."""
+def test_no_interest_before_issue_and_a_short_first_stub_rides_with_the_next_coupon():
+    """Issued 31 Jul, pays on the 10th. Interest runs from issue, never before; and 10 Aug is too close to
+    issue to have a record date (15 days before), so the 10-day stub is paid with the September coupon:
+    41 days on 10 Sep — Share India's statement, 50 bonds of Rs 10,000 at 10.5%: 5,897.26."""
     s = bonds.generate_cashflow_schedule(10000, 0.105, "Monthly", "2028-08-10", units=50, as_of=_dt.date(2026, 8, 1),
                                          coupon_dc="Actual/Actual", issue_date=_dt.date(2026, 7, 31))
-    assert str(s[0]["date"]) == "2026-08-10" and round(s[0]["coupon"], 2) == round(500000 * 0.105 * 10 / 365, 2)
+    assert str(s[0]["date"]) == "2026-09-10" and round(s[0]["coupon"], 2) == 5897.26
+    # a stub of 15 days or more has its own record date and is paid on its own date
+    s = bonds.generate_cashflow_schedule(10000, 0.105, "Monthly", "2028-08-10", units=50, as_of=_dt.date(2026, 7, 20),
+                                         coupon_dc="Actual/Actual", issue_date=_dt.date(2026, 7, 20))
+    assert str(s[0]["date"]) == "2026-08-10" and round(s[0]["coupon"], 2) == round(500000 * 0.105 * 21 / 365, 2)
 
 
 def test_each_lot_earns_coupons_only_while_held(today):
