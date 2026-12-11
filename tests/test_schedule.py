@@ -354,3 +354,37 @@ def test_a_bond_repaid_in_full_leaves_the_book(book):
     assert sch.record_due(sch.due_unrecorded(D(2026, 11, 24)))[0]
     df, totals = get_positions_dataframe()
     assert CEDAR not in set(df["bond_id"]) and totals["Num Positions"] == len(df)
+
+
+# ── 3.7.3: a step-down recorded for one holder is due to every holder ────────
+def test_one_holders_redemption_makes_the_others_due(book):
+    """Alder is a bullet held by REKHA 20, HEMANG 10, MANTHAN 5. REKHA's redemption at maturity steps the
+    bond's face to zero for all; HEMANG and MANTHAN are listed as due, not silently retired, and recording
+    them retires every position with what each was repaid."""
+    import sqlite3
+    from core.book import get_positions_dataframe
+    from core.views import retired_positions
+    ALDER = fixture_book._bid(1)
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('r1', ?, 'REKHA', '2026-11-20', 'Principal_Repayment', 0, 1000, 20000)", (ALDER,))
+    from core.db import claim_face_adjustment
+    claim_face_adjustment(con.cursor(), ALDER, "2026-11-20", "r1", 1000.0)
+    con.commit()
+    con.close()
+    due = sch.due_unrecorded(D(2026, 11, 24))
+    a = due[due["bond_id"] == ALDER]
+    assert sorted(zip(a["account"], a["units"], a["amount"])) == [("HEMANG", 10.0, 10000.0), ("MANTHAN", 5.0, 5000.0)]
+    assert set(retired_positions()["account"]) == {"REKHA"}          # the others are due, not redeemed
+    assert sch.record_due(a)[0]
+    assert sch.due_unrecorded(D(2026, 11, 24)).empty
+    df, _t = get_positions_dataframe()
+    assert ALDER not in set(df["bond_id"])
+    r = retired_positions()
+    assert sorted(zip(r["account"], r["position_face_value"])) == [("HEMANG", 10000.0), ("MANTHAN", 5000.0), ("REKHA", 20000.0)]
+
+
+def test_a_scheduled_instalment_and_its_recorded_step_are_one_instalment(book):
+    """Cedar's schedule and its recorded step-downs fall on the same dates: each is counted once."""
+    sch.replace_schedule(CEDAR, [(D(2025, 6, 10), 100), (D(2026, 6, 10), 100), (D(2028, 12, 10), 800)])
+    assert sch.due_unrecorded(D(2026, 11, 24)).empty

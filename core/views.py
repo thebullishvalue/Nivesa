@@ -637,6 +637,8 @@ def retired_positions(flt='All') -> pd.DataFrame:
         reps = g[g["transaction_type"] == "Principal_Repayment"]
         if units > 1e-9 and float(s["face_value"]) > 1e-6:
             continue                                               # still held: a live position
+        if units > 1e-9 and reps.empty:
+            continue       # the face reached zero on another holder's repayment: this one is due, not redeemed
         sold = units <= 1e-9
         exit_dt = pd.to_datetime((sells if sold and not sells.empty else reps if not reps.empty else g)["trade_date"]).max()
         back = float(sells["amount"].sum()) + float(reps["amount"].sum())

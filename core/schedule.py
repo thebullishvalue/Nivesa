@@ -200,25 +200,43 @@ def replace_schedule(bond_id: str, rows, source: str = "entered", notes: "str | 
 
 
 def due_unrecorded(today: "date | None" = None) -> pd.DataFrame:
-    """Scheduled instalments on or before ``today`` that an account holding the bond on that date has
-    no repayment recorded for (within ``MATCH_DAYS``). One row per (bond, date, account) with the units
-    held then and the amount due; empty when everything is recorded."""
+    """Principal an account was due and has no repayment recorded for (within ``MATCH_DAYS``): one row
+    per (bond, date, account) with the units held then and the amount due; empty when all is recorded.
+
+    Two things make principal due:
+      · a scheduled instalment (``redemption_schedule``) on or before ``today``;
+      · a step-down already recorded for the bond (3.7.3). The face value is the BOND's, one figure for
+        every account: when one account's repayment steps it down — a maturity recorded for one holder —
+        every other account holding the bond that day was repaid the same per bond. Before this, the
+        first holder's entry took the face to zero for all, and the others' positions left the book
+        with nothing recorded and no warning.
+    The two are one instalment when they fall within ``MATCH_DAYS`` of each other (the schedule's date
+    and amount are kept)."""
     today = today or date.today()
     cols = ["bond_id", "issuer", "isin", "due_date", "account", "units", "principal_per_unit", "amount"]
-    if not _exists():
+    events = []                                  # (bond_id, issuer, isin, due Timestamp, per unit)
+    if _exists():
+        sch = db_query("SELECT r.bond_id, r.due_date, r.principal_per_unit, s.issuer, s.isin "
+                       "FROM redemption_schedule r JOIN securities s USING (bond_id) WHERE r.due_date <= ?",
+                       (today.isoformat(),))
+        events += [(r.bond_id, r.issuer, r.isin, pd.Timestamp(r.due_date), float(r.principal_per_unit))
+                   for r in sch.itertuples()]
+    steps = db_query("SELECT t.bond_id, t.trade_date, t.price, s.issuer, s.isin FROM transactions t JOIN securities s "
+                     "USING (bond_id) WHERE t.transaction_type='Principal_Repayment' AND t.owns_face_adj=1 "
+                     "AND t.trade_date <= ?", (today.isoformat(),))
+    for r in steps.itertuples():
+        d = pd.Timestamp(r.trade_date)
+        if not any(e[0] == r.bond_id and abs((e[3] - d).days) <= MATCH_DAYS for e in events):
+            events.append((r.bond_id, r.issuer, r.isin, d, float(r.price)))
+    if not events:
         return pd.DataFrame(columns=cols)
-    sch = db_query("SELECT r.bond_id, r.due_date, r.principal_per_unit, s.issuer, s.isin "
-                   "FROM redemption_schedule r JOIN securities s USING (bond_id) WHERE r.due_date <= ? "
-                   "ORDER BY s.issuer, r.due_date", (today.isoformat(),))
-    if sch.empty:
-        return pd.DataFrame(columns=cols)
+    bonds = sorted({e[0] for e in events})
     tx = db_query("SELECT bond_id, account, trade_date, transaction_type, units FROM transactions "
-                  "WHERE bond_id IN (%s)" % ",".join("?" * sch["bond_id"].nunique()), tuple(sch["bond_id"].unique()))
+                  "WHERE bond_id IN (%s)" % ",".join("?" * len(bonds)), tuple(bonds))
     tx["trade_date"] = pd.to_datetime(tx["trade_date"])
     out = []
-    for _, s in sch.iterrows():
-        due = pd.Timestamp(s["due_date"])
-        t = tx[tx["bond_id"] == s["bond_id"]]
+    for bid, issuer, isin, due, per_unit in sorted(events, key=lambda e: (e[1], e[3])):
+        t = tx[tx["bond_id"] == bid]
         # units held at the start of the due date (a sale on the day still had the bonds on record)
         held = t[t["transaction_type"].isin(["Buy", "Sell"]) & (t["trade_date"] < due)].groupby("account")["units"].sum()
         reps = t[t["transaction_type"] == "Principal_Repayment"]
@@ -227,10 +245,9 @@ def due_unrecorded(today: "date | None" = None) -> pd.DataFrame:
                 continue
             near = reps[(reps["account"] == acct) & ((reps["trade_date"] - due).abs() <= timedelta(days=MATCH_DAYS))]
             if near.empty:
-                out.append({"bond_id": s["bond_id"], "issuer": s["issuer"], "isin": s["isin"],
-                            "due_date": due.date(), "account": acct, "units": float(units),
-                            "principal_per_unit": float(s["principal_per_unit"]),
-                            "amount": round(float(units) * float(s["principal_per_unit"]), 2)})
+                out.append({"bond_id": bid, "issuer": issuer, "isin": isin, "due_date": due.date(), "account": acct,
+                            "units": float(units), "principal_per_unit": per_unit,
+                            "amount": round(float(units) * per_unit, 2)})
     return pd.DataFrame(out, columns=cols)
 
 

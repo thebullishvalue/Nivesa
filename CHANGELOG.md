@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.7.3] — 2026-12-11
+### Fixed
+- **One holder's redemption no longer retires the others.** A bond's face value is one figure for every
+  account. Recording one account's repayment at maturity (Keertana INE0NES07188, REKHA) took it to zero
+  for all, so the other holders' positions (HEMANG, MANTHAN) left the book with nothing recorded and no
+  warning — and the Maturity history would have listed them as redeemed for nothing. Now every recorded
+  step-down makes the same per-bond amount due to each other account holding the bond that day: they are
+  listed under Repayments due, with the one-step record, until recorded; and a position is shown as
+  redeemed only once its own repayment is recorded. A scheduled instalment and its recorded step-down on
+  the same date are one instalment.
+
+---
+
 ## [3.7.2] — 2026-12-08
 ### Fixed
 - **A figure that rounds to zero reads as zero.** A table coloured a signed cell by its unrounded value:
