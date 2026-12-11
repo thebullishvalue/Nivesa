@@ -388,3 +388,25 @@ def test_a_scheduled_instalment_and_its_recorded_step_are_one_instalment(book):
     """Cedar's schedule and its recorded step-downs fall on the same dates: each is counted once."""
     sch.replace_schedule(CEDAR, [(D(2025, 6, 10), 100), (D(2026, 6, 10), 100), (D(2028, 12, 10), 800)])
     assert sch.due_unrecorded(D(2026, 11, 24)).empty
+
+
+def test_recorded_dues_say_what_they_are(book):
+    """The note on a repayment recorded from Repayments due names the instalment: redeemed at maturity,
+    a scheduled instalment, or a part repayment mirrored from the bond's other holders."""
+    import sqlite3
+    from core.db import claim_face_adjustment
+    ALDER = fixture_book._bid(1)                             # bullet, matures 2028-03-15
+    sch.replace_schedule(CEDAR, [(D(2025, 6, 10), 100), (D(2026, 6, 10), 100), (D(2026, 9, 10), 100)])
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('p1', ?, 'REKHA', '2026-10-15', 'Principal_Repayment', 0, 200, 4000)", (ALDER,))
+    claim_face_adjustment(con.cursor(), ALDER, "2026-10-15", "p1", 200.0)
+    con.commit()
+    con.close()
+    assert sch.record_due(sch.due_unrecorded(D(2026, 11, 24)))[0]
+    notes = dict(((b, a), n) for b, a, n in core.db.db_query(
+        "SELECT bond_id, account, notes FROM transactions WHERE transaction_type='Principal_Repayment' "
+        "AND trade_date IN ('2026-09-10', '2026-10-15')").itertuples(index=False))
+    assert notes[(CEDAR, "MANTHAN")] == "Scheduled instalment"
+    assert notes[(ALDER, "HEMANG")] == "Part repayment, as recorded for the bond's other holders"
+    assert sch.due_note("repayment", D(2026, 12, 11), D(2026, 12, 11)) == "Redeemed at maturity"

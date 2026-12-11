@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.7.4] — 2026-12-11
+### Fixed
+- **A repayment recorded from Repayments due says what it is.** Every one was noted "Scheduled instalment",
+  so a bond's maturity recorded for its other holders read as a schedule it never had. The note now names
+  the instalment: "Redeemed at maturity", "Scheduled instalment", or "Part repayment, as recorded for the
+  bond's other holders" (`core.schedule.due_note`; the due list carries where each amount came from).
+
+---
+
 ## [3.7.3] — 2026-12-11
 ### Fixed
 - **One holder's redemption no longer retires the others.** A bond's face value is one figure for every

@@ -213,13 +213,13 @@ def due_unrecorded(today: "date | None" = None) -> pd.DataFrame:
     The two are one instalment when they fall within ``MATCH_DAYS`` of each other (the schedule's date
     and amount are kept)."""
     today = today or date.today()
-    cols = ["bond_id", "issuer", "isin", "due_date", "account", "units", "principal_per_unit", "amount"]
-    events = []                                  # (bond_id, issuer, isin, due Timestamp, per unit)
+    cols = ["bond_id", "issuer", "isin", "due_date", "account", "units", "principal_per_unit", "amount", "basis"]
+    events = []                                  # (bond_id, issuer, isin, due Timestamp, per unit, basis)
     if _exists():
         sch = db_query("SELECT r.bond_id, r.due_date, r.principal_per_unit, s.issuer, s.isin "
                        "FROM redemption_schedule r JOIN securities s USING (bond_id) WHERE r.due_date <= ?",
                        (today.isoformat(),))
-        events += [(r.bond_id, r.issuer, r.isin, pd.Timestamp(r.due_date), float(r.principal_per_unit))
+        events += [(r.bond_id, r.issuer, r.isin, pd.Timestamp(r.due_date), float(r.principal_per_unit), "schedule")
                    for r in sch.itertuples()]
     steps = db_query("SELECT t.bond_id, t.trade_date, t.price, s.issuer, s.isin FROM transactions t JOIN securities s "
                      "USING (bond_id) WHERE t.transaction_type='Principal_Repayment' AND t.owns_face_adj=1 "
@@ -227,7 +227,7 @@ def due_unrecorded(today: "date | None" = None) -> pd.DataFrame:
     for r in steps.itertuples():
         d = pd.Timestamp(r.trade_date)
         if not any(e[0] == r.bond_id and abs((e[3] - d).days) <= MATCH_DAYS for e in events):
-            events.append((r.bond_id, r.issuer, r.isin, d, float(r.price)))
+            events.append((r.bond_id, r.issuer, r.isin, d, float(r.price), "repayment"))
     if not events:
         return pd.DataFrame(columns=cols)
     bonds = sorted({e[0] for e in events})
@@ -235,7 +235,7 @@ def due_unrecorded(today: "date | None" = None) -> pd.DataFrame:
                   "WHERE bond_id IN (%s)" % ",".join("?" * len(bonds)), tuple(bonds))
     tx["trade_date"] = pd.to_datetime(tx["trade_date"])
     out = []
-    for bid, issuer, isin, due, per_unit in sorted(events, key=lambda e: (e[1], e[3])):
+    for bid, issuer, isin, due, per_unit, basis in sorted(events, key=lambda e: (e[1], e[3])):
         t = tx[tx["bond_id"] == bid]
         # units held at the start of the due date (a sale on the day still had the bonds on record)
         held = t[t["transaction_type"].isin(["Buy", "Sell"]) & (t["trade_date"] < due)].groupby("account")["units"].sum()
@@ -247,8 +247,17 @@ def due_unrecorded(today: "date | None" = None) -> pd.DataFrame:
             if near.empty:
                 out.append({"bond_id": bid, "issuer": issuer, "isin": isin, "due_date": due.date(), "account": acct,
                             "units": float(units), "principal_per_unit": per_unit,
-                            "amount": round(float(units) * per_unit, 2)})
+                            "amount": round(float(units) * per_unit, 2), "basis": basis})
     return pd.DataFrame(out, columns=cols)
+
+
+def due_note(basis: str, due: date, maturity: date) -> str:
+    """What a repayment recorded from Repayments due says it is (3.7.4): the instalment's own nature."""
+    if due == maturity:
+        return "Redeemed at maturity"
+    if basis == "schedule":
+        return "Scheduled instalment"
+    return "Part repayment, as recorded for the bond's other holders"
 
 
 def record_due(rows: pd.DataFrame) -> "tuple[bool, str]":
@@ -260,12 +269,15 @@ def record_due(rows: pd.DataFrame) -> "tuple[bool, str]":
     try:
         with closing(_connect()) as conn, conn:
             c = conn.cursor()
+            mats = dict(c.execute("SELECT bond_id, maturity_date FROM securities").fetchall())
             for _, r in rows.iterrows():
                 tid, d = str(uuid.uuid4()), pd.Timestamp(r["due_date"]).date().isoformat()
+                note = due_note(r.get("basis", "schedule"), pd.Timestamp(r["due_date"]).date(),
+                                pd.to_datetime(mats.get(r["bond_id"])).date())
                 c.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, "
                           "units, price, amount, notes) VALUES (?,?,?,?,?,?,?,?,?)",
                           (tid, r["bond_id"], r["account"], d, "Principal_Repayment", 0.0,
-                           float(r["principal_per_unit"]), float(r["amount"]), "Scheduled instalment"))
+                           float(r["principal_per_unit"]), float(r["amount"]), note))
                 claim_face_adjustment(c, r["bond_id"], d, tid, float(r["principal_per_unit"]))
             for bid in rows["bond_id"].unique():
                 problem = validate_ledger(bid, conn)       # the same rules every form's save keeps
