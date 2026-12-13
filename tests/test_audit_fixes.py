@@ -487,3 +487,94 @@ def test_import_page_waits_for_a_file(book, apptest):
     at = apptest().run()
     _goto(at, "import")
     assert "Choose the account and the file" in _md(at)
+
+
+# ── phase 5: planning and reporting ──────────────────────────────────────────
+def test_financial_years():
+    from core.tax import fy_bounds, fy_label, fy_start
+    assert fy_start(D(2026, 3, 31)) == 2025 and fy_start(D(2026, 4, 1)) == 2026
+    assert fy_label(2026) == "FY 2026-27" and fy_bounds(2026) == (D(2026, 4, 1), D(2027, 3, 31))
+
+
+def test_realized_events_add_up_to_the_books_realized_pnl(book):
+    from core.book import get_positions_dataframe
+    from core.db import claim_face_adjustment
+    from core.tax import realized_events
+    con = sqlite3.connect(book)
+    cur = con.cursor()
+    for i, (acct, units) in enumerate((("REKHA", 20), ("HEMANG", 10), ("MANTHAN", 5))):
+        cur.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                    "price, amount) VALUES (?, ?, ?, '2026-11-20', 'Principal_Repayment', 0, 1000, ?)",
+                    (f"r{i}", ALDER, acct, units * 1000.0))
+        claim_face_adjustment(cur, ALDER, "2026-11-20", f"r{i}", 1000.0)
+    cur.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('s', ?, 'REKHA', '2026-10-01', 'Sell', -50, 1100, 55000)", (fixture_book._bid(4),))
+    con.commit()
+    con.close()
+    ev = realized_events()
+    _df, t = get_positions_dataframe()
+    assert ev["gain"].sum() == pytest.approx(t["Total Realized PnL"], abs=0.02)
+    sale = ev[ev["kind"] == "Sale"].iloc[0]
+    assert (sale["account"], sale["gain"]) == ("REKHA", pytest.approx(2500.0))
+    assert set(ev.loc[ev["issuer"] == "Alder Finance", "kind"]) <= {"Redeemed below cost", "Repayment above cost"}
+
+
+def test_a_closed_years_interest_is_the_coupon_history(book):
+    from core.tax import fy_summary
+    from core.views import past_cashflows
+    parts = fy_summary(2025)
+    pc = past_cashflows(days=(D.today() - D(2025, 4, 1)).days + 1)
+    pc = pc[[D(2025, 4, 1) <= d.date() <= D(2026, 3, 31) for d in pd_dt(pc["date"])]]
+    assert parts["by_account"]["interest"].sum() == pytest.approx(pc["coupon"].sum(), abs=0.05)
+    assert parts["by_account"]["interest_to_come"].sum() == 0
+    assert parts["by_account"]["tds"].sum() == pytest.approx(0.1 * pc["coupon"].sum(), abs=0.01)
+
+
+def pd_dt(s):
+    import pandas as pd
+    return pd.to_datetime(s)
+
+
+def test_market_value_and_the_reinvestment_plan(book):
+    from core.book import get_positions_dataframe
+    from core.extras import extras_init, set_market_price
+    from core.views import cashflow_projection, market_value, redeploy_plan
+    extras_init()
+    df, _t = get_positions_dataframe()
+    assert market_value(df).empty
+    set_market_price(ALDER, 1010.0, D(2026, 12, 1))
+    mv = market_value(df).set_index("account")
+    assert mv.loc["REKHA", "market_value"] == pytest.approx(20 * 1010.0)
+    assert mv.loc["REKHA", "unrealized"] == pytest.approx(20 * 1010.0 - df.set_index(["bond_id", "account"])
+                                                          .loc[(ALDER, "REKHA"), "cost_basis"])
+    plan = redeploy_plan(df, 6)
+    cdf, _m, _a = cashflow_projection(df)
+    import pandas as pd
+    end = (pd.Timestamp(D.today()) + pd.DateOffset(months=6)).to_period("M")
+    want = cdf[(cdf["date"] > pd.Timestamp(D.today())) & (cdf["mo"] <= end)]
+    assert plan["total"].sum() == pytest.approx(want["total"].sum())
+    assert plan["principal"].sum() == pytest.approx(want["principal"].sum())
+
+
+def test_the_calendar_file(book):
+    from core.book import get_positions_dataframe
+    from core.views import cashflow_projection, cashflows_ics
+    cdf, _m, _a = cashflow_projection(get_positions_dataframe()[0])
+    ics = cashflows_ics(cdf)
+    assert ics.startswith("BEGIN:VCALENDAR\r\n") and ics.endswith("END:VCALENDAR\r\n")
+    assert ics.count("BEGIN:VEVENT") == len(cdf.groupby([cdf["date"].dt.date, "account"]))
+    assert "Alder Finance INE000A01011" in ics.replace("\\,", ",")
+
+
+def test_the_new_sections_render(book, apptest):
+    from core.extras import set_market_price
+    at = apptest().run()
+    set_market_price(ALDER, 1010.0)
+    for url, text in (("tax", "Tax Report — FY"), ("positions", "Market Value"), ("maturity", "Cash Coming Back"),
+                      ("cashflows", "Nearterm Cashflows")):
+        _goto(at, url)
+        assert not at.exception, (url, [e.message for e in at.exception])
+        assert text in _md(at), url
+    _goto(at, "cashflows")
+    _goto(at, "positions")
+    assert "unrealized" in _md(at)

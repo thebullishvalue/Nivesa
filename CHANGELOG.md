@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.8.0] — 2026-12-13
+A full audit of the system as its user uses it, resolved in five parts.
+
+### Fixed — the numbers
+- **Realized P&L and Principal Repaid count positions that have left the book.** A position sold in full, or
+  repaid in full, dropped out of both totals with its history: ₹11,422.60 of realized gains (Indel BQ9,
+  Keertana 188) and ₹7.00 L of repaid principal were missing from the Positions KPIs.
+- **A premium left on a bond repaid in full is a realized loss.** The cost the repayments did not cover was
+  dropped instead of realized.
+- **The Overview's "where the book sits" is the Maturity ladder**: by when the principal comes back, not by
+  final maturity, so the two pages agree on an amortizing bond.
+- **Positions shows the coupons received to date** (worked out from the units held), not ₹0.00.
+- **Cashflows says schedules are stored**: the note still said the forward schedule was only inferred.
+
+### Changed — the forms
+- **ISINs are checked.** Spaces are dropped and letters upper-cased; a mistyped ISIN fails its check digit; a
+  duplicate typed in lower case is caught. **A matured bond can be registered** for its history.
+- **Edit Security refuses dates that contradict the ledger**: an issue date after a purchase, a maturity
+  before an entry or before the schedule ends.
+- **Interest is no longer offered as a transaction.** It is projected from the terms and confirmed under
+  Coupons; booking it as well counted one income two ways.
+- **Edit Transaction** names each entry's account and ISIN, and filters by account, type and security/ISIN.
+- **Record Transaction** leaves out matured bonds with nothing outstanding (tick "Include matured bonds" to
+  see them). **A security never traded can be removed** under Edit Security.
+- **A buy keeps its contract note** (optional): accrued interest paid, settlement amount and date, deal
+  reference and deal yield. The settlement must add up; the accrued paid replaces the computed accrual in
+  the position's yield to cost.
+
+### Added — risk, coupons, planning
+- **Issuers: concentration by group, credit quality, sectors, watch list.** Issuers under one parent are put
+  in a group under Edit Security → Group, watch and mark, and counted together against the 5% and 10% lines
+  (a notice from 10%). Each account's cost by rating band and by sector. A watch list of bonds rated BB+ or
+  lower and of bonds the user puts on watch, with the reason.
+- **Coupons** (Operations): from a tracking date the user sets, each projected coupon waits for
+  confirmation; one unconfirmed seven days after its date is late, on the page and in the notice rail.
+- **Import Statement** (Operations): the platform's Cashflow View All export or a GoldenPi cashflow CSV, laid
+  beside the book — coupons against the projection, repayments against the ledger, future repayments
+  against the schedule — and applied (coupons confirmed, differing schedules replaced) only when asked.
+- **Tax Report** (Analytics): a financial year per account — interest to date and still to come, TDS at 10%
+  (estimated), accrued interest paid on purchases, realized gains by holding period — with an Excel export.
+- **Market value** on Positions, from a clean price per bond entered under Edit Security.
+- **Cash Coming Back** on Maturity: each account's cash over the next six months, and the principal to
+  reinvest.
+- **Calendar export** on Cashflows: the projected payments as an .ics file.
+- The user's records beside the ledger (`core.extras`: contract notes, issuer groups, coupon confirmations,
+  market prices, rating watch, settings) are audited like the ledger.
+
+---
+
 ## [3.7.4] — 2026-12-11
 ### Fixed
 - **A repayment recorded from Repayments due says what it is.** Every one was noted "Scheduled instalment",

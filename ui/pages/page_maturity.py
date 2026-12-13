@@ -21,14 +21,18 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
+from core.views import redeploy_plan
 from core.views import (cashflow_projection, cashflow_totals, is_empty_book, matured_mask, maturity_ladder,
                         maturity_rows, nearterm_cashflows, next_maturities, principal_ladder, retired_positions)
 from ui.book import load_book
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
-from ui.components import render_sub_header, render_table_panel
+from ui.components import render_note, render_sub_header, render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
 from ui.palette import UI_CHART_HEIGHT_LARGE
 from ui.theme import chart_color, chart_layout, style_axes
+
+#: How far ahead the reinvestment plan looks.
+REDEPLOY_MONTHS = 6
 
 TOOLTIPS = {
     "duration": "Macaulay duration of the remaining projected cashflows (amortization included), weighted by "
@@ -197,3 +201,33 @@ def render_maturity_page() -> None:
         col_labels={c: h for c, h, _f in _COLS},
         col_format={c: f for c, _h, f in _COLS if f is not None},
     )
+    _render_redeploy(df if acct == "All" else df[df["account"] == acct], scope)
+
+
+def _render_redeploy(df, scope) -> None:
+    """The cash each account gets back over the next six months — what there will be to reinvest (3.8.0)."""
+    plan = redeploy_plan(df, REDEPLOY_MONTHS)
+    render_section_header(
+        "Cash Coming Back",
+        f"What each account receives over the rest of this month and the next {REDEPLOY_MONTHS}, month by month — principal and coupons "
+        "together — and how much of it is principal: the money to put back to work.", icon="trending-up",
+        accent="emerald")
+    if plan.empty:
+        render_note(f"Nothing comes back in the next {REDEPLOY_MONTHS} months.")
+        return
+    tot = plan.pivot_table(index="mo", columns="account", values="total", aggfunc="sum", fill_value=0.0)
+    tot["Principal"] = plan.groupby("mo")["principal"].sum()
+    tot["All"] = plan.groupby("mo")["total"].sum()
+    tot.loc["Total"] = tot.sum()
+    view = tot.reset_index()
+    view["mo"] = [m if m == "Total" else f"{m.to_timestamp():%b %Y}" for m in view["mo"]]
+    view.columns.name = None
+    money = {c: (lambda v: fmt_inr(v) if v > 0.005 else "—") for c in view.columns if c != "mo"}
+    per = plan.groupby("account")["principal"].sum()
+    render_table_panel(view, "redeploy", label_col="mo",
+                       context=f"{scope} · this month and the next {REDEPLOY_MONTHS} · cash back per account",
+                       col_labels={"mo": "Month", "Principal": "Of which principal", "All": "All accounts"},
+                       col_format=money,
+                       footer=html.escape("Principal to reinvest: " + " · ".join(
+                           f"{a} {fmt_inr(v)}" for a, v in per.items() if v > 0.005) + "."
+                           if (per > 0.005).any() else "No principal comes back in these months."))

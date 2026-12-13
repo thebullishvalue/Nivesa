@@ -771,3 +771,65 @@ def watch_list(df) -> pd.DataFrame:
                      "Cost": g["cost_basis"].sum(), "Face": g["position_face_value"].sum(),
                      "maturity": pd.to_datetime(g["maturity_date"].iloc[0]), "why": "; ".join(why)})
     return pd.DataFrame(rows).sort_values("Cost", ascending=False).reset_index(drop=True)
+
+
+# ── planning (3.8.0) ─────────────────────────────────────────────────────────
+def market_value(df) -> pd.DataFrame:
+    """Positions with a market price entered (core.extras.market_prices): units, price, as_of, market
+    value (clean, at the current face), accrued interest, cost basis and unrealized gain. The price is
+    per bond at the bond's current face."""
+    from core.extras import market_prices
+    mp = market_prices()
+    cols = ["issuer", "isin", "account", "current_units", "price", "as_of", "market_value", "accrued_interest",
+            "cost_basis", "unrealized"]
+    if df.empty or mp.empty:
+        return pd.DataFrame(columns=cols)
+    m = df.merge(mp[["bond_id", "price", "as_of"]], on="bond_id", how="inner")
+    if m.empty:
+        return pd.DataFrame(columns=cols)
+    m["as_of"] = pd.to_datetime(m["as_of"]).dt.date
+    m["market_value"] = m["current_units"] * m["price"]
+    m["unrealized"] = m["market_value"] - m["cost_basis"]
+    return m[cols].sort_values(["issuer", "account"]).reset_index(drop=True)
+
+
+def redeploy_plan(df, months: int = 6) -> pd.DataFrame:
+    """The cash each account gets back over the next ``months`` months, month by month: rows are months
+    (``mo``), with principal, coupon and total per account. Principal is the money to put back to work."""
+    cdf, _m, _a = cashflow_projection(df)
+    if cdf.empty:
+        return pd.DataFrame()
+    today = pd.Timestamp(date.today())
+    end = (today + pd.DateOffset(months=months)).to_period("M")
+    c = cdf[(cdf["date"] > today) & (cdf["mo"] <= end)]
+    if c.empty:
+        return pd.DataFrame()
+    return c.groupby(["mo", "account"]).agg(principal=("principal", "sum"), coupon=("coupon", "sum"),
+                                            total=("total", "sum")).reset_index()
+
+
+def cashflows_ics(cdf, name: str = "Nivesa") -> str:
+    """The projected cashflows as an iCalendar file: one all-day event per date and account, naming each
+    bond and amount, so payments can be followed in any calendar."""
+    if cdf is None or cdf.empty:
+        return ""
+    stamp = pd.Timestamp.now(tz="UTC").strftime("%Y%m%dT%H%M%SZ")
+
+    def esc(s: str) -> str:
+        return str(s).replace("\\", "\\\\").replace(";", r"\;").replace(",", r"\,").replace("\n", r"\n")
+
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:-//{name}//Bond cashflows//EN", "CALSCALE:GREGORIAN",
+             f"X-WR-CALNAME:{name} cashflows"]
+    for (d, acct), g in cdf.groupby([cdf["date"].dt.date, "account"]):
+        prin, cpn = g["principal"].sum(), g["coupon"].sum()
+        what = "principal + coupon" if prin > 0.005 and cpn > 0.005 else ("principal" if prin > 0.005 else "coupon")
+        detail = "\n".join(f"{r['issuer']} {r['isin']}: {fmt_inr(r['coupon'] + r['principal'])}"
+                           + (f" (principal {fmt_inr(r['principal'])})" if r['principal'] > 0.005 else "")
+                           for _, r in g.iterrows())
+        nxt = d + timedelta(days=1)
+        lines += ["BEGIN:VEVENT", f"UID:{d:%Y%m%d}-{acct}@nivesa", f"DTSTAMP:{stamp}",
+                  f"DTSTART;VALUE=DATE:{d:%Y%m%d}", f"DTEND;VALUE=DATE:{nxt:%Y%m%d}",
+                  f"SUMMARY:{esc(f'{acct}: {fmt_inr(prin + cpn)} {what}')}",
+                  f"DESCRIPTION:{esc(detail)}", "TRANSP:TRANSPARENT", "END:VEVENT"]
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(lines) + "\r\n"

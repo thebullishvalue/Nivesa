@@ -22,12 +22,12 @@ REPO = Path(__file__).resolve().parents[1]
 APP = str(REPO / "app.py")
 
 NAV = [("", "Overview"), ("Analytics", "Positions"), ("Analytics", "Cashflows"), ("Analytics", "Maturity"),
-       ("Analytics", "Issuers"), ("Operations", "Record Transaction"), ("Operations", "Coupons"),
+       ("Analytics", "Issuers"), ("Analytics", "Tax Report"), ("Operations", "Record Transaction"), ("Operations", "Coupons"),
        ("Operations", "Import Statement"), ("Operations", "Ledger"),
        ("Operations", "Securities"), ("Operations", "Add Security"), ("Operations", "Edit Security"),
        ("Operations", "Edit Transaction"), ("Operations", "Audit Trail")]
 ICONS = [":material/dashboard:", ":material/table_rows:", ":material/payments:", ":material/event:",
-         ":material/domain:", ":material/add_card:", ":material/task_alt:", ":material/upload_file:",
+         ":material/domain:", ":material/receipt:", ":material/add_card:", ":material/task_alt:", ":material/upload_file:",
          ":material/receipt_long:", ":material/inventory_2:",
          ":material/library_add:", ":material/edit_note:", ":material/edit:",
          ":material/history:"]
@@ -35,6 +35,7 @@ FIRST_HEADER = {"overview": "Capital Allocation", "positions": "Positions — Wh
                 "cashflows": "Cashflows — What Comes In, and When?",
                 "maturity": "Maturity — When Does Capital Come Back?",
                 "issuers": "Issuers — Where Is the Book Concentrated?",
+                "tax": "Tax Report",
                 "record-transaction": "Record Transaction", "coupons": "Coupons",
                 "import": "Import Statement", "ledger": "The Ledger",
                 "securities": "Securities Master", "add-security": "Add Security",

@@ -24,6 +24,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from core.formatting import fmt_inr, fmt_inr_short
+from core.views import cashflows_ics
 from core.views import (FORWARD_WINDOW_MONTHS, cashflow_projection, cashflow_totals, forward_window_end,
                         in_forward_window, is_empty_book, nearterm_cashflows, past_cashflows)
 from ui.book import load_book
@@ -186,3 +187,10 @@ def render_cashflows_page() -> None:
                     "principal": "Principal", "total": "Total"},
         col_format={"coupon": fmt_inr, "principal": lambda v: fmt_inr(v) if v > 0 else "—", "total": fmt_inr},
     )
+    ics = cashflows_ics(cdf)
+    if ics:
+        st.download_button("Add the projected payments to a calendar (.ics)", ics,
+                           f"nivesa_cashflows{'' if acct == 'All' else '_' + acct.lower()}.ics", "text/calendar",
+                           key="cashflow-ics", on_click="ignore",
+                           help="One all-day event per date and account, naming each bond and amount — for "
+                                "Google Calendar, Outlook or Apple Calendar. Re-import after the book changes.")
