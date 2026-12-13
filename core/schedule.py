@@ -289,3 +289,29 @@ def record_due(rows: pd.DataFrame) -> "tuple[bool, str]":
     except sqlite3.Error as e:
         logger.error(f"Recording scheduled repayments failed: {e}")
         return False, str(e)
+
+
+def terms_conflicts(bond_id: str, issue: "date | None", maturity: date, face: float) -> "list[str]":
+    """What a change to a bond's issue date or maturity would contradict (3.8.0): a purchase or sale
+    before the issue date, any entry after maturity, or a repayment schedule outside the new dates.
+    Edit Security refuses the change while any remain."""
+    out = []
+    tx = db_query("SELECT account, trade_date, transaction_type FROM transactions WHERE bond_id=?", (bond_id,))
+    if not tx.empty:
+        tx["d"] = pd.to_datetime(tx["trade_date"]).dt.date
+        if issue is not None:
+            early = tx[tx["transaction_type"].isin(["Buy", "Sell"]) & (tx["d"] < issue)]
+            if not early.empty:
+                r = early.sort_values("d").iloc[0]
+                out.append(f"{len(early)} purchase or sale entr{'ies' if len(early) != 1 else 'y'} fall before the "
+                           f"issue date (the first: {r['account']}, {r['d']:%d %b %Y})")
+        late = tx[tx["d"] > maturity]
+        if not late.empty:
+            r = late.sort_values("d").iloc[0]
+            out.append(f"{len(late)} entr{'ies' if len(late) != 1 else 'y'} fall after the maturity date "
+                       f"(the first: {r['account']}, {r['d']:%d %b %Y})")
+    rows = schedules().get(bond_id, [])
+    if rows:
+        errors, _w = check(rows, face=face, issue=issue, maturity=maturity, today=date.min)
+        out += [f"the repayment schedule: {e}" for e in errors if "more than the current face" not in e]
+    return out

@@ -192,7 +192,7 @@ def _cases(f: dict) -> list[Case]:
                          ("date_input", "Date"): when},
                     form=form or {}, check=check)
 
-    add_form = {("text_input", "Issuer Name"): "Harness Test Issuer", ("text_input", "ISIN"): "INHARNESS0001",
+    add_form = {("text_input", "Issuer Name"): "Harness Test Issuer", ("text_input", "ISIN"): "INE999H01010",
                 ("date_input", "Maturity Date"): D(2031, 3, 31), ("selectbox", "Coupon Frequency"): "Quarterly",
                 ("number_input", "Coupon Rate (%)"): 9.25, ("number_input", "Face Value (per unit)"): 1000.0,
                 ("selectbox", "Bond Type"): "Corporate Bond", ("selectbox", "Credit Rating"): "AA",
@@ -213,8 +213,8 @@ def _cases(f: dict) -> list[Case]:
         Case("add-security", [Step("add", "add", "ok", "added!", form=add_form)]),
         Case("add-security-duplicate-isin", [Step("add", "add", "reject", "already exists in the securities master",
                                                   form={**add_form, ("text_input", "ISIN"): isin})]),
-        Case("add-security-past-maturity", [Step("add", "add", "reject", "Maturity date must be in the future.",
-                                                 form={**add_form, ("date_input", "Maturity Date"): TODAY})]),
+        # add-security-past-maturity: 2.8.0 refused a maturity in the past; since 3.8.0 a matured bond may be
+        # registered for its history (tests/test_audit_fixes.py).
         Case("add-security-missing-issuer", [Step("add", "add", "reject", "Issuer and ISIN are required.",
                                                   form={**add_form, ("text_input", "Issuer Name"): ""})]),
         # ── edit security ──
@@ -306,6 +306,9 @@ def _cases(f: dict) -> list[Case]:
                  pick=_txn_pick(f["buys_of"][(bid, acct)][-1])),
         ]),
     ]
+    # 3.8.0: Record Transaction no longer offers an interest receipt (interest is projected and confirmed
+    # under Coupons), so the two 2.8.0 interest scenarios have no form to run through.
+    cases = [c for c in cases if c.name not in ("record-interest", "record-interest-after-maturity")]
     if old_sec is None:     # no security past maturity in this book: those two rejections cannot be staged
         cases = [c for c in cases if c.name not in ("record-buy-after-maturity", "record-interest-after-maturity")]
     if pr is not None:

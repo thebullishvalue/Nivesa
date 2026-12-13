@@ -62,7 +62,9 @@ def render_record_transaction_page():
     with st.container(key="filterbar-entry"):    # the controls that shape the form: one strip
         sel_c1, sel_c2, sel_c3 = st.columns(3, gap="small")
         with sel_c1:
-            ttype = st.selectbox("Transaction Type", TRANSACTION_TYPES)
+            # Interest is projected from each bond's terms (and confirmed under Coupons), not booked as a
+            # transaction: offering it here mixed two ways of counting income for one bond (3.8.0).
+            ttype = st.selectbox("Transaction Type", [t for t in TRANSACTION_TYPES if t != "Interest_Receipt"])
         with sel_c2:
             account = st.selectbox("Account", ACCOUNTS, key="rec_acct")
         with sel_c3:

@@ -18,6 +18,7 @@ import streamlit as st
 from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, logger
 from core import schedule as sch
 from core.db import db_execute, db_query
+from core.validate import isin_problem, normalise_isin
 from ui.components import render_section_header, render_sub_header
 from ui.notices import form_error, set_notification
 from ui.pages._schedule import interest_day_field, schedule_fields, schedule_rows
@@ -56,14 +57,15 @@ def render_add_security_page():
         submitted = st.form_submit_button("Add security", type="primary")
 
         if submitted:
+            isin = normalise_isin(isin)
             if not issuer or not isin:
                 form_error("Issuer and ISIN are required.")
-            elif mat <= date.today():
-                form_error("Maturity date must be in the future.")
-            elif idate is not None and mat <= idate:
-                form_error("Maturity date must be after the issue date.")
             elif not db_query("SELECT 1 FROM securities WHERE isin=?", (isin,)).empty:
                 form_error(f"ISIN **{isin}** already exists in the securities master.")
+            elif (bad_isin := isin_problem(isin)) is not None:
+                form_error(f"ISIN **{isin}** is not valid: {bad_isin}.")
+            elif idate is not None and mat <= idate:
+                form_error("Maturity date must be after the issue date.")
             elif (bad := _schedule_problem(sched, fv, idate, mat)) is not None:
                 form_error(f"Security not added — repayment schedule: {bad}.")
             else:

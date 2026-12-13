@@ -36,15 +36,15 @@ from ui.theme import chart_color, chart_layout, style_axes
 TOOLTIPS = {
     "coupons": "Every coupon still to come on the chosen account's live positions, projected on each bond's "
                "own schedule (amortizing bonds on their declining balance), to final maturity.",
-    "principal": "Face still to be repaid — at maturity, or on the inferred amortization cadence for bonds "
-                 "that have repaid principal before.",
+    "principal": "Face still to be repaid — on each bond's repayment schedule where it has one (Edit Security → "
+                 "Payment terms), else at maturity.",
     "total": "Coupons plus principal: everything the chosen account's positions are still projected to pay.",
 }
 
-#: 2.8.0's amortization caveat, word for word.
-AMORT_NOTE = ("Note: amortizing bonds (those with recorded principal repayments) have their remaining "
-              "principal projected on the cadence inferred from past repayments, with coupons on the "
-              "declining balance. This is an estimate — the contractual amortization schedule is not stored.")
+#: How bonds that repay in instalments are projected (3.8.0: the 2.8.0 caveat said no schedule was stored).
+AMORT_NOTE = ("Bonds that repay in instalments: principal on their stored repayment schedule, coupons on the "
+              "declining balance. A bond with repayments recorded but no schedule is projected on the pattern of "
+              "those repayments — an estimate until its schedule is entered under Edit Security → Payment terms.")
 
 
 def cashflow_kpis(cdf) -> list[dict]:

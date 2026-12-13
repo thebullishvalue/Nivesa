@@ -21,6 +21,7 @@ from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from ui.pages._forms import _safe_index, render_no_securities, render_terms
 from ui.pages._schedule import render_schedule_editor
+from core.schedule import terms_conflicts
 
 
 def render_edit_security_page():
@@ -122,6 +123,9 @@ def render_edit_security_page():
                 form_error("Issuer required.")
             elif idate is not None and mat <= idate:
                 form_error("Maturity date must be after the issue date.")
+            elif conflicts := terms_conflicts(bid, idate, mat, float(fv)):
+                form_error("Not updated — the new dates contradict the ledger: " + "; ".join(conflicts) +
+                           ". Correct those entries (or the payment terms) first.")
             else:
                 # Both tables in ONE transaction (3.6.0): the two separate writes could leave the terms
                 # changed and the metadata not, if the second failed.

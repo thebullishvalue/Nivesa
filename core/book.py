@@ -31,6 +31,7 @@ def get_positions_dataframe():
 
     meta = db_query("SELECT * FROM security_metadata")
     plans = _schedules()      # contractual redemption schedules (core.schedule), per unit
+    closed_pnl = closed_repaid = 0.0   # positions that have left the book (3.8.0: counted in the totals)
     cdays = _coupon_days()    # interest days that differ from the maturity date's day
     positions = []
 
@@ -75,7 +76,12 @@ def get_positions_dataframe():
                 units_held -= su
 
         cur_u = units_held
-        if cur_u <= 0: continue
+        if cur_u <= 0:
+            # Sold in full: what it realized, and principal it was repaid, still belong to the book's totals
+            # (3.8.0 — they were dropped with the position).
+            closed_pnl += r_pnl
+            closed_repaid += grp[grp['transaction_type'] == 'Principal_Repayment']['amount'].sum()
+            continue
 
         int_recv = grp[grp['transaction_type'] == 'Interest_Receipt']['amount'].sum()
         reps_df  = grp[grp['transaction_type'] == 'Principal_Repayment'].sort_values('trade_date')
@@ -107,6 +113,10 @@ def get_positions_dataframe():
         # A bond whose whole face has been repaid is retired like one fully sold (3.5.0): it pays nothing
         # more, and left in the book it counted as a live position with no face, for ever.
         if face <= 1e-6:
+            # Repaid in full: cost the repayments did not cover (a premium paid over par) is a realized
+            # loss — there is nothing left to recover it from (3.8.0).
+            closed_pnl += r_pnl - cost_held
+            closed_repaid += prin_rep
             continue
 
         day_count = mi['day_count'] if mi is not None and pd.notna(mi['day_count']) else 'Actual/365'
@@ -222,8 +232,8 @@ def get_positions_dataframe():
         'Total Annual Coupon':    df['annual_coupon_income'].sum(),
         'Total Accrued Interest': df['accrued_interest'].sum(),
         'Total Interest Received':df['interest_received'].sum(),
-        'Total Principal Repaid': df['principal_repaid'].sum(),
-        'Total Realized PnL':    df['realized_pnl'].sum(),
+        'Total Principal Repaid': df['principal_repaid'].sum() + closed_repaid,
+        'Total Realized PnL':    df['realized_pnl'].sum() + closed_pnl,
         'Num Positions':          len(df),
         'Num Issuers':            df['issuer'].nunique(),
         'Num Accounts':           df['account'].nunique(),

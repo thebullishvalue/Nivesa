@@ -277,30 +277,30 @@ def _bid(isin):
 
 def test_add_security_with_a_schedule_saves_both(app_book, apptest):
     at = apptest().run()
-    md = _add(at, "INE999J07011", lines="2027-12-15, 5000\n2028-06-15, 5000")
+    md = _add(at, "INE999J07013", lines="2027-12-15, 5000\n2028-06-15, 5000")
     assert not at.exception and "Juniper Finance" in md and "Repayment schedule: 2 instalments" in md
-    assert sch.schedules()[_bid("INE999J07011")] == [(D(2027, 12, 15), 5000.0), (D(2028, 6, 15), 5000.0)]
+    assert sch.schedules()[_bid("INE999J07013")] == [(D(2027, 12, 15), 5000.0), (D(2028, 6, 15), 5000.0)]
 
 
 def test_add_security_fills_equal_instalments(app_book, apptest):
     at = apptest().run()
-    _add(at, "INE999J07029", quick=(D(2027, 9, 15), "Quarterly", 4))
-    assert sch.schedules()[_bid("INE999J07029")] == [(D(2027, 9, 15), 2500.0), (D(2027, 12, 15), 2500.0),
+    _add(at, "INE999J07021", quick=(D(2027, 9, 15), "Quarterly", 4))
+    assert sch.schedules()[_bid("INE999J07021")] == [(D(2027, 9, 15), 2500.0), (D(2027, 12, 15), 2500.0),
                                                      (D(2028, 3, 15), 2500.0), (D(2028, 6, 15), 2500.0)]
 
 
 def test_add_security_with_a_bad_schedule_adds_nothing(app_book, apptest):
     at = apptest().run()
-    md = _add(at, "INE999J07037", lines="2027-12-15, 8000\n2028-06-15, 8000")
+    md = _add(at, "INE999J07039", lines="2027-12-15, 8000\n2028-06-15, 8000")
     assert "Security not added — repayment schedule" in md and "more than the current face" in md
-    assert _bid("INE999J07037") is None
+    assert _bid("INE999J07039") is None
 
 
 def test_add_security_without_a_schedule_is_a_bullet(app_book, apptest):
     at = apptest().run()
-    md = _add(at, "INE999J07045")
+    md = _add(at, "INE999J07047")
     assert "Juniper Finance" in md and "Repayment schedule:" not in md
-    assert _bid("INE999J07045") not in sch.schedules()
+    assert _bid("INE999J07047") not in sch.schedules()
 
 
 # ── payment terms: the interest day is a form field, not data only a script can set ──────────
@@ -308,8 +308,8 @@ def test_add_security_saves_the_interest_day(app_book, apptest):
     at = apptest().run()
     _goto(at, "add-security")
     next(s for s in at.selectbox if s.label == "Interest paid on").select("Last day of the month")
-    _add(at, "INE999J07052")
-    assert sch.coupon_days()[_bid("INE999J07052")] == 31
+    _add(at, "INE999J07054")
+    assert sch.coupon_days()[_bid("INE999J07054")] == 31
 
 
 def test_edit_security_sets_and_clears_payment_terms(app_book, apptest):

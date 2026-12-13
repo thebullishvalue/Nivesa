@@ -16,7 +16,7 @@ import pandas as pd
 import streamlit as st
 
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
-from core.views import add_weight_columns, is_empty_book, positions_export, positions_table
+from core.views import add_weight_columns, is_empty_book, past_cashflows, positions_export, positions_table
 from ui.book import load_book
 from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
 from ui.components import render_table_panel
@@ -27,14 +27,17 @@ TOOLTIPS = {
                  "hold them.",
     "cost": "Running average-cost basis of every live position, net of principal already returned; the "
             "principal returned so far is beside it.",
-    "face": "What the issuers still owe back at maturity: units × face value, less principal already "
-            "repaid. Weighted average maturity is cost-weighted, to each bond's final maturity.",
+    "face": "What the issuers still owe: units × face value, less principal already repaid. Average life is "
+            "when that principal comes back (instalments included); maturity is to each bond's final date — "
+            "both cost-weighted.",
     "yield": "Yield to cost, weighted by cost basis: each position's money-weighted yield on its actual "
              "cashflows, nominal at its own coupon frequency. Positions whose yield cannot be solved are "
              "left out of the average.",
-    "accrued": "Coupon earned since each position's last coupon date and not yet paid, at today's face.",
+    "accrued": "Coupon earned since each position's last coupon date and not yet paid, at today's face. "
+               "Received: every coupon paid since each purchase, worked out from the bonds held on each date "
+               "(interest is not recorded; the Cashflows history lists them).",
     "pnl": "Realized P&L on sales (against the running average cost at the time of sale) and on capital "
-           "returned beyond cost. The ledger holds no market price, so there is no unrealized P&L.",
+           "returned beyond cost — positions since sold or repaid in full included.",
 }
 
 
@@ -53,8 +56,9 @@ def _signed_inr_short(v) -> str:
     return ("+" if v > 0 else "−") + fmt_inr_short(abs(v))
 
 
-def positions_kpis(totals: dict) -> list[dict]:
-    """The book's KPI strip, from the positions engine's totals."""
+def positions_kpis(totals: dict, received: "float | None" = None) -> list[dict]:
+    """The book's KPI strip, from the positions engine's totals. ``received`` — the coupons the book has
+    been paid since each purchase (``core.views.past_cashflows``: interest is worked out, not recorded)."""
     wytc = totals['Weighted YTC']
     pnl = totals['Total Realized PnL']
     return [
@@ -65,17 +69,18 @@ def positions_kpis(totals: dict) -> list[dict]:
          "subtext": f"Repaid {fmt_inr_short(totals['Total Principal Repaid'])}",
          "color_class": "neutral", "tooltip": TOOLTIPS["cost"]},
         {"label": "Face Outstanding", "value": fmt_inr_short(totals['Total Face Value']),
-         "subtext": f"Avg maturity {totals['Weighted Avg Maturity']:.2f}y", "color_class": "info",
+         "subtext": f"Avg life {totals.get('Weighted Avg Life', 0):.2f}y · maturity {totals['Weighted Avg Maturity']:.2f}y",
+         "color_class": "info",
          "tooltip": TOOLTIPS["face"]},
         {"label": "Yield to Cost (WA)", "value": fmt_pct(wytc) if wytc > 0 else "—",
          "subtext": f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])}" if wytc > 0
          else f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])} · no solvable yield",
          "color_class": "accent", "tooltip": TOOLTIPS["yield"]},
         {"label": "Accrued Interest", "value": fmt_inr_short(totals['Total Accrued Interest']),
-         "subtext": f"Received {fmt_inr_short(totals['Total Interest Received'])} to date",
+         "subtext": f"Received {fmt_inr_short(received if received is not None else totals['Total Interest Received'])} to date",
          "color_class": "success", "tooltip": TOOLTIPS["accrued"]},
         {"label": "Realized P&L", "value": _signed_inr_short(pnl),
-         "subtext": "sales and repayments",
+         "subtext": "sales and repayments, closed positions included",
          "color_class": "success" if pnl > 0.005 else "danger" if pnl < -0.005 else "neutral",
          "tooltip": TOOLTIPS["pnl"]},
     ]
@@ -122,7 +127,9 @@ def render_positions_page() -> None:
     df = add_weight_columns(df)
 
     render_section_header("Positions — What Exactly Do We Hold?", _answer(df, totals), icon="layers")
-    render_kpi_strip(positions_kpis(totals), max_cols=6, key="positions-kpis")
+    _paid = past_cashflows(days=36500)
+    render_kpi_strip(positions_kpis(totals, float(_paid["coupon"].sum()) if not _paid.empty else 0.0),
+                     max_cols=6, key="positions-kpis")
 
     render_section_header(
         "Position by Position",

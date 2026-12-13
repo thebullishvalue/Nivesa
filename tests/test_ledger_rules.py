@@ -100,20 +100,15 @@ def test_moving_a_purchase_after_its_repayments_is_rejected(book, apptest):
     assert _rows(book) == before
 
 
-def test_interest_for_an_account_holding_none_is_rejected(book, apptest):
-    before = _rows(book)
+def test_interest_is_not_offered_as_a_transaction(book, apptest):
+    """Interest is projected from each bond's terms and confirmed under Coupons; Record Transaction no
+    longer offers it (3.8.0). An interest receipt already in a ledger is still held to the rules
+    (test_the_ledger_rules)."""
     at = apptest().run()
     _goto(at, "record-transaction")
     box = next(s for s in at.selectbox if s.label == "Select Security")
     box.select(next(o for o in box.options if "Deodar" in o)).run()
-    next(s for s in at.selectbox if s.label == "Transaction Type").select("Interest_Receipt").run()
-    next(s for s in at.selectbox if s.label == "Account").select("HIMA").run()
-    next(d for d in at.date_input if d.label == "Date").set_value(D(2026, 9, 5)).run()
-    next(n for n in at.number_input if n.label == "Amount").set_value(3950.0)
-    next(b for b in at.button if b.label == "Record transaction").click().run()
-    assert "Transaction rejected. Account HIMA would have an interest receipt on 05 Sep 2026 without holding " \
-           "the bond." in _md(at)
-    assert _rows(book) == before
+    assert "Interest_Receipt" not in next(s for s in at.selectbox if s.label == "Transaction Type").options
 
 
 def test_edit_security_is_one_transaction(book, apptest):

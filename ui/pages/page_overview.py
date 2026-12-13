@@ -153,6 +153,7 @@ def render_overview_page() -> None:
         render_section_header("Where the Book Sits", desc, icon="bar-chart")
         render_chart_panel(
             _book_sits_figure(pv), "overview-ladder",
-            context="ALL ACCOUNTS · cost basis by account · stacked by maturity bucket",
-            footer=f"Buckets are the maturity ladder's: {' · '.join(b for b in MATURITY_BUCKET_ORDER)}.",
+            context="ALL ACCOUNTS · cost basis by account · stacked by when the principal comes back",
+            footer=f"Each repayment's cost in the bucket of its own date — instalments as scheduled, the rest at "
+                   f"maturity, as on the Maturity page: {' · '.join(b for b in MATURITY_BUCKET_ORDER)}.",
         )

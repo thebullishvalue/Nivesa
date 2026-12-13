@@ -394,12 +394,14 @@ def is_empty_book(df) -> bool:
 
 
 def allocation_by_bucket(df) -> pd.DataFrame:
-    """Cost basis by account × maturity bucket (accounts as rows, buckets as ladder-ordered columns) —
-    the maturity ladder's own bucket tags, summed per account."""
-    mat_df, _ = maturity_ladder(df)
-    pv = mat_df.pivot_table(index="account", columns="mb", values="cost_basis", aggfunc="sum", fill_value=0.0)
+    """Cost basis by account × ladder bucket (accounts as rows, buckets as ladder-ordered columns), by WHEN
+    THE PRINCIPAL COMES BACK — the Maturity page's ``principal_ladder``, per account (3.8.0: this read the
+    final-maturity ladder, so the Overview and the Maturity page answered one question two ways)."""
+    rows = {a: principal_ladder(df, a)["Cost"] for a in sorted(df["account"].unique())}
+    pv = pd.DataFrame(rows).T.fillna(0.0)
     cols = [b for b in MATURITY_BUCKET_ORDER if b in pv.columns]
     pv = pv[cols]
+    pv.index.name = "account"
     return pv.loc[pv.sum(axis=1).sort_values(ascending=False).index]
 
 
