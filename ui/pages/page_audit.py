@@ -20,7 +20,9 @@ from ui.components import render_empty_state, render_note, render_section_header
 
 _LIMIT = 500
 _TABLE = {"transactions": "Transaction", "securities": "Security", "security_metadata": "Security details",
-          "bond_terms": "Payment terms", "redemption_schedule": "Instalment"}
+          "bond_terms": "Payment terms", "redemption_schedule": "Instalment", "trade_details": "Contract note",
+          "issuer_groups": "Issuer group", "coupon_receipts": "Coupon confirmation", "market_prices": "Market price",
+          "rating_watch": "Rating watch", "book_settings": "Setting"}
 _ACTION = {"INSERT": "Added", "UPDATE": "Changed", "DELETE": "Deleted"}
 
 # A change reads in the ledger's own words, as the forms name each field, never as a column name: "Credit rating:
@@ -33,9 +35,12 @@ _FIELD = {
     "credit_rating": "Credit rating", "day_count": "Day count", "issue_date": "Issue date", "call_date": "Call date",
     "put_date": "Put date", "listing": "Listing", "sector": "Sector", "coupon_day": "Interest paid on",
     "due_date": "Due", "principal_per_unit": "Per bond", "source": "Source",
+    "accrued_paid": "Accrued paid", "settlement_amount": "Settlement amount", "settlement_date": "Settlement date",
+    "deal_ref": "Deal reference", "deal_yield": "Deal yield", "group_name": "Group", "received_date": "Received on",
+    "as_of": "As of", "reason": "Reason", "since": "Since", "key": "Setting", "value": "Value",
 }
-_HIDDEN = {"bond_id", "transaction_id", "schedule_id", "owns_face_adj"}
-_MONEY = {"price", "amount", "face_value", "principal_per_unit"}
+_HIDDEN = {"bond_id", "transaction_id", "schedule_id", "owns_face_adj", "receipt_id"}
+_MONEY = {"price", "amount", "face_value", "principal_per_unit", "accrued_paid", "settlement_amount"}
 
 
 def _day(v) -> str:

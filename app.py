@@ -50,6 +50,8 @@ from ui.pages.page_cashflows import render_cashflows_page  # noqa: E402
 from ui.pages.page_edit_security import render_edit_security_page  # noqa: E402
 from ui.pages.page_edit_transaction import render_edit_transaction_page  # noqa: E402
 from ui.pages.page_issuers import render_issuers_page  # noqa: E402
+from ui.pages.page_coupons import render_coupons_page  # noqa: E402
+from ui.pages.page_import import render_import_page  # noqa: E402
 from ui.pages.page_ledger import render_ledger_page  # noqa: E402
 from ui.pages.page_maturity import render_maturity_page  # noqa: E402
 from ui.pages.page_overview import render_overview_page  # noqa: E402
@@ -73,6 +75,8 @@ PAGES = (
     ("Analytics", "Issuers", ":material/domain:", "issuers", render_issuers_page, False),
     ("Operations", "Record Transaction", ":material/add_card:", "record-transaction",
      render_record_transaction_page, False),
+    ("Operations", "Coupons", ":material/task_alt:", "coupons", render_coupons_page, False),
+    ("Operations", "Import Statement", ":material/upload_file:", "import", render_import_page, False),
     ("Operations", "Ledger", ":material/receipt_long:", "ledger", render_ledger_page, True),
     ("Operations", "Securities", ":material/inventory_2:", "securities", render_securities_page, False),
     ("Operations", "Add Security", ":material/library_add:", "add-security", render_add_security_page, False),

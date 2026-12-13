@@ -81,7 +81,8 @@ def _notices(df) -> list[dict]:
     from core.schedule import due_unrecorded
     due = due_unrecorded()
     keys = set(zip(due["bond_id"], due["account"])) if not due.empty else set()
-    return views.book_notices(df, exclude=keys) + views.due_repayment_notices()
+    from core.coupons import late_coupon_notices
+    return views.book_notices(df, exclude=keys) + views.due_repayment_notices() + late_coupon_notices()
 
 
 def load_book() -> "tuple[pd.DataFrame, dict]":

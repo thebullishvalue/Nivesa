@@ -1,0 +1,139 @@
+"""
+Nivesa — Operations · Import Statement: check the book against a platform's cashflow statement.
+
+The user picks the account the statement belongs to and uploads it (the platform's "Cashflow View All"
+export, or a GoldenPi per-ISIN cashflow). Each payment is laid beside the book (core.statements) and
+nothing is written until Apply: the past coupons it shows are confirmed (core.coupons), and a bond whose
+future repayments differ from its schedule gets the statement's schedule (core.schedule, checked against
+the bond's terms first). Repayments the ledger is missing are listed, to record under Record Transaction.
+The file is read in memory and never stored; only payment rows are read from it.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pandas as pd
+import streamlit as st
+
+from core.config import ACCOUNTS
+from core.coupons import confirm_coupons
+from core.db import db_query
+from core.formatting import fmt_inr
+from core.schedule import check, replace_schedule
+from core.statements import parse_statement, reconcile, statement_schedules
+from ui.components import render_kpi_strip, render_note, render_section_header, render_table_panel
+from ui.notices import form_error, set_notification
+from ui.pages._analytics import plural
+
+#: How each status reads, and whether it needs the user (shown first).
+_STATUS = {"to confirm": ("Coupon to confirm", 1), "confirmed": ("Coupon already confirmed", 4),
+           "unmatched": ("Coupon not projected", 0), "recorded": ("Repayment recorded", 4),
+           "not recorded": ("Repayment not recorded", 0), "in schedule": ("Matches schedule", 5),
+           "schedule differs": ("Schedule differs", 1), "future": ("Future coupon", 6),
+           "unknown": ("ISIN not in the book", 0)}
+
+_COLS = (
+    ("date", "Date", lambda v: f"{v:%d %b %Y}"),
+    ("isin", "ISIN", None),
+    ("issuer", "Issuer", None),
+    ("kind", "Payment", lambda v: "Interest" if v == "interest" else "Principal"),
+    ("amount", "Amount", fmt_inr),
+    ("label", "Status", None),
+    ("note", "Check", None),
+)
+
+
+def render_import_page() -> None:
+    """Operations · Import Statement — reconcile a platform statement and apply what it confirms."""
+    render_section_header(
+        "Import Statement",
+        "Upload a platform's cashflow statement for one account. Every payment in it is checked against the "
+        "book — coupons against the projection, repayments against the ledger, future repayments against "
+        "each bond's schedule — and nothing changes until you apply it.", icon="download", accent="cobalt")
+    with st.container(key="filterbar"):
+        c1, c2 = st.columns([1, 3], gap="small")
+        with c1:
+            acct = st.selectbox("Statement Account", ACCOUNTS, index=None, placeholder="Whose statement?")
+        with c2:
+            up = st.file_uploader("Statement File", type=["xlsx", "xls", "csv"],
+                                  help="The platform's Cashflow View All export, or a GoldenPi cashflow CSV.")
+    if acct is None or up is None:
+        render_note("Choose the account and the file. The file is read here and not kept.")
+        return
+    try:
+        rows = parse_statement(up.getvalue(), up.name)
+    except ValueError as e:
+        form_error(f"The statement could not be read: {e}.")
+        return
+    if rows.empty:
+        form_error("The statement holds no payment rows.")
+        return
+    rec = reconcile(rows, acct)
+    render_import_preview(rec, acct)
+
+
+def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
+    counts = rec["status"].value_counts().to_dict()
+    to_confirm = rec[rec["status"] == "to confirm"]
+    plans = statement_schedules(rec)
+    attention = sum(counts.get(s, 0) for s in ("unmatched", "not recorded", "unknown"))
+    render_kpi_strip([
+        {"label": "Payments", "value": str(len(rec)), "subtext": f"{rec['isin'].nunique()} ISINs · {acct}",
+         "color_class": "neutral", "tooltip": "Rows read from the statement."},
+        {"label": "Coupons to Confirm", "value": str(len(to_confirm)),
+         "subtext": fmt_inr(to_confirm["amount"].sum()), "color_class": "success" if len(to_confirm) else "neutral",
+         "tooltip": "Past coupons in the statement that match a projected coupon not yet confirmed."},
+        {"label": "Schedules to Update", "value": str(len(plans)), "subtext": "future repayments differ",
+         "color_class": "warning" if plans else "neutral",
+         "tooltip": "Bonds whose future repayments in the statement differ from their stored schedule."},
+        {"label": "Need a Look", "value": str(attention),
+         "subtext": "unmatched · unrecorded · unknown", "color_class": "danger" if attention else "success",
+         "tooltip": "Coupons the book does not project, repayments missing from the ledger, ISINs not in the book."},
+    ], max_cols=4, key="import-kpis")
+
+    view = rec.assign(label=[_STATUS[s][0] for s in rec["status"]], rank=[_STATUS[s][1] for s in rec["status"]])
+    show_all = st.checkbox("Show future coupons and rows that already match", key="imp_all")
+    if not show_all:
+        view = view[view["rank"] <= 1]
+    view = view.sort_values(["rank", "date"])
+    if view.empty:
+        render_note("Every row matches the book; nothing needs applying.")
+    else:
+        render_table_panel(view[[c for c, _h, _f in _COLS]].reset_index(drop=True), "import-preview",
+                           context=f"{acct} · {plural(len(view), 'row')}" + ("" if show_all else " needing you"),
+                           label_col="issuer", col_labels={c: h for c, h, _f in _COLS},
+                           col_format={c: f for c, _h, f in _COLS if f is not None})
+
+    if to_confirm.empty and not plans:
+        return
+    names = db_query("SELECT bond_id, issuer, isin, maturity_date, face_value FROM securities").set_index("bond_id")
+    meta = db_query("SELECT bond_id, issue_date FROM security_metadata").set_index("bond_id")["issue_date"]
+    with st.form("apply_import"):
+        do_c = st.checkbox(f"Confirm {plural(len(to_confirm), 'coupon')} · {fmt_inr(to_confirm['amount'].sum())} "
+                           f"as received on the statement's dates, at its amounts", value=bool(len(to_confirm)),
+                           disabled=to_confirm.empty)
+        do_s = st.checkbox("Replace the schedule of " + (", ".join(
+            f"{names.loc[b, 'issuer']} {names.loc[b, 'isin']}" for b in plans) or "no bond") +
+            " with the statement's future repayments", value=False, disabled=not plans)
+        if st.form_submit_button("Apply", type="primary"):
+            done = []
+            if do_c and not to_confirm.empty:
+                n = confirm_coupons([(r["bond_id"], acct, r["due_date"], r["amount"], r["date"])
+                                     for _, r in to_confirm.iterrows()])
+                done.append(f"{plural(n, 'coupon')} confirmed")
+            if do_s:
+                for bid, sched in plans.items():
+                    s = names.loc[bid]
+                    issue = pd.to_datetime(meta.get(bid)).date() if pd.notna(meta.get(bid)) else None
+                    errors, _w = check(sched, face=float(s["face_value"]), issue=issue,
+                                       maturity=pd.to_datetime(s["maturity_date"]).date(), today=date.today())
+                    if errors:
+                        form_error(f"{s['issuer']} {s['isin']}: schedule not replaced — " + "; ".join(errors))
+                        continue
+                    replace_schedule(bid, sched, source="statement",
+                                     notes=f"from the {acct} statement, {date.today():%d %b %Y}")
+                    done.append(f"{s['issuer']} schedule replaced")
+            if done:
+                set_notification("Statement applied: " + "; ".join(done) + ".", "success")
+                st.rerun()

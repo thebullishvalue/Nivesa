@@ -1901,6 +1901,24 @@
     font-family: var(--mono) !important; font-size: var(--fs-xs) !important;
     color: var(--ink) !important;
 }
+/* The multiselect (Coupons, 3.8.0) is the same well as the select; its chosen items are quiet chips. */
+.stMultiSelect [data-baseweb="select"] > div {
+    background: var(--bg) !important;
+    border: 1px solid var(--line-strong) !important;
+    border-radius: var(--r-md) !important;
+    min-height: 34px !important;
+}
+.stMultiSelect [data-baseweb="select"] > div:focus-within { border-color: var(--accent) !important; }
+.stMultiSelect [data-baseweb="select"] input, .stMultiSelect [data-baseweb="select"] div[value],
+.stMultiSelect [data-baseweb="select"] > div > div > div {
+    font-family: var(--mono) !important; font-size: var(--fs-xs) !important; color: var(--ink) !important;
+}
+.stMultiSelect [data-baseweb="tag"] {
+    background: var(--surface-2, var(--bg)) !important; border: 1px solid var(--line-strong) !important;
+    color: var(--ink) !important;
+}
+.stMultiSelect [data-baseweb="tag"] span { color: var(--ink) !important; }
+.stMultiSelect [data-baseweb="select"] svg { color: var(--ink-quaternary) !important; }
 /* The caret is an icon, so it obeys the icon rules: muted, thin, and it does
    not change colour on hover — only on focus, where it marks the open menu. */
 .stSelectbox [data-baseweb="select"] svg {

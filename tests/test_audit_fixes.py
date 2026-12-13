@@ -373,3 +373,117 @@ def test_a_market_price_is_kept_and_checked(book, apptest):
     _tag(at, "Alder", **{"Market Price (clean, per bond)": 1012.5})
     mp = market_prices()
     assert mp.set_index("bond_id").loc[ALDER, "price"] == 1012.5
+
+
+# ── phase 4: coupons and statements ──────────────────────────────────────────
+def test_coupon_tracking_confirms_and_flags_late(book):
+    from core import coupons as cp
+    from core.extras import extras_init
+    extras_init()
+    today = D(2026, 11, 24)
+    assert cp.coupon_status(today).empty and cp.late_coupon_notices(today) == []     # tracking off
+    cp.set_tracking_from(D(2026, 9, 1))
+    cs = cp.coupon_status(today)
+    alder = cs[cs["bond_id"] == ALDER]
+    assert sorted(set(alder["due_date"])) == [D(2026, 9, 15), D(2026, 10, 15), D(2026, 11, 15)]
+    assert set(alder["account"]) == {"REKHA", "HEMANG", "MANTHAN"}
+    assert set(cs.loc[cs["due_date"] <= D(2026, 11, 16), "status"]) == {"late"}
+    assert set(cs.loc[cs["due_date"] > D(2026, 11, 17), "status"]) <= {"due"}
+    r = alder[(alder["account"] == "REKHA") & (alder["due_date"] == D(2026, 10, 15))].iloc[0]
+    # 20 bonds × ₹1,000 × 10.5% × 30/365
+    assert r["amount"] == pytest.approx(20 * 1000 * 0.105 * 30 / 365, abs=0.01)
+    assert cp.confirm_coupons([(ALDER, "REKHA", r["due_date"], r["amount"], D(2026, 10, 16))]) == 1
+    assert cp.confirm_coupons([(ALDER, "REKHA", r["due_date"], r["amount"], None)]) == 0       # once only
+    cs2 = cp.coupon_status(today)
+    got = cs2[(cs2["bond_id"] == ALDER) & (cs2["account"] == "REKHA") & (cs2["due_date"] == D(2026, 10, 15))].iloc[0]
+    assert got["status"] == "received" and got["received_date"] == D(2026, 10, 16)
+    note = cp.late_coupon_notices(today)[0]
+    assert note["title"] == "Coupons not confirmed" and f"{(cs2['status'] == 'late').sum()} coupons" in note["body"]
+    cp.unconfirm([got["receipt_id"]])
+    assert (cp.coupon_status(today)["status"] == "received").sum() == 0
+
+
+def test_coupons_page_confirms_through_the_form(book, apptest):
+    from core import coupons as cp
+    at = apptest().run()
+    _goto(at, "coupons")
+    assert "Coupon tracking is off" in _md(at)
+    next(d for d in at.date_input if d.label == "Track Coupons From").set_value(D(2026, 9, 1))
+    next(b for b in at.button if b.label == "Save tracking date").click().run()
+    assert cp.tracking_from() == D(2026, 9, 1)
+    md = _md(at)
+    assert "To Confirm" in md and "Coupons not confirmed" in md
+    late = (cp.coupon_status()["status"] == "late").sum()
+    next(c for c in at.checkbox if c.label.startswith("Confirm every late coupon")).check()
+    next(b for b in at.button if b.label == "Confirm received").click().run()
+    assert f"{late} coupons confirmed as received" in _md(at)
+    assert (cp.coupon_status()["status"] == "late").sum() == 0
+
+
+def _platform_xlsx(path, rows):
+    import pandas as pd
+    pd.DataFrame(rows, columns=["ISIN", "Security Name", "Amount", "Amount After TDS", "Type", "No. of Bonds",
+                                "Date"]).to_excel(path, index=False)
+    return path.read_bytes()
+
+
+def test_a_platform_statement_is_reconciled_and_applied(book, tmp_path):
+    from core import coupons as cp
+    from core.extras import extras_init
+    from core.statements import parse_statement, reconcile, statement_schedules
+    extras_init()
+    today = D(2026, 11, 24)
+    c = 20 * 1000 * 0.105 * 30 / 365
+    data = _platform_xlsx(tmp_path / "s.xlsx", [
+        ["INE000A01011", "Alder", round(c, 4), round(c * 0.9, 4), "Interest", 20, "15 Oct 2026"],
+        ["INE000A01011", "Alder", 99.0, 89.1, "Interest", 20, "02 Nov 2026"],         # no such coupon
+        ["INE000A01011", "Alder", 1000.0, 900.0, "Interest", 20, "15 Dec 2026"],      # future
+        ["INE000C01013", "Cedar", 1600.0, 1600.0, "Maturity", 16, "10 Jun 2027"],     # not in schedule
+        ["INE999Z01019", "Other", 50.0, 45.0, "Interest", 1, "01 Oct 2026"],
+    ])
+    rows = parse_statement(data, "Cashflow_View_All.xlsx")
+    assert list(rows["kind"]) == ["interest", "interest", "interest", "principal", "interest"]
+    rec = reconcile(rows, "REKHA", today).set_index(["isin", "date"])
+    assert rec.loc[("INE000A01011", D(2026, 10, 15)), "status"] == "to confirm"
+    assert rec.loc[("INE000A01011", D(2026, 10, 15)), "note"] == "matches the projection"
+    assert rec.loc[("INE000A01011", D(2026, 11, 2)), "status"] == "unmatched"
+    assert rec.loc[("INE000A01011", D(2026, 12, 15)), "status"] == "future"
+    assert rec.loc[("INE999Z01019", D(2026, 10, 1)), "status"] == "unknown"
+    assert rec.loc[("INE000C01013", D(2027, 6, 10)), "status"] == "schedule differs"
+    plans = statement_schedules(rec.reset_index(), today)
+    assert plans == {CEDAR: [(D(2027, 6, 10), 100.0)]}
+    rec = rec.reset_index()
+    tc = rec[rec["status"] == "to confirm"]
+    cp.confirm_coupons([(r["bond_id"], "REKHA", r["due_date"], r["amount"], r["date"]) for _, r in tc.iterrows()])
+    again = reconcile(rows, "REKHA", today).set_index(["isin", "date"])
+    assert again.loc[("INE000A01011", D(2026, 10, 15)), "status"] == "confirmed"
+
+
+def test_a_goldenpi_cashflow_is_read_without_personal_details():
+    from core.statements import parse_statement
+    text = ("GOLDENPI SECURITIES PVT LTD,,\nName of the Investor,SOMEONE,\nPAN No.,ABCDE1234F,\n"
+            ":: ISSUER DETAILS ::,,\nIssuer Name,Alder Finance,\nISIN,INE000A01011,\n"
+            "Transaction Summary\nDate,Units,Buy/Sell,Principal Amount,Accrued Interest,Total Amount,Remarks\n"
+            "27-Apr-2026,20,Buy,20000,0,20000,\nNumber of Outstanding Units,20,\n,,\n"
+            "Interest Receivable Due Dates*\n"
+            "Date,Face Value,Total Interest,TDS Deducted (10%),Interest after TDS,Total Amount,Amount after TDS,Remarks\n"
+            "15-May-2026,,178.36,17.84,160.52,178.36,160.52,\n"
+            "15-Jun-2026,5000,184.11,18.41,165.70,5184.11,5165.70,25% of Face Value\n")
+    rows = parse_statement(text.encode(), "INE000A01011_ACTIVE.csv")
+    assert list(rows.itertuples(index=False, name=None)) == [
+        ("INE000A01011", D(2026, 5, 15), "interest", 178.36, 20.0),
+        ("INE000A01011", D(2026, 6, 15), "interest", 184.11, 20.0),
+        ("INE000A01011", D(2026, 6, 15), "principal", 5000.0, 20.0)]
+    assert "ABCDE1234F" not in rows.to_string() and "SOMEONE" not in rows.to_string()
+
+
+def test_an_unreadable_statement_is_refused():
+    from core.statements import parse_statement
+    with pytest.raises(ValueError, match="no header row"):
+        parse_statement(b"a,b,c\n1,2,3\n", "x.csv")
+
+
+def test_import_page_waits_for_a_file(book, apptest):
+    at = apptest().run()
+    _goto(at, "import")
+    assert "Choose the account and the file" in _md(at)
