@@ -19,8 +19,11 @@ import html
 import plotly.graph_objects as go
 
 from core.formatting import fmt_inr, fmt_pct
-from core.views import (CONCENTRATION_CAUTION, CONCENTRATION_DANGER, add_weight_columns, concentration_tier,
-                        is_empty_book, issuer_concentration, issuer_detail, top_issuers, top_share)
+from core.views import (CONCENTRATION_CAUTION, CONCENTRATION_DANGER, add_weight_columns, below_investment_grade_share,
+                        concentration_tier, is_empty_book, issuer_concentration, issuer_detail, named_groups,
+                        rating_mix, sector_mix, top_issuers, top_share, watch_list)
+from ui.components import render_note
+from ui.notices import post_notice
 from ui.book import load_book
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_sub_header, render_table_panel
@@ -71,13 +74,17 @@ def issuer_kpis(ir, totals: dict) -> list[dict]:
     ]
 
 
-def _answer(ir) -> str:
+def _answer(ir, groups=None) -> str:
     top = ir.iloc[0]
     n_line, n_danger = _counts(ir)
     lines = (f"{plural(n_line, 'issuer')} sit{'s' if n_line == 1 else ''} at or above the {CAUTION_PCT} caution "
              f"line, {n_danger} at or above {DANGER_PCT}") if n_line else f"no issuer reaches {CAUTION_PCT}"
-    return (f"{len(ir)} issuers; the largest, {top['issuer']}, is {fmt_pct(top['Wt'])} of cost and the five "
-            f"largest together {fmt_pct(top_share(ir, 5))}. Across the book {lines}.")
+    out = (f"{len(ir)} issuers; the largest, {top['issuer']}, is {fmt_pct(top['Wt'])} of cost and the five "
+           f"largest together {fmt_pct(top_share(ir, 5))}. Across the book {lines}.")
+    if groups is not None and not groups.empty:
+        g = groups.iloc[0]
+        out += f" Counted by group, {g['group']} ({g['members']}) is {fmt_pct(g['Wt'])}."
+    return out
 
 
 def _concentration_figure(ir):
@@ -158,7 +165,13 @@ def render_issuers_page() -> None:
         render_empty_state("No issuers yet", "The ledger holds no live position.", eyebrow="Issuers")
         return
 
-    render_section_header(title, _answer(ir_all), icon="scale", accent="amber")
+    groups_all = named_groups(df)
+    render_section_header(title, _answer(ir_all, groups_all), icon="scale", accent="amber")
+    heavy = groups_all[groups_all["Wt"] >= CONCENTRATION_DANGER]
+    if not heavy.empty:
+        post_notice("warning", "Group concentration", "; ".join(
+            f"{r['group']} ({r['members']}) is {fmt_pct(r['Wt'])} of the book's cost" for _, r in heavy.iterrows())
+            + f" — at or above the {DANGER_PCT} line once its issuers are counted together.")
     render_kpi_strip(issuer_kpis(ir_all, totals), max_cols=4, key="issuer-kpis")
 
     render_section_header(
@@ -188,3 +201,82 @@ def render_issuers_page() -> None:
     idd = issuer_detail(df, acct).reset_index()
     _table(idd, _DETAIL_COLS, "issuer-detail", f"{scope} · {plural(len(idd), 'security', 'securities')} · "
                                               f"issuer and ISIN, heaviest first")
+
+    _render_groups(df, acct, scope)
+    _render_credit(df)
+    _render_watch(df)
+
+
+#: Issuer groups: issuers under one parent, counted together.
+_GROUP_COLS = (
+    ("group", "Group", None),
+    ("members", "Issuers held", None),
+    ("Cost", "Cost Basis", fmt_inr),
+    ("Wt", "Weight", fmt_pct),
+    ("Pos", "Positions", lambda v: f"{int(v)}"),
+)
+
+
+def _render_groups(df, acct, scope) -> None:
+    render_section_header(
+        "Concentration by Group",
+        "Issuers under one parent are one credit risk: a group's issuers counted together, against the same "
+        f"{CAUTION_PCT} and {DANGER_PCT} lines. Put an issuer in a group under Operations → Edit Security.",
+        icon="layers", accent="amber")
+    g = named_groups(df, acct)
+    if g.empty:
+        render_note("No group holds more than one issuer in this account. Name an issuer's group under "
+                    "Edit Security → Group, watch and mark.")
+        return
+    render_table_panel(g[[c for c, _h, _f in _GROUP_COLS]], "issuer-groups", label_col="group",
+                       context=f"{scope} · {plural(len(g), 'group')} with more than one issuer",
+                       col_labels={c: h for c, h, _f in _GROUP_COLS},
+                       col_format={c: f for c, _h, f in _GROUP_COLS if f is not None})
+
+
+def _share_table(frame, key: str, context: str, label: str, footer: str = "") -> None:
+    view = frame.reset_index().rename(columns={frame.index.name or "index": "row"})
+    view = view.rename(columns={view.columns[0]: "row"})
+    render_table_panel(view, key, context=context, label_col="row", footer=footer,
+                       col_labels={"row": label},
+                       col_format={c: (lambda v: fmt_pct(v) if v > 0 else "—") for c in view.columns if c != "row"})
+
+
+def _render_credit(df) -> None:
+    weak = below_investment_grade_share(df)
+    render_section_header(
+        "Credit Quality and Sectors",
+        f"Each account's cost by rating band and by sector. {fmt_pct(weak)} of the book is in the BBB band "
+        f"(BBB+ to BBB-) or lower, or unrated.", icon="shield", accent="amber")
+    rm = rating_mix(df)
+    accts = [c for c in rm.columns if c != "All"]
+    per = " · ".join(f"{a} {fmt_pct(below_investment_grade_share(df, a))}" for a in accts)
+    _share_table(rm, "rating-mix", "share of each account's cost · by rating band", "Rating",
+                 footer=html.escape(f"BBB band or lower, or unrated, by account: {per}."))
+    _share_table(sector_mix(df), "sector-mix", "share of each account's cost · by sector", "Sector")
+
+
+_WATCH_COLS = (
+    ("issuer", "Issuer", None),
+    ("isin", "ISIN", None),
+    ("rating", "Rating", None),
+    ("accounts", "Held in", None),
+    ("Cost", "Cost Basis", fmt_inr),
+    ("maturity", "Maturity", lambda v: f"{v:%d %b %Y}"),
+    ("why", "Why", None),
+)
+
+
+def _render_watch(df) -> None:
+    render_section_header(
+        "Watch List",
+        "Bonds rated BB+ or lower, and every bond you have put on watch under Edit Security — a rating on watch, "
+        "an issuer not cooperating with its agency, a delay heard of.", icon="alert-triangle", accent="rose")
+    w = watch_list(df)
+    if w.empty:
+        render_note("Nothing on watch: no bond is rated below BBB-, and you have put no bond on watch.")
+        return
+    render_table_panel(w[[c for c, _h, _f in _WATCH_COLS]], "watch-list", label_col="issuer",
+                       context=f"{plural(len(w), 'bond')} · {fmt_inr(w['Cost'].sum())} of cost",
+                       col_labels={c: h for c, h, _f in _WATCH_COLS},
+                       col_format={c: f for c, _h, f in _WATCH_COLS if f is not None})

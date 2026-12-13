@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from datetime import date
 
 import pandas as pd
 import streamlit as st
@@ -22,6 +23,8 @@ from ui.notices import form_error, form_warning, set_notification
 from ui.pages._forms import _safe_index, render_no_securities, render_terms
 from ui.pages._schedule import render_schedule_editor
 from core.schedule import terms_conflicts
+from core.extras import (issuer_groups, market_prices, rating_watch, set_issuer_group, set_market_price,
+                         set_rating_watch)
 
 
 def render_edit_security_page():
@@ -147,6 +150,8 @@ def render_edit_security_page():
                 logger.info(f"Updated security: {bid}")
                 st.rerun()
 
+    _render_risk_tags(bid, sec)
+
     # A security with no transactions — registered by mistake, or a bond never bought — can be removed
     # (3.8.0). One with entries cannot: its history is the ledger's, and the entries go first.
     if int(txn_count) == 0:
@@ -167,7 +172,7 @@ def _render_remove_security(bid: str, sec) -> None:
                         form_error("Not removed — a transaction was recorded against it meanwhile.")
                         st.stop()
                     have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                    for table in ("redemption_schedule", "bond_terms", "market_prices", "coupon_receipts",
+                    for table in ("redemption_schedule", "bond_terms", "market_prices", "coupon_receipts", "rating_watch",
                                   "security_metadata", "securities"):
                         if table in have:
                             conn.execute(f"DELETE FROM {table} WHERE bond_id=?", (bid,))
@@ -177,4 +182,48 @@ def _render_remove_security(bid: str, sec) -> None:
                 st.stop()
             set_notification(f"**{sec['issuer']}** removed from the securities master.", "success")
             logger.info(f"Removed security: {bid}")
+            st.rerun()
+
+
+def _render_risk_tags(bid: str, sec) -> None:
+    """The user's own marks on a bond, beside its terms (3.8.0): the issuer's group (issuers under one
+    parent are counted together on Issuers), a rating watch, and a market price for market value."""
+    groups = issuer_groups()
+    watch = rating_watch()
+    w = watch[watch["bond_id"] == bid] if not watch.empty else watch
+    marks = market_prices()
+    m = marks[marks["bond_id"] == bid] if not marks.empty else marks
+    known = sorted(set(groups.values()))
+    with st.form("risk_tags"):
+        render_note("Group, watch and mark — your own notes on this bond, used by Issuers and Positions")
+        c1, c2 = st.columns(2, gap="small")
+        with c1:
+            group = st.text_input("Issuer Group", value=groups.get(sec['issuer'], ""),
+                                  placeholder="e.g. Embassy",
+                                  help="Issuers with the same group are counted together for concentration. "
+                                       "Applies to every bond of this issuer." +
+                                       (f" Groups so far: {', '.join(known)}." if known else ""))
+            on_watch = st.checkbox("On rating watch", value=not w.empty)
+            reason = st.text_input("Watch Reason", value=(w["reason"].iloc[0] or "") if not w.empty else "",
+                                   placeholder="e.g. issuer not cooperating with the agency")
+        with c2:
+            price = st.number_input("Market Price (clean, per bond)", min_value=0.0, format="%.4f",
+                                    value=float(m["price"].iloc[0]) if not m.empty else None,
+                                    help="The price the bond would sell at today, without accrued interest — "
+                                         "from the platform's quote. Leave empty for none.")
+            as_of = st.date_input("Price As Of", value=pd.to_datetime(m["as_of"].iloc[0]).date() if not m.empty
+                                  else date.today(), max_value=date.today())
+        if st.form_submit_button("Save group, watch and mark"):
+            if price is not None and 0 < price and sec['face_value'] > 0 and abs(price / sec['face_value'] - 1) > 0.5:
+                form_error(f"Market price {fmt_inr(price)} is more than 50% away from the face "
+                           f"{fmt_inr(sec['face_value'])} — enter the price per bond.")
+                st.stop()
+            try:
+                set_issuer_group(sec['issuer'], group)
+                set_rating_watch(bid, on_watch, reason)
+                set_market_price(bid, price or None, as_of)
+            except sqlite3.Error as e:
+                form_error(f"Not saved: {e}")
+                st.stop()
+            set_notification(f"Group, watch and mark saved for **{sec['issuer']}**.", "success")
             st.rerun()

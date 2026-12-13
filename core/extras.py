@@ -11,6 +11,8 @@ entered through a form and audited like the ledger; none of it changes a transac
                     coupons the user has confirmed arrived. Interest stays projected from the terms; a
                     confirmation says the money came, and a coupon past its date without one is late.
     market_prices   (bond → clean price per bond, as of)   a mark the user enters, for market value.
+    rating_watch    (bond → reason, since)    bonds the user is watching: a rating on watch, an issuer
+                    not cooperating with its rating agency, a delay heard of.
     book_settings   (key → value)             e.g. the date coupon tracking starts from.
 """
 
@@ -54,6 +56,11 @@ _TABLES = (
         as_of   TEXT NOT NULL,
         source  TEXT
     )""",
+    """CREATE TABLE IF NOT EXISTS rating_watch (
+        bond_id TEXT PRIMARY KEY REFERENCES securities (bond_id),
+        reason  TEXT,
+        since   TEXT
+    )""",
     """CREATE TABLE IF NOT EXISTS book_settings (
         key   TEXT PRIMARY KEY,
         value TEXT
@@ -62,7 +69,7 @@ _TABLES = (
 
 #: Each table's row key, for the audit trail (core.audit.TRACKED).
 KEYS = {"trade_details": "transaction_id", "issuer_groups": "issuer", "coupon_receipts": "receipt_id",
-        "market_prices": "bond_id", "book_settings": "key"}
+        "market_prices": "bond_id", "rating_watch": "bond_id", "book_settings": "key"}
 
 
 def extras_init() -> bool:
@@ -147,6 +154,21 @@ def group_of(issuer: str, groups: "dict[str, str] | None" = None) -> str:
     """The issuer's group, or the issuer itself when it stands alone."""
     groups = issuer_groups() if groups is None else groups
     return groups.get(issuer) or issuer
+
+
+# ── rating watch ─────────────────────────────────────────────────────────────
+def rating_watch() -> pd.DataFrame:
+    return _read("rating_watch", "SELECT * FROM rating_watch")
+
+
+def set_rating_watch(bond_id: str, on: bool, reason: str = "", since: "date | None" = None) -> None:
+    with closing(_connect()) as conn, conn:
+        if not on:
+            conn.execute("DELETE FROM rating_watch WHERE bond_id=?", (bond_id,))
+        else:
+            conn.execute("INSERT INTO rating_watch (bond_id, reason, since) VALUES (?,?,?) ON CONFLICT (bond_id) "
+                         "DO UPDATE SET reason=excluded.reason, since=COALESCE(rating_watch.since, excluded.since)",
+                         (bond_id, reason.strip() or None, (since or date.today()).isoformat()))
 
 
 # ── settings ─────────────────────────────────────────────────────────────────

@@ -27,7 +27,7 @@ TRACKED = {"securities": "bond_id", "transactions": "transaction_id", "security_
            "redemption_schedule": "schedule_id", "bond_terms": "bond_id",
            # the user's records beside the ledger (core.extras, 3.8.0)
            "trade_details": "transaction_id", "issuer_groups": "issuer", "coupon_receipts": "receipt_id",
-           "market_prices": "bond_id", "book_settings": "key"}
+           "market_prices": "bond_id", "rating_watch": "bond_id", "book_settings": "key"}
 
 _TABLE = """
 CREATE TABLE IF NOT EXISTS audit_log (

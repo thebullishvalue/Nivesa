@@ -665,3 +665,109 @@ def retired_securities() -> "list[str]":
         return []
     past = pd.to_datetime(df["maturity_date"]).dt.date < date.today()
     return df.loc[past & ((df["u"] <= 0) | (df["face_value"] <= 1e-6)), "bond_id"].tolist()
+
+
+# ── risk views (3.8.0) ───────────────────────────────────────────────────────
+#: Rating bands, best first. "BB+ and below" is below investment grade.
+RATING_BANDS = ["AAA", "AA", "A", "BBB", "BB+ and below", "Unrated"]
+
+
+def rating_band(rating) -> str:
+    r = str(rating or "").strip().upper()
+    if not r or r == "UNRATED" or r == "NAN":
+        return "Unrated"
+    if r.startswith("AAA"):
+        return "AAA"
+    if r.startswith("AA"):
+        return "AA"
+    if r.startswith("A"):
+        return "A"
+    if r.startswith("BBB"):
+        return "BBB"
+    return "BB+ and below"
+
+
+def _scoped(df, acct):
+    return df if acct == "All" else df[df["account"] == acct]
+
+
+def group_concentration(df, acct="All", groups=None) -> pd.DataFrame:
+    """Cost by issuer GROUP (core.extras.issuer_groups: issuers under one parent), heaviest first: group,
+    members (the issuers held), Cost, Wt, Pos. An issuer in no group is its own group."""
+    from core.extras import issuer_groups
+    groups = issuer_groups() if groups is None else groups
+    d = _scoped(df, acct)
+    total = d["cost_basis"].sum()
+    if d.empty or total <= 0:
+        return pd.DataFrame(columns=["group", "members", "n", "Cost", "Wt", "Pos"])
+    d = d.assign(group=[groups.get(i) or i for i in d["issuer"]])
+    out = d.groupby("group").agg(Cost=("cost_basis", "sum"), Pos=("bond_id", "count"),
+                                 members=("issuer", lambda s: " · ".join(sorted(set(s)))),
+                                 n=("issuer", "nunique")).reset_index()
+    out["Wt"] = out["Cost"] / total
+    return out.sort_values("Cost", ascending=False).reset_index(drop=True)
+
+
+def named_groups(df, acct="All", groups=None) -> pd.DataFrame:
+    """The groups the user has named that hold more than one issuer in the book (the rows a group view
+    adds over the issuer view)."""
+    from core.extras import issuer_groups
+    groups = issuer_groups() if groups is None else groups
+    g = group_concentration(df, acct, groups)
+    return g[g["group"].isin(set(groups.values())) & (g["n"] > 1)].reset_index(drop=True)
+
+
+def mix(df, column: str, order=None) -> pd.DataFrame:
+    """Share of cost by ``column`` for each account and for the book: rows are the values (in ``order``
+    when given, else heaviest first), columns the accounts then "All"."""
+    if df.empty:
+        return pd.DataFrame()
+    piv = df.pivot_table(index=column, columns="account", values="cost_basis", aggfunc="sum", fill_value=0.0)
+    piv["All"] = piv.sum(axis=1)
+    shares = piv / piv.sum(axis=0).replace(0, float("nan"))
+    if order:
+        shares = shares.reindex([o for o in order if o in shares.index])
+    else:
+        shares = shares.sort_values("All", ascending=False)
+    shares.columns.name = None
+    return shares.fillna(0.0)
+
+
+def rating_mix(df) -> pd.DataFrame:
+    return mix(df.assign(band=[rating_band(r) for r in df["credit_rating"]]), "band", RATING_BANDS)
+
+
+def sector_mix(df) -> pd.DataFrame:
+    return mix(df.assign(sector=df["sector"].fillna("Unclassified").replace("", "Unclassified")), "sector")
+
+
+def below_investment_grade_share(df, acct="All") -> float:
+    """Share of cost in the BBB band (BBB+ to BBB-) or lower, or unrated: the book's weaker credit."""
+    d = _scoped(df, acct)
+    total = d["cost_basis"].sum()
+    if total <= 0:
+        return 0.0
+    weak = d[[rating_band(r) in ("BBB", "BB+ and below", "Unrated") for r in d["credit_rating"]]]
+    return float(weak["cost_basis"].sum() / total)
+
+
+def watch_list(df) -> pd.DataFrame:
+    """Positions to keep an eye on: every bond the user has put on watch (core.extras.rating_watch) and
+    every one rated BB+ or lower — one row per bond, with the accounts holding it, cost and the reason."""
+    from core.extras import rating_watch
+    if df.empty:
+        return pd.DataFrame()
+    w = rating_watch()
+    flagged = {} if w.empty else dict(zip(w["bond_id"], w["reason"].fillna("On watch")))
+    d = df[[b in flagged or rating_band(r) == "BB+ and below" for b, r in zip(df["bond_id"], df["credit_rating"])]]
+    if d.empty:
+        return pd.DataFrame()
+    rows = []
+    for (bid, issuer, isin, rating), g in d.groupby(["bond_id", "issuer", "isin", "credit_rating"]):
+        why = [flagged[bid]] if bid in flagged else []
+        if rating_band(rating) == "BB+ and below":
+            why.append(f"rated {rating}, below investment grade")
+        rows.append({"issuer": issuer, "isin": isin, "rating": rating, "accounts": " · ".join(sorted(g["account"])),
+                     "Cost": g["cost_basis"].sum(), "Face": g["position_face_value"].sum(),
+                     "maturity": pd.to_datetime(g["maturity_date"].iloc[0]), "why": "; ".join(why)})
+    return pd.DataFrame(rows).sort_values("Cost", ascending=False).reset_index(drop=True)

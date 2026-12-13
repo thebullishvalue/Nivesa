@@ -290,3 +290,86 @@ def test_deleting_a_buy_removes_its_details(book, apptest):
     next(b for b in at.button if b.label == "Delete transaction").click().run()
     from core.extras import trade_details
     assert trade_details().empty
+
+
+# ── phase 3: risk views ──────────────────────────────────────────────────────
+def test_rating_bands():
+    from core.views import rating_band
+    assert [rating_band(r) for r in ("AAA", "AA-", "A+", "A-", "BBB+", "BBB-", "BB+", "D", "Unrated", None)] == \
+        ["AAA", "AA", "A", "A", "BBB", "BBB", "BB+ and below", "BB+ and below", "Unrated", "Unrated"]
+
+
+def test_mixes_add_up_per_account(book):
+    from core.book import get_positions_dataframe
+    from core.views import rating_mix, sector_mix
+    df, _t = get_positions_dataframe()
+    for m in (rating_mix(df), sector_mix(df)):
+        assert (m.sum(axis=0).round(9) == 1.0).all()
+        assert set(m.columns) == set(df["account"]) | {"All"}
+
+
+def _tag(at, issuer, **fields):
+    _goto(at, "edit-security")
+    box = next(s for s in at.selectbox if s.label == "Select Security")
+    box.select(next(o for o in box.options if issuer in o)).run()
+    for label, v in fields.items():
+        w = next(x for x in list(at.text_input) + list(at.number_input) + list(at.checkbox) if x.label == label)
+        if label == "On rating watch":
+            w.check() if v else w.uncheck()
+        elif hasattr(w, "input") and w.__class__.__name__ == "TextInput":
+            w.input(v)
+        else:
+            w.set_value(v)
+    next(b for b in at.button if b.label == "Save group, watch and mark").click().run()
+    return _md(at)
+
+
+def test_groups_count_issuers_together_and_warn(book, apptest):
+    from core.book import get_positions_dataframe
+    from core.views import add_weight_columns, group_concentration, issuer_concentration, named_groups
+    at = apptest().run()
+    assert "Group, watch and mark saved" in _tag(at, "Alder", **{"Issuer Group": "Tree Holdings"})
+    _tag(at, "Birch", **{"Issuer Group": "Tree Holdings"})
+    df, _t = get_positions_dataframe()
+    g = named_groups(df)
+    assert list(g["group"]) == ["Tree Holdings"] and g["n"].iloc[0] == 2
+    ir = issuer_concentration(add_weight_columns(df)).set_index("issuer")["Wt"]
+    assert g["Wt"].iloc[0] == pytest.approx(ir["Alder Finance"] + ir["Birch Capital"])
+    assert group_concentration(df)["Wt"].sum() == pytest.approx(1.0)
+    _goto(at, "issuers")
+    md = _md(at)
+    assert "Concentration by Group" in md and "Tree Holdings" in md
+    if g["Wt"].iloc[0] >= 0.10:
+        assert "Group concentration" in md
+    # emptying the group takes the issuer out of it
+    _tag(at, "Birch", **{"Issuer Group": ""})
+    assert named_groups(get_positions_dataframe()[0]).empty
+
+
+def test_watch_list_holds_flagged_and_sub_investment_grade_bonds(book, apptest):
+    from core.book import get_positions_dataframe
+    from core.views import watch_list
+    con = sqlite3.connect(book)
+    con.execute("UPDATE security_metadata SET credit_rating='BB' WHERE bond_id=?", (CEDAR,))
+    con.commit()
+    con.close()
+    at = apptest().run()
+    _tag(at, "Alder", **{"On rating watch": True, "Watch Reason": "issuer not cooperating"})
+    w = watch_list(get_positions_dataframe()[0])
+    assert set(w["issuer"]) == {"Alder Finance", "Cedar Housing"}
+    assert "issuer not cooperating" in w.set_index("issuer").loc["Alder Finance", "why"]
+    assert "below investment grade" in w.set_index("issuer").loc["Cedar Housing", "why"]
+    _goto(at, "issuers")
+    assert "Watch List" in _md(at) and "issuer not cooperating" in _md(at)
+    _tag(at, "Alder", **{"On rating watch": False})
+    assert set(watch_list(get_positions_dataframe()[0])["issuer"]) == {"Cedar Housing"}
+
+
+def test_a_market_price_is_kept_and_checked(book, apptest):
+    from core.extras import market_prices
+    at = apptest().run()
+    assert "more than 50% away" in _tag(at, "Alder", **{"Market Price (clean, per bond)": 10.0})
+    assert market_prices().empty
+    _tag(at, "Alder", **{"Market Price (clean, per bond)": 1012.5})
+    mp = market_prices()
+    assert mp.set_index("bond_id").loc[ALDER, "price"] == 1012.5
