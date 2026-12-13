@@ -18,6 +18,7 @@ from core.bonds import (
 from core.config import FLOW_ORDER, FREQ_MAP
 from core.db import db_query
 from core.schedule import coupon_days as _coupon_days, schedules as _schedules
+from core.extras import trade_details as _trade_details
 
 
 def get_positions_dataframe():
@@ -28,6 +29,10 @@ def get_positions_dataframe():
     txns = db_query("SELECT * FROM transactions")
     if txns.empty: return pd.DataFrame(), {}
     txns['trade_date'] = pd.to_datetime(txns['trade_date'])
+    # accrued interest a contract note records for a buy (core.extras, 3.8.0): yield to cost uses it
+    deals = _trade_details()
+    if not deals.empty and deals['accrued_paid'].notna().any():
+        txns = txns.merge(deals[['transaction_id', 'accrued_paid']], on='transaction_id', how='left')
 
     meta = db_query("SELECT * FROM security_metadata")
     plans = _schedules()      # contractual redemption schedules (core.schedule), per unit

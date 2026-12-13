@@ -146,3 +146,35 @@ def render_edit_security_page():
                 set_notification(f"**{issuer}** updated!", "success")
                 logger.info(f"Updated security: {bid}")
                 st.rerun()
+
+    # A security with no transactions — registered by mistake, or a bond never bought — can be removed
+    # (3.8.0). One with entries cannot: its history is the ledger's, and the entries go first.
+    if int(txn_count) == 0:
+        _render_remove_security(bid, sec)
+
+
+def _render_remove_security(bid: str, sec) -> None:
+    with st.form("remove_sec"):
+        render_note(f"No transaction has ever been recorded against {sec['issuer']} · {sec['isin']}.")
+        sure = st.checkbox("Remove this security and its payment terms from the master")
+        if st.form_submit_button("Remove security"):
+            if not sure:
+                form_error("Tick the box to confirm the removal.")
+                st.stop()
+            try:
+                with closing(_connect()) as conn, conn:
+                    if conn.execute("SELECT 1 FROM transactions WHERE bond_id=? LIMIT 1", (bid,)).fetchone():
+                        form_error("Not removed — a transaction was recorded against it meanwhile.")
+                        st.stop()
+                    have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                    for table in ("redemption_schedule", "bond_terms", "market_prices", "coupon_receipts",
+                                  "security_metadata", "securities"):
+                        if table in have:
+                            conn.execute(f"DELETE FROM {table} WHERE bond_id=?", (bid,))
+            except sqlite3.Error as e:
+                form_error(f"Removal failed: {e}")
+                logger.error(f"Security removal failed: {e}")
+                st.stop()
+            set_notification(f"**{sec['issuer']}** removed from the securities master.", "success")
+            logger.info(f"Removed security: {bid}")
+            st.rerun()

@@ -13,7 +13,7 @@ import streamlit as st
 
 from core.bonds import calc_days_to_maturity
 from core.formatting import fmt_inr, fmt_pct
-from ui.components import esc, render_empty_state
+from ui.components import esc, render_empty_state, render_note
 
 
 def _safe_index(options, value, default=0):
@@ -62,3 +62,44 @@ def render_no_transactions(page: str) -> None:
         eyebrow=page,
         action_label="Record one under Operations → Record Transaction.",
     )
+
+
+def render_deal_fields(cur: dict) -> dict:
+    """A purchase's contract-note details (core.extras.trade_details), all optional, inside the caller's
+    form. ``cur`` holds the values recorded so far (empty for a new buy)."""
+    def _num(v):
+        return None if v is None or pd.isna(v) else float(v)
+
+    render_note("From the contract note — optional")
+    d1, d2 = st.columns(2, gap="small")
+    with d1:
+        accrued = st.number_input("Accrued Interest Paid", min_value=0.0, format="%.2f",
+                                  value=_num(cur.get("accrued_paid")),
+                                  help="The interest paid to the seller on top of the price, from the contract "
+                                       "note. When given, yield to cost uses it instead of the computed accrual.")
+        settle = st.number_input("Settlement Amount", min_value=0.0, format="%.2f",
+                                 value=_num(cur.get("settlement_amount")),
+                                 help="The total debited: consideration + accrued interest + stamp duty.")
+        sdate = st.date_input("Settlement Date", value=pd.to_datetime(cur["settlement_date"]).date()
+                              if cur.get("settlement_date") else None)
+    with d2:
+        ref = st.text_input("Deal Reference", value=cur.get("deal_ref") or "")
+        dy = st.number_input("Deal Yield (%)", min_value=0.0, max_value=100.0, format="%.4f",
+                             value=None if _num(cur.get("deal_yield")) is None else cur["deal_yield"] * 100,
+                             help="The yield quoted on the deal sheet, kept for reference.")
+    return {"accrued_paid": accrued, "settlement_amount": settle, "settlement_date": sdate,
+            "deal_ref": ref.strip() or None, "deal_yield": None if dy is None else dy / 100}
+
+
+def deal_problem(deal: dict, consideration: float) -> "str | None":
+    """The settlement amount must be the consideration plus the accrued interest (stamp duty and rounding
+    allowed: within 1%). None when it is, or when either is not given."""
+    settle, accrued = deal.get("settlement_amount"), deal.get("accrued_paid")
+    if not settle or consideration <= 0:
+        return None
+    expect = consideration + (accrued or 0.0)
+    if abs(settle - expect) > max(10.0, 0.01 * expect):
+        return (f"Settlement amount {fmt_inr(settle)} does not match units × price {fmt_inr(consideration)}"
+                + (f" + accrued {fmt_inr(accrued)}" if accrued else "") + f" = {fmt_inr(expect)}. "
+                "Check the price, the units or the contract note.")
+    return None

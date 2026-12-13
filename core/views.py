@@ -652,3 +652,16 @@ def retired_positions(flt='All') -> pd.DataFrame:
     if not out:
         return pd.DataFrame(columns=cols)
     return pd.DataFrame(out)[cols].sort_values("exit_date").reset_index(drop=True)
+
+
+def retired_securities() -> "list[str]":
+    """Bonds past maturity with nothing left to record against them: no units held in any account, or
+    their face repaid in full (3.8.0). Pickers leave them out unless asked; the ledger keeps them."""
+    df = db_query(
+        "SELECT s.bond_id, s.maturity_date, s.face_value, COALESCE(SUM(CASE WHEN t.transaction_type IN "
+        "('Buy','Sell') THEN t.units END), 0) AS u FROM securities s LEFT JOIN transactions t "
+        "ON t.bond_id = s.bond_id GROUP BY s.bond_id")
+    if df.empty:
+        return []
+    past = pd.to_datetime(df["maturity_date"]).dt.date < date.today()
+    return df.loc[past & ((df["u"] <= 0) | (df["face_value"] <= 1e-6)), "bond_id"].tolist()

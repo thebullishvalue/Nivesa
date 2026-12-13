@@ -22,14 +22,16 @@ from core.db import _connect, claim_face_adjustment, db_query, face_step_claimed
 from core.formatting import fmt_inr
 from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
-from ui.pages._forms import render_no_securities, render_terms, security_terms
+from core.extras import save_trade_detail
+from ui.pages._forms import deal_problem, render_deal_fields, render_no_securities, render_terms, security_terms
 from core.schedule import MATCH_DAYS, schedules
+from core.views import retired_securities
 from ui.pages._schedule import render_due_repayments
 
 
 def render_record_transaction_page():
-    """Operations · Record Transaction — a buy, sell, interest receipt or principal repayment."""
-    render_section_header("Record Transaction", "Record a buy, sell, interest receipt or principal repayment against a security in the master. Every entry is checked against the bond's dates, the units held and the running balance of every account before it is saved.", icon="zap", accent="emerald")
+    """Operations · Record Transaction — a buy, sell or principal repayment."""
+    render_section_header("Record Transaction", "Record a buy, sell or principal repayment against a security in the master. Every entry is checked against the bond's dates, the units held and the running balance of every account before it is saved.", icon="zap", accent="emerald")
 
     secs = db_query("SELECT bond_id, issuer, isin FROM securities")
     if secs.empty:
@@ -39,9 +41,19 @@ def render_record_transaction_page():
     # Instalments the redemption schedules say have fallen due, with nothing recorded yet.
     render_due_repayments()
 
-    opts = {f"{r['issuer']} — {r['isin']}": r['bond_id'] for _, r in secs.iterrows()}
+    # A bond past its maturity with nothing left to record against it — none held, or its face repaid in
+    # full — is history: it is left out of the list unless asked for (3.8.0; 72 securities on the live
+    # book, four of them matured and never held here).
+    done = set(retired_securities())
     with st.container(key="filterbar"):
-        sel = st.selectbox("Select Security", opts.keys(), index=None, placeholder="Choose…")
+        p1, p2 = st.columns([3, 1], gap="small")
+        with p2:
+            show_all = st.checkbox("Include matured bonds", key="rec_show_matured",
+                                   help=f"{len(done)} matured bonds with nothing outstanding are hidden.")
+        listed = secs if show_all else secs[~secs['bond_id'].isin(done)]
+        opts = {f"{r['issuer']} — {r['isin']}": r['bond_id'] for _, r in listed.sort_values('issuer').iterrows()}
+        with p1:
+            sel = st.selectbox("Select Security", opts.keys(), index=None, placeholder="Choose…")
     if not sel:
         return
 
@@ -90,6 +102,8 @@ def render_record_transaction_page():
                 price = st.number_input("Price", min_value=0.0, format="%.4f")
             amount = units * price
             render_note(f"Amount {fmt_inr(amount)}")
+            if ttype == "Buy":
+                deal = render_deal_fields({})
             
             # Fat-finger pricing check warning
             price_dev = abs(price - si['face_value']) / si['face_value'] if si['face_value'] > 0 else 0.0
@@ -173,6 +187,11 @@ def render_record_transaction_page():
                     form_error(f"Repayment amount ({fmt_inr(amount)}) cannot exceed outstanding face value ({fmt_inr(outstanding_face)}).")
                     st.stop()
 
+            deal = deal if ttype == "Buy" else {}
+            if problem := deal_problem(deal, units * price):
+                form_error(problem)
+                st.stop()
+
             tid = str(uuid.uuid4())
             stored_units = -abs(units) if ttype == 'Sell' else abs(units)
 
@@ -201,6 +220,8 @@ def render_record_transaction_page():
                     # step-down once (see claim_face_adjustment).
                     if ttype == 'Principal_Repayment':
                         claim_face_adjustment(c, bid, tdate.isoformat(), tid, price)
+                    if deal:
+                        save_trade_detail(c, tid, **deal)
 
                     # 5. Chronological balance check
                     problem = validate_ledger(bid, conn)

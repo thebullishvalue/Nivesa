@@ -308,7 +308,11 @@ def _cases(f: dict) -> list[Case]:
     ]
     # 3.8.0: Record Transaction no longer offers an interest receipt (interest is projected and confirmed
     # under Coupons), so the two 2.8.0 interest scenarios have no form to run through.
-    cases = [c for c in cases if c.name not in ("record-interest", "record-interest-after-maturity")]
+    # 3.8.0: a matured bond with nothing outstanding is left out of Record Transaction's list unless
+    # "Include matured bonds" is ticked, a box 2.8.0 does not have; the rejection is tested with the box
+    # ticked in tests/test_audit_fixes.py.
+    cases = [c for c in cases if c.name not in ("record-interest", "record-interest-after-maturity",
+                                                "record-buy-after-maturity")]
     if old_sec is None:     # no security past maturity in this book: those two rejections cannot be staged
         cases = [c for c in cases if c.name not in ("record-buy-after-maturity", "record-interest-after-maturity")]
     if pr is not None:
@@ -450,6 +454,8 @@ def _freeze(mp: pytest.MonkeyPatch, which: str, data: Path) -> None:
 
 
 # ── comparing the books ──────────────────────────────────────────────────────
+#: core.extras (3.8.0): the user's records beside the ledger, tested in tests/test_audit_fixes.py.
+EXTRAS = ("trade_details", "issuer_groups", "coupon_receipts", "market_prices", "book_settings")
 _ID_COLS = {"bond_id", "transaction_id"}
 
 
@@ -457,7 +463,7 @@ def _audit_object(name: str) -> bool:
     """Tables the 3.x app adds beside the 2.8.0 book: the audit trail (3.1) and the redemption schedule
     (3.3, tested in tests/test_schedule.py). The book's own tables must still match 2.8.0's."""
     return (name.startswith("audit_") or name == "sqlite_sequence" or "redemption_schedule" in name
-            or "bond_terms" in name)
+            or "bond_terms" in name or any(t in name for t in EXTRAS))
 
 
 def _snapshot(db: str, known: "set[str] | None" = None) -> dict:

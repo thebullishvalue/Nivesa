@@ -22,7 +22,9 @@ from core.db import (_connect, claim_face_adjustment, db_query, face_step_claime
 from core.formatting import fmt_inr
 from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
-from ui.pages._forms import _safe_index, render_no_transactions, render_terms, security_terms
+from core.extras import delete_trade_detail, save_trade_detail, trade_detail
+from ui.pages._forms import (_safe_index, deal_problem, render_deal_fields, render_no_transactions, render_terms,
+                             security_terms)
 
 
 def render_edit_transaction_page():
@@ -38,13 +40,33 @@ def render_edit_transaction_page():
         return
 
     txns['trade_date'] = pd.to_datetime(txns['trade_date']).dt.strftime('%Y-%m-%d')
-    opts = {
-        f"{r['trade_date']} | {r['transaction_type']} | {r['issuer']} | "
-        f"{fmt_inr(r['amount'])} | {r['transaction_id'][:8]}": r['transaction_id']
-        for _, r in txns.iterrows()
-    }
+    # Narrow a long ledger first (3.8.0): by account, by type, by security or ISIN. Each entry names its
+    # account and ISIN, so two holders' entries on one date can be told apart.
     with st.container(key="filterbar"):
-        sel = st.selectbox("Select Transaction", opts.keys(), index=None, placeholder="Choose…")
+        f1, f2, f3 = st.columns([1, 1, 2], gap="small")
+        with f1:
+            f_acct = st.selectbox("Filter account", ["All accounts"] + list(ACCOUNTS), key="et_f_acct")
+        with f2:
+            f_type = st.selectbox("Filter type", ["All types"] + list(TRANSACTION_TYPES), key="et_f_type")
+        with f3:
+            f_text = st.text_input("Search security or ISIN", key="et_f_text", placeholder="e.g. Keertana or INE0…")
+    shown = txns
+    if f_acct != "All accounts":
+        shown = shown[shown['account'] == f_acct]
+    if f_type != "All types":
+        shown = shown[shown['transaction_type'] == f_type]
+    if f_text.strip():
+        q = f_text.strip().lower()
+        shown = shown[shown['issuer'].str.lower().str.contains(q, regex=False)
+                      | shown['isin'].str.lower().str.contains(q, regex=False)]
+    opts = {
+        f"{r['trade_date']} | {r['transaction_type'].replace('_', ' ')} | {r['account']} | {r['issuer']} "
+        f"({r['isin']}) | {fmt_inr(r['amount'])} | {r['transaction_id'][:8]}": r['transaction_id']
+        for _, r in shown.iterrows()
+    }
+    with st.container(key="filterbar-pick"):
+        sel = st.selectbox("Select Transaction", opts.keys(), index=None,
+                           placeholder=f"Choose one of {len(opts)} entries…" if opts else "No entry matches the filters")
     if not sel:
         return
 
@@ -92,6 +114,7 @@ def render_edit_transaction_page():
                 p = 0.0
                 a = st.number_input("Amount", min_value=0.0, format="%.2f", value=float(txn['amount']))
 
+        deal = render_deal_fields(trade_detail(tid)) if orig_type == "Buy" else {}
         notes = st.text_area("Notes", value=txn['notes'] or '')
 
         col_update, col_delete = st.columns([3, 1], gap="small")
@@ -126,6 +149,10 @@ def render_edit_transaction_page():
                     if price_dev > 0.5 and not st.session_state.get("confirm_price_edit", False):
                         form_error("Please check the confirmation box to verify the unusual transaction price.")
                         st.stop()
+
+                if problem := deal_problem(deal, u * p):
+                    form_error(problem)
+                    st.stop()
 
                 if tt in ["Buy", "Sell"]:
                     final_amount = u * p
@@ -207,6 +234,9 @@ def render_edit_transaction_page():
                                     release_face_adjustment(c, bond_id, old_date, tid, float(txn['price']))
                                 claim_face_adjustment(c, bond_id, td.isoformat(), tid, final_price)
 
+                        if orig_type == "Buy":
+                            save_trade_detail(c, tid, **deal)
+
                         # 5. Chronological balance check
                         problem = validate_ledger(bond_id, conn)
                         if problem:
@@ -233,6 +263,7 @@ def render_edit_transaction_page():
                     if orig_type == 'Principal_Repayment' and int(txn['owns_face_adj']) == 1:
                         release_face_adjustment(c, bond_id, txn['trade_date'], tid, float(txn['price']))
 
+                    delete_trade_detail(c, tid)
                     c.execute("DELETE FROM transactions WHERE transaction_id=?", (tid,))
 
                     # 5. Chronological balance check on deletion
