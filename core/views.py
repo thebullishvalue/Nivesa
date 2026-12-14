@@ -819,53 +819,6 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
     return why
 
 
-#: A market price older than this many days is called stale on the Overview (3.9.0).
-STALE_PRICE_DAYS = 45
-
-
-def attention_items(df, today: "date | None" = None) -> "list[tuple[str, str]]":
-    """What the book is waiting on the user for, as ``(what, where)`` pairs, most pressing first (3.9.0:
-    the Overview's "Needs your attention"): repayments due and not recorded, coupons past their grace
-    days and not confirmed (or coupon tracking not started), bonds on the watch list, and held bonds with
-    no market price or a stale one."""
-    from core.coupons import coupon_status, tracking_from
-    from core.extras import market_prices
-    from core.schedule import due_unrecorded
-    today = today or date.today()
-    out: "list[tuple[str, str]]" = []
-    due = due_unrecorded(today)
-    if not due.empty:
-        out.append((f"{len(due)} repayment{'s' if len(due) != 1 else ''} due and not recorded "
-                    f"({fmt_inr(due['amount'].sum())}) on {due['bond_id'].nunique()} bond"
-                    f"{'s' if due['bond_id'].nunique() != 1 else ''}", "Operations → Record Transaction"))
-    if tracking_from() is None:
-        out.append(("Coupon tracking is not started, so no coupon is checked against the bank",
-                    "Operations → Coupons"))
-    else:
-        try:
-            cs = coupon_status(today)
-        except Exception:
-            cs = pd.DataFrame()
-        late = cs[cs["status"] == "late"] if not cs.empty else cs
-        if not late.empty:
-            out.append((f"{len(late)} coupon{'s' if len(late) != 1 else ''} past date and not confirmed "
-                        f"({fmt_inr(late['amount'].sum())})", "Operations → Coupons"))
-    if not df.empty:
-        w = watch_reasons(df, today)
-        if w:
-            out.append((f"{len(w)} bond{'s' if len(w) != 1 else ''} on the watch list", "Analytics → Issuers"))
-        held = set(df["bond_id"])
-        mp = market_prices()
-        priced = {} if mp.empty else {b: pd.to_datetime(a).date() for b, a in zip(mp["bond_id"], mp["as_of"])}
-        none = len(held - set(priced))
-        stale = sum(1 for b in held if b in priced and (today - priced[b]).days > STALE_PRICE_DAYS)
-        if none or stale:
-            bits = ([f"{none} held bond{'s' if none != 1 else ''} with no market price"] if none else []) + \
-                   ([f"{stale} price{'s' if stale != 1 else ''} older than {STALE_PRICE_DAYS} days"] if stale else [])
-            out.append((" · ".join(bits), "Analytics → Positions → Update prices"))
-    return out
-
-
 def watch_list(df, today: "date | None" = None) -> pd.DataFrame:
     """The bonds ``watch_reasons`` finds, one row per bond: the accounts holding it, cost, face, maturity and
     why, heaviest first."""

@@ -1,7 +1,7 @@
 """
 3.9.0: the findings of a from-scratch run of the app as its user — a bond bought after an instalment no
 account held, a matured bullet bond missing from the repayments due, the same deal entered twice, a delete
-in one click, coupons before tracking confirmed on import, and the Overview's list of what is waiting.
+in one click, and coupons before tracking confirmed on import.
 """
 from __future__ import annotations
 
@@ -190,32 +190,6 @@ def test_a_statement_coupon_before_tracking_is_not_confirmed(book):
                           "amount": 100.0, "units": 20}])
     rec = reconcile(rows, "REKHA")
     assert rec["status"].iloc[0] == "before tracking"
-
-
-def test_the_overview_lists_what_is_waiting(book):
-    from core.book import get_positions_dataframe
-    from core.extras import extras_init
-    from core.views import attention_items
-    extras_init()
-    con = sqlite3.connect(book)
-    con.execute("INSERT INTO redemption_schedule (bond_id, due_date, principal_per_unit, source) VALUES (?,?,?,?)",
-                (ALDER, (TODAY - _dt.timedelta(days=5)).isoformat(), 100.0, "test"))
-    con.commit()
-    con.close()
-    items = attention_items(get_positions_dataframe()[0])
-    text = " | ".join(w for w, _ in items)
-    assert "due and not recorded" in text
-    assert "Coupon tracking is not started" in text
-    assert "no market price" in text
-
-
-def test_market_prices_are_saved_in_one_go(book):
-    from core.extras import extras_init, market_prices, set_market_prices
-    extras_init()
-    assert set_market_prices([(ALDER, 990.0, D(2026, 12, 1))]) == 1
-    assert market_prices().set_index("bond_id").loc[ALDER, "price"] == 990.0
-    set_market_prices([(ALDER, None, None)])
-    assert market_prices().empty
 
 
 def test_a_table_with_history_scrolls_inside_its_frame():

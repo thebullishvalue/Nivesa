@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ---
 
 ## [3.9.0] — 2026-12-14
-From a run of the app from scratch as its user: every finding fixed.
+From a run of the app from scratch as its user. (The accrued-interest hint, the Overview's "Needs Your
+Attention" and a one-table price entry were tried in this release and left out.)
 
 ### Fixed
 - **A bond bought after an instalment no account held kept its full face.** The face steps down only when a
@@ -28,9 +29,8 @@ From a run of the app from scratch as its user: every finding fixed.
   after its date does, worded as not confirmed rather than late.
 
 ### Changed
-- **Record Transaction:** units and price sit above the form, so the amount, the price as a percentage of
-  the face, and the computed accrued interest with the settlement amount it implies follow them as typed
-  (the amount used to stay at ₹0.00). The same deal entered twice (same bond, account, date, type, units
+- **Record Transaction:** units and price sit above the form, so the amount follows them as typed (it used
+  to stay at ₹0.00). The same deal entered twice (same bond, account, date, type, units
   and price) is caught and needs ticking as a separate deal. One date: the transaction's Date is the
   settlement date, and the contract-note fields no longer ask for it again.
 - **Edit Transaction:** a delete asks for a tick first.
@@ -40,10 +40,6 @@ From a run of the app from scratch as its user: every finding fixed.
   Unlisted and ₹1,000.
 - **Edit Security:** the "N transactions exist" banner on every edit is gone; what it said is the face
   field's help.
-- **Overview: Needs Your Attention** lists repayments due and not recorded, coupons to confirm (or coupon
-  tracking not started), bonds on the watch list and held bonds with no market price or a stale one, with
-  where to act.
-- **Positions: Update prices** enters every held bond's market price in one table.
 - **One vocabulary:** equal instalments use the coupon frequencies' words (Semi-Annual, Annual);
   "Principal Repayment" without the underscore on the form; "Coupon + Principal" in the cashflow table for
   what said "Amortization"; table dates read 15 Dec 2026.

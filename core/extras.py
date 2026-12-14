@@ -241,22 +241,6 @@ def set_market_price(bond_id: str, price: "float | None", as_of: "date | None" =
                          (bond_id, float(price), (as_of or date.today()).isoformat(), source or None))
 
 
-def set_market_prices(rows) -> int:
-    """Several marks in one transaction (3.9.0, Positions → Update prices): ``rows`` of (bond_id, price,
-    as_of); a price of None or 0 removes that bond's mark. Returns how many rows were written."""
-    n = 0
-    with closing(_connect()) as conn, conn:
-        for bond_id, price, as_of in rows:
-            if price is None or pd.isna(price) or price <= 0:
-                conn.execute("DELETE FROM market_prices WHERE bond_id=?", (bond_id,))
-            else:
-                conn.execute("INSERT INTO market_prices (bond_id, price, as_of, source) VALUES (?,?,?,NULL) "
-                             "ON CONFLICT (bond_id) DO UPDATE SET price=excluded.price, as_of=excluded.as_of",
-                             (bond_id, float(price), (as_of or date.today()).isoformat()))
-            n += 1
-    return n
-
-
 # ── coupon receipts ──────────────────────────────────────────────────────────
 def coupon_receipts() -> pd.DataFrame:
     df = _read("coupon_receipts", "SELECT * FROM coupon_receipts")

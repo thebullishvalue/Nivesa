@@ -12,8 +12,6 @@ Every figure comes from ``core.views`` / ``core.book``; nothing here computes.
 
 from __future__ import annotations
 
-from datetime import date
-
 import pandas as pd
 import streamlit as st
 
@@ -23,7 +21,6 @@ from ui.book import load_book
 from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
 from ui.components import render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
-from ui.notices import form_error, set_notification
 
 TOOLTIPS = {
     "positions": "Live positions — one per security per account — and how many issuers and accounts "
@@ -185,11 +182,10 @@ def _render_market_value(df, scope) -> None:
     render_section_header(
         "Market Value",
         "What the positions you have priced would sell for today, at the clean price you entered under Edit "
-        "Security → Group and mark, or in Update prices below, against what they cost. A bond with no price entered is left out.",
+        "Security → Group and mark, against what they cost. A bond with no price entered is left out.",
         icon="trending", accent="cyan")
     if mv.empty:
-        render_note("No market price entered yet. Enter them in Update prices below, or one bond at a time under Edit Security.")
-        _render_price_editor(df)
+        render_note("No market price entered yet. Enter one per bond under Edit Security to see market value.")
         return
     gain = mv["unrealized"].sum()
     render_table_panel(mv[[c for c, _h, _f in _MV_COLS]], "market-value", label_col="issuer",
@@ -200,46 +196,4 @@ def _render_market_value(df, scope) -> None:
                        footer=f"Market value {fmt_inr(mv['market_value'].sum())} against cost "
                               f"{fmt_inr(mv['cost_basis'].sum())}: unrealized {fmt_inr(gain)}, before accrued "
                               f"interest of {fmt_inr(mv['accrued_interest'].sum())}.")
-    _render_price_editor(df)
 
-
-def _render_price_editor(df) -> None:
-    """Every held bond's mark in one table (3.9.0: a price at a time under Edit Security was 40 visits)."""
-    if not st.toggle("Update prices", key="mv_edit", help="Enter or change the clean price per bond of every "
-                     "bond held, in one table."):
-        return
-    from core.extras import market_prices, set_market_prices
-    bonds = df.drop_duplicates("bond_id").sort_values("issuer")
-    marks = market_prices()
-    have = {} if marks.empty else {b: (p, a) for b, p, a in zip(marks["bond_id"], marks["price"], marks["as_of"])}
-    face = {b: float(f) / max(float(u), 1e-9) for b, f, u in
-            df.groupby("bond_id")[["position_face_value", "current_units"]].sum().itertuples()}
-    grid = pd.DataFrame({
-        "Issuer": bonds["issuer"].values, "ISIN": bonds["isin"].values,
-        "Face per bond": [round(face.get(b, 0.0), 2) for b in bonds["bond_id"]],
-        "Price": [have.get(b, (None, None))[0] for b in bonds["bond_id"]],
-        "As of": [pd.to_datetime(have[b][1]).date() if b in have else None for b in bonds["bond_id"]],
-    })
-    with st.form("mv_prices"):
-        edited = st.data_editor(
-            grid, key="mv_grid", hide_index=True, width="stretch", disabled=["Issuer", "ISIN", "Face per bond"],
-            column_config={"Price": st.column_config.NumberColumn("Price", min_value=0.0, format="%.4f",
-                                                                  help="Clean price per bond; empty for none."),
-                           "As of": st.column_config.DateColumn("As of", max_value=date.today())})
-        if st.form_submit_button("Save prices", type="primary"):
-            rows, bad = [], []
-            for b, (_i, r) in zip(bonds["bond_id"], edited.iterrows()):
-                p = None if pd.isna(r["Price"]) else float(r["Price"])
-                old = have.get(b, (None, None))[0]
-                if p is not None and r["Face per bond"] > 0 and abs(p / r["Face per bond"] - 1) > 0.5:
-                    bad.append(r["Issuer"])
-                if (p or None) != (old or None) or (p and pd.notna(r["As of"]) and
-                                                     str(r["As of"])[:10] != str(have.get(b, (0, ""))[1])[:10]):
-                    asof = pd.to_datetime(r["As of"]).date() if pd.notna(r["As of"]) else date.today()
-                    rows.append((b, p, asof))
-            if bad:
-                form_error("More than 50% away from the face — enter the price per bond: " + ", ".join(bad) + ".")
-                st.stop()
-            n = set_market_prices(rows)
-            set_notification(f"{n} price{'s' if n != 1 else ''} saved." if n else "No price changed.", "success")
-            st.rerun()

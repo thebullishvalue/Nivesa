@@ -24,8 +24,7 @@ from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from core.extras import save_trade_detail
 from ui.pages._forms import deal_problem, render_deal_fields, render_no_securities, render_terms, security_terms
-from core.bonds import accrued_at
-from core.schedule import MATCH_DAYS, apply_face_steps, coupon_days, schedules, unheld_instalments
+from core.schedule import MATCH_DAYS, apply_face_steps, schedules, unheld_instalments
 from core.views import retired_securities
 from ui.pages._schedule import render_due_repayments
 
@@ -63,7 +62,7 @@ def render_record_transaction_page():
     # Show selected security context (reactive to dropdown change)
     sec_info = db_query(
         "SELECT s.coupon_rate, s.face_value, s.frequency, s.maturity_date, "
-        "COALESCE(m.credit_rating, 'Unrated') as credit_rating, m.issue_date, m.day_count "
+        "COALESCE(m.credit_rating, 'Unrated') as credit_rating, m.issue_date "
         "FROM securities s LEFT JOIN security_metadata m ON s.bond_id=m.bond_id "
         "WHERE s.bond_id=?", (bid,),
     )
@@ -86,8 +85,8 @@ def render_record_transaction_page():
                                   help="The settlement date: the day the bonds and the money changed hands "
                                        "(on a contract note, its settlement date, not the trade date).")
 
-    # Units and price outside the form, so the amount, the price against face and the accrued interest
-    # follow them as they are typed (3.9.0: inside the form the amount stayed ₹0.00 until saved).
+    # Units and price outside the form, so the amount follows them as they are typed
+    # (3.9.0: inside the form the amount stayed ₹0.00 until saved).
     if ttype in ["Buy", "Sell"]:
         u1, u2 = st.columns(2, gap="small")
         with u1:
@@ -95,20 +94,7 @@ def render_record_transaction_page():
         with u2:
             price = st.number_input("Price", min_value=0.0, format="%.4f", key="rec_price")
         amount = units * price
-        face_now = float(si['face_value'])
-        line = f"Amount {fmt_inr(amount)}"
-        if face_now > 0 and price > 0:
-            line += f" · price {price / face_now * 100:.2f}% of the face per bond ({fmt_inr(face_now)})"
-        render_note(line)
-        computed = None
-        if ttype == "Buy" and amount > 0:
-            try:
-                computed = accrued_at(units * face_now, si['coupon_rate'], si['frequency'], si['maturity_date'], tdate,
-                                      si['day_count'] if pd.notna(si['day_count']) else "Actual/365",
-                                      coupon_days().get(bid),
-                                      pd.to_datetime(si['issue_date']).date() if pd.notna(si['issue_date']) else None)
-            except Exception:              # a guide only: never block the entry on it
-                computed = None
+        render_note(f"Amount {fmt_inr(amount)}")
         # The same deal entered twice (a double click, a re-run of the same contract note) is caught here.
         just = st.session_state.pop("rec_just", "")
         same = db_query("SELECT COUNT(*) AS n FROM transactions WHERE bond_id=? AND account=? AND trade_date=? AND "
@@ -131,7 +117,7 @@ def render_record_transaction_page():
     with st.form("rec_txn"):
         if ttype in ["Buy", "Sell"]:
             if ttype == "Buy":
-                deal = render_deal_fields({}, settle_date=tdate, computed=computed, consideration=amount)
+                deal = render_deal_fields({}, settle_date=tdate)
             if dup:
                 form_warning(f"{account} already has {'this entry' if dup == 1 else f'{dup} such entries'}: "
                              f"{ttype.lower()} of {units:.0f} at {fmt_inr(price)} on {tdate:%d %b %Y}.")

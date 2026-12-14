@@ -76,23 +76,16 @@ def rating_status_field(cur) -> "str | None":
     return None if v == "Not stated" else v
 
 
-def render_deal_fields(cur: dict, settle_date=None, computed: "float | None" = None,
-                       consideration: float = 0.0) -> dict:
+def render_deal_fields(cur: dict, settle_date=None) -> dict:
     """A purchase's contract-note details (core.extras.trade_details), all optional, inside the caller's
     form. ``cur`` holds the values recorded so far (empty for a new buy).
 
     The settlement date is the transaction's own Date (3.9.0: the ledger's date IS the settlement date,
-    and two date fields on one buy invited two different answers); ``settle_date`` is stored with it.
-    ``computed`` is the accrued interest the book works out for the buy, shown as a guide with the
-    settlement amount it implies."""
+    and two date fields on one buy invited two different answers); ``settle_date`` is stored with it."""
     def _num(v):
         return None if v is None or pd.isna(v) else float(v)
 
-    hint = "From the contract note — optional"
-    if computed is not None and consideration > 0:
-        hint += (f" · computed accrued {fmt_inr(computed)}, so settlement about "
-                 f"{fmt_inr(consideration + computed)} before stamp duty")
-    render_note(hint)
+    render_note("From the contract note — optional")
     d1, d2 = st.columns(2, gap="small")
     with d1:
         accrued = st.number_input("Accrued Interest Paid", format="%.2f",
