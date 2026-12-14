@@ -41,7 +41,7 @@ Attention" and a one-table price entry were tried in this release and left out.)
 - **Edit Security:** the "N transactions exist" banner on every edit is gone; what it said is the face
   field's help.
 - **One vocabulary:** equal instalments use the coupon frequencies' words (Semi-Annual, Annual);
-  "Principal Repayment" without the underscore on the form; "Coupon + Principal" in the cashflow table for
+  "Principal Repayment" without the underscore on Record and Edit Transaction and in the Ledger table; "Coupon + Principal" in the cashflow table for
   what said "Amortization"; table dates read 15 Dec 2026.
 - Every page is in the sidebar; none is under "View more".
 - Stale text: the landing page no longer says coupons received are recorded; Positions and Issuers point

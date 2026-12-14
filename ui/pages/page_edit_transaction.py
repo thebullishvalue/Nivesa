@@ -47,7 +47,8 @@ def render_edit_transaction_page():
         with f1:
             f_acct = st.selectbox("Filter account", ["All accounts"] + list(ACCOUNTS), key="et_f_acct")
         with f2:
-            f_type = st.selectbox("Filter type", ["All types"] + list(TRANSACTION_TYPES), key="et_f_type")
+            f_type = st.selectbox("Filter type", ["All types"] + list(TRANSACTION_TYPES), key="et_f_type",
+                                  format_func=lambda t: t.replace("_", " "))
         with f3:
             f_text = st.text_input("Search security or ISIN", key="et_f_text", placeholder="e.g. Keertana or INE0…")
     shown = txns
@@ -60,7 +61,7 @@ def render_edit_transaction_page():
         shown = shown[shown['issuer'].str.lower().str.contains(q, regex=False)
                       | shown['isin'].str.lower().str.contains(q, regex=False)]
     opts = {
-        f"{r['trade_date']} | {r['transaction_type'].replace('_', ' ')} | {r['account']} | {r['issuer']} "
+        f"{pd.to_datetime(r['trade_date']):%d %b %Y} | {r['transaction_type'].replace('_', ' ')} | {r['account']} | {r['issuer']} "
         f"({r['isin']}) | {fmt_inr(r['amount'])} | {r['transaction_id'][:8]}": r['transaction_id']
         for _, r in shown.iterrows()
     }
@@ -97,6 +98,7 @@ def render_edit_transaction_page():
                                help="The settlement date (on a contract note, its settlement date).")
             # The type is fixed once recorded (the save rejects a change): shown, not offered.
             tt = st.selectbox("Type", TRANSACTION_TYPES, index=_safe_index(TRANSACTION_TYPES, orig_type), disabled=True,
+                              format_func=lambda t: t.replace("_", " "),
                               help="To change the type, delete this transaction and record a new one.")
         with c2:
             if orig_type in ["Buy", "Sell"]:
