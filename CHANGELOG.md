@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.9.1] — 2026-12-14
+Family fidelity for the pages 3.8 and 3.9 added (Tax Report, Coupons, Import Statement).
+
+### Fixed
+- **A loss printed with a hyphen: "-₹258.00".** Rupees, the compact Cr/L form and percentages now carry the
+  typographic minus (U+2212) ahead of the ₹, as every family number does, and a figure that rounds to zero
+  carries no sign (a residue printed "-₹0.00"). The family's render layer turns a hyphen before a digit
+  into a minus, not one before a ₹, so the Tax Report's lede, its Realized Gains figure and both its tables
+  showed the hyphen. `fmt_inr`, `fmt_inr_short` and `fmt_pct` are listed as amended in the source-identity
+  test.
+- **A zero rupee figure in a sign-coloured column read "0.00".** The cell's zero test ran before the
+  column's own formatter; it now tests the column's text, so a flat sale's gain is "₹0.00", in the quiet ink.
+- **Import Statement's Check column read "differs by -43.15".** It carries the typographic minus.
+- **The chosen file's size under Import Statement was all but invisible on Paper**: Streamlit's own 14px
+  faded ink, 1.21:1 against the panel. It is the file name's mono at 10px, in the tertiary ink.
+- **Coupons: "Save tracking date" and "Remove confirmation" sat above the field beside them.** The columns
+  align to the bottom in place of an empty-line spacer.
+
+---
+
 ## [3.9.0] — 2026-12-14
 From a run of the app from scratch as its user. (The accrued-interest hint, the Overview's "Needs Your
 Attention" and a one-table price entry were tried in this release and left out.)
