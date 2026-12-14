@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.8.1] — 2026-12-14
+### Fixed
+- **A purchase bought ex-interest keeps its contract note.** The note shows the accrued interest in brackets
+  (negative: the seller pays the buyer back the interest to the coupon the buyer will not receive). 3.8.0
+  refused a negative figure, in the form and in the table; the table is rebuilt once at start, keeping every
+  row and its audit trail. Yield to cost keeps the computed accrual for such a buy (the same economics, with
+  the coupon the engine already counts); the Tax Report shows the figure as recorded.
+
+---
+
 ## [3.8.0] — 2026-12-13
 A full audit of the system as its user uses it, resolved in five parts.
 

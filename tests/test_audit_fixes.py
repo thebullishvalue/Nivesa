@@ -279,6 +279,44 @@ def test_recorded_accrued_replaces_the_computed_one_in_yield(book):
     assert ytc() == pytest.approx(before)
 
 
+def test_a_negative_accrued_is_kept_and_yield_uses_the_computed_one(book):
+    """3.8.1: an ex-interest purchase's contract note shows the accrued in brackets. It is stored as it is;
+    yield to cost keeps the computed accrual (the same economics, with the coupon the engine counts)."""
+    from contextlib import closing
+    from core.book import get_positions_dataframe
+    from core.extras import extras_init, save_trade_detail, trade_detail
+    extras_init()
+    ytc = lambda: get_positions_dataframe()[0].set_index(["bond_id", "account"]).loc[(ALDER, "REKHA"), "yield_to_cost"]
+    before = ytc()
+    tid = core.db.db_query("SELECT transaction_id FROM transactions WHERE bond_id=? AND account='REKHA' AND "
+                           "transaction_type='Buy'", (ALDER,))["transaction_id"].iloc[0]
+    with closing(core.db._connect()) as conn, conn:
+        save_trade_detail(conn.cursor(), tid, accrued_paid=-517.81, deal_ref="DS-EX")
+    assert trade_detail(tid)["accrued_paid"] == pytest.approx(-517.81)
+    assert ytc() == pytest.approx(before)
+
+
+def test_a_3_8_0_trade_details_table_is_rebuilt_without_the_check(book):
+    from contextlib import closing
+    from core.audit import audit_init
+    from core.extras import extras_init, save_trade_detail, trade_detail
+    tid = core.db.db_query("SELECT transaction_id FROM transactions LIMIT 1")["transaction_id"].iloc[0]
+    with closing(core.db._connect()) as conn, conn:       # the table as 3.8.0 created it, with a row
+        conn.execute("CREATE TABLE trade_details (transaction_id TEXT PRIMARY KEY REFERENCES transactions "
+                     "(transaction_id), accrued_paid REAL CHECK (accrued_paid IS NULL OR accrued_paid >= 0), "
+                     "settlement_amount REAL CHECK (settlement_amount IS NULL OR settlement_amount >= 0), "
+                     "settlement_date TEXT, deal_ref TEXT, deal_yield REAL)")
+        conn.execute("INSERT INTO trade_details (transaction_id, accrued_paid, deal_ref) VALUES (?, 12.5, 'OLD')",
+                     (tid,))
+    assert extras_init() and audit_init()
+    assert trade_detail(tid)["deal_ref"] == "OLD"
+    with closing(core.db._connect()) as conn, conn:
+        save_trade_detail(conn.cursor(), tid, accrued_paid=-5.0)
+    assert trade_detail(tid)["accrued_paid"] == -5.0
+    trail = core.db.db_query("SELECT action FROM audit_log WHERE table_name='trade_details'")
+    assert not trail.empty                                  # the rebuilt table is still audited
+
+
 def test_deleting_a_buy_removes_its_details(book, apptest):
     _buy(apptest().run(), **{"Deal Reference": "DS-1"})
     at = apptest().run()

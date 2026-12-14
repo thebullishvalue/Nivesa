@@ -29,7 +29,7 @@ _ACCT_COLS = (
     ("interest", "Interest (year)", fmt_inr),
     ("tds", f"TDS {TDS_RATE:.0%} (est.)", fmt_inr),
     ("after_tds", "After TDS", fmt_inr),
-    ("accrued_paid", "Accrued paid on buys", lambda v: fmt_inr(v) if v > 0.005 else "—"),
+    ("accrued_paid", "Accrued paid on buys", lambda v: fmt_inr(v) if abs(v) > 0.005 else "—"),
     ("short_term", "Short-term gains", lambda v: fmt_inr(v) if abs(v) > 0.005 else "—"),
     ("long_term", "Long-term gains", lambda v: fmt_inr(v) if abs(v) > 0.005 else "—"),
     ("unlisted", "Unlisted gains", lambda v: fmt_inr(v) if abs(v) > 0.005 else "—"),

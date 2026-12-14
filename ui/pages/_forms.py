@@ -73,10 +73,12 @@ def render_deal_fields(cur: dict) -> dict:
     render_note("From the contract note — optional")
     d1, d2 = st.columns(2, gap="small")
     with d1:
-        accrued = st.number_input("Accrued Interest Paid", min_value=0.0, format="%.2f",
+        accrued = st.number_input("Accrued Interest Paid", format="%.2f",
                                   value=_num(cur.get("accrued_paid")),
                                   help="The interest paid to the seller on top of the price, from the contract "
-                                       "note. When given, yield to cost uses it instead of the computed accrual.")
+                                       "note. Negative when bought ex-interest (the note shows it in brackets). "
+                                       "When given and not negative, yield to cost uses it instead of the "
+                                       "computed accrual.")
         settle = st.number_input("Settlement Amount", min_value=0.0, format="%.2f",
                                  value=_num(cur.get("settlement_amount")),
                                  help="The total debited: consideration + accrued interest + stamp duty.")

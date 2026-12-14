@@ -30,7 +30,7 @@ from core.db import _connect, db_query
 _TABLES = (
     """CREATE TABLE IF NOT EXISTS trade_details (
         transaction_id    TEXT PRIMARY KEY REFERENCES transactions (transaction_id),
-        accrued_paid      REAL CHECK (accrued_paid IS NULL OR accrued_paid >= 0),
+        accrued_paid      REAL,
         settlement_amount REAL CHECK (settlement_amount IS NULL OR settlement_amount >= 0),
         settlement_date   TEXT,
         deal_ref          TEXT,
@@ -77,10 +77,27 @@ def extras_init() -> bool:
         with closing(_connect()) as conn, conn:
             for sql in _TABLES:
                 conn.execute(sql)
+            _allow_negative_accrued(conn)
         return True
     except sqlite3.Error as e:
         logger.error(f"Book extras init failed: {e}")
         return False
+
+
+def _allow_negative_accrued(conn) -> None:
+    """3.8.1: a purchase settled ex-interest has a NEGATIVE accrued on its contract note (the buyer is paid
+    back the interest from settlement to the coupon it will not receive). 3.8.0 created ``trade_details``
+    with ``accrued_paid >= 0``; rebuild the table without that check, keeping every row. The rebuild drops
+    the table's audit triggers with it: ``audit_init`` runs after this and recreates them."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='trade_details'").fetchone()
+    if not sql or "accrued_paid >= 0" not in sql[0]:
+        return
+    conn.execute(_TABLES[0].replace("trade_details (", "trade_details_rebuilt (", 1))
+    conn.execute("INSERT INTO trade_details_rebuilt SELECT transaction_id, accrued_paid, settlement_amount, "
+                 "settlement_date, deal_ref, deal_yield FROM trade_details")
+    conn.execute("DROP TABLE trade_details")
+    conn.execute("ALTER TABLE trade_details_rebuilt RENAME TO trade_details")
+    logger.info("trade_details rebuilt: accrued interest may be negative (ex-interest purchases)")
 
 
 def _has(table: str) -> bool:

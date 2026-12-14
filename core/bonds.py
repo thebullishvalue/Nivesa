@@ -442,14 +442,18 @@ def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
         # Each purchase pays the seller the interest accrued since the last coupon (and a sale receives
         # it): the coupons above are full ones, so the dirty price is what they are solved against.
         # The accrued interest a contract note records for a buy (core.extras.trade_details, 3.8.0) is what
-        # was actually paid, and replaces the computed figure for that buy.
+        # was actually paid, and replaces the computed figure for that buy. A NEGATIVE one (bought
+        # ex-interest, 3.8.1) is not used: the buyer is paid back the interest to the coming coupon and does
+        # not receive that coupon, which is the computed accrual paid plus the full coupon received — the
+        # cashflows above already hold the coupon, so the computed accrual is the consistent figure.
         if rx.empty:
             paid = ({} if 'accrued_paid' not in txns.columns else
                     {(pd.to_datetime(r['trade_date']).date(), float(r['units'])): float(r['accrued_paid'])
                      for _, r in txns[txns['transaction_type'] == 'Buy'].iterrows() if pd.notna(r['accrued_paid'])})
             for td, u in lots:
-                if (td, u) in paid:
-                    acc = paid.pop((td, u))
+                noted = paid.pop((td, u), None)
+                if noted is not None and noted >= 0:
+                    acc = noted
                 else:
                     acc = accrued_at(abs(u) * face_pu(td + relativedelta(days=1)), coupon_rate, frequency,
                                      maturity_str, td, day_count, coupon_day, issue)
