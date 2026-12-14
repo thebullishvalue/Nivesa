@@ -19,10 +19,10 @@ from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQU
 from core.db import _connect, db_query, ensure_metadata
 from core.formatting import fmt_inr, fmt_pct
 from ui.components import render_note, render_section_header
-from ui.notices import form_error, form_warning, set_notification
+from ui.notices import form_error, set_notification
 from ui.pages._forms import _safe_index, rating_status_field, render_no_securities, render_terms
 from ui.pages._schedule import render_schedule_editor
-from core.schedule import terms_conflicts
+from core.schedule import face_steps, terms_conflicts
 from core.extras import (issuer_groups, market_prices, rating_statuses, set_issuer_group, set_market_price,
                          set_rating_status)
 
@@ -86,12 +86,15 @@ def render_edit_security_page():
             cpn = st.number_input("Coupon (%)", 0.0, 100.0, step=0.01, format="%.2f", value=sec['coupon_rate'] * 100)
             # Once a recorded repayment has stepped the face down, the face follows the ledger: typing a new
             # one would leave the repayments and the face disagreeing (3.6.0). Correct the repayments instead.
+            # 3.9.0: so has an instalment applied while no account held the bond (core.schedule face_steps).
             stepped = not db_query("SELECT 1 FROM transactions WHERE bond_id=? AND transaction_type='Principal_Repayment' "
-                                   "LIMIT 1", (bid,)).empty
+                                   "LIMIT 1", (bid,)).empty or bool(face_steps().get(bid))
             fv = st.number_input("Face Value", step=100.0, value=sec['face_value'], disabled=stepped,
-                                 help=("Set by the principal repayments recorded against this bond — to change it, "
-                                       "edit or delete those repayments under Edit Transaction.") if stepped else
-                                      "Face value per bond today.")
+                                 help=("Set by the principal repaid on this bond — to change it, edit or delete "
+                                       "the repayments under Edit Transaction, or the repayment schedule.") if stepped
+                                 else ("Face value per bond today." + (
+                                     f" {int(txn_count)} transactions use it: a change applies to every figure "
+                                     "worked out from them, past ones included." if txn_count > 0 else "")))
             btype = st.selectbox(
                 "Bond Type", BOND_TYPES,
                 index=_safe_index(BOND_TYPES, meta['bond_type'] if meta is not None else None),
@@ -119,8 +122,8 @@ def render_edit_security_page():
 
         notes = st.text_area("Notes", value=meta['notes'] if meta is not None else '')
 
-        if txn_count > 0:
-            form_warning(f"{txn_count} transactions exist. Editing face value changes all calculations retroactively.")
+        # 3.9.0: the "N transactions exist" banner showed on every edit of every held bond, whatever was
+        # changed; what it said is now the face field's help, where it applies.
 
         if st.form_submit_button("Update security", type="primary"):
             if not issuer:

@@ -333,7 +333,7 @@ def _xirr(cashflows, freq=1):
 
 def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
                                 face_value_pu, day_count="Actual/365", future_principal=None,
-                                coupon_day=None, coupon_dc=None, issue_date=None):
+                                coupon_day=None, coupon_dc=None, issue_date=None, face_steps=None):
     """True money-weighted yield-to-cost for a whole position, robust to
     principal amortization and multiple purchases. Returned as a NOMINAL annual
     rate compounded at the coupon frequency, directly comparable to the coupon
@@ -424,6 +424,8 @@ def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
                       for _, r in txns[txns['transaction_type'].isin(['Buy', 'Sell'])].iterrows())
         steps = [(pd.to_datetime(r['trade_date']).date(), float(r['price']))
                  for _, r in txns[txns['transaction_type'] == 'Principal_Repayment'].iterrows()]
+        # instalments paid while no account held the bond (3.9.0) stepped the face down too
+        steps += [(pd.to_datetime(fd).date(), float(fa)) for fd, fa in (face_steps or [])]
         fut_pu = [(fd, fa / cur_u) for fd, fa in fut]
 
         def units_at(d):

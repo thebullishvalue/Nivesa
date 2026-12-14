@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.9.0] — 2026-12-14
+From a run of the app from scratch as its user: every finding fixed.
+
+### Fixed
+- **A bond bought after an instalment no account held kept its full face.** The face steps down only when a
+  repayment is recorded, and nobody could record one for an instalment paid while nobody here held the
+  bond: a bond bought after it carried twice its face, twice the coupons and principal, and a 70% yield to
+  cost. Such an instalment now steps the face down by itself (new `face_steps` table, audited): when the
+  bond is added (instalments already due) and when it is bought (instalments that fell due while no
+  account held it). If a purchase recorded later shows an account did hold the bond that day, its
+  repayment takes the step over: the face goes down once, not twice.
+- **A matured bullet bond never showed under Repayments due.** A bond past maturity with face outstanding,
+  still held and with nothing recorded, is now listed for its whole face.
+- **Table panels with history cropped their last rows** (Maturity "Bond by bond" hid a row): the scroll
+  area was taller than its frame.
+- **Import confirmed coupons dated before coupon tracking starts.** They are shown as "Before coupon
+  tracking" and not offered for confirming.
+- **A coupon a few days unconfirmed put a bond on the watch list.** Only a coupon not confirmed 30 days
+  after its date does, worded as not confirmed rather than late.
+
+### Changed
+- **Record Transaction:** units and price sit above the form, so the amount, the price as a percentage of
+  the face, and the computed accrued interest with the settlement amount it implies follow them as typed
+  (the amount used to stay at ₹0.00). The same deal entered twice (same bond, account, date, type, units
+  and price) is caught and needs ticking as a separate deal. One date: the transaction's Date is the
+  settlement date, and the contract-note fields no longer ask for it again.
+- **Edit Transaction:** a delete asks for a tick first.
+- **Add Security** asks for the **face at issue**, takes off the instalments already due and says what the
+  face is today; its schedule check works on that face. Day count, listing, face, frequency, bond type and
+  sector start at the book's most common values (Actual/Actual when the book is empty), not 30/360,
+  Unlisted and ₹1,000.
+- **Edit Security:** the "N transactions exist" banner on every edit is gone; what it said is the face
+  field's help.
+- **Overview: Needs Your Attention** lists repayments due and not recorded, coupons to confirm (or coupon
+  tracking not started), bonds on the watch list and held bonds with no market price or a stale one, with
+  where to act.
+- **Positions: Update prices** enters every held bond's market price in one table.
+- **One vocabulary:** equal instalments use the coupon frequencies' words (Semi-Annual, Annual);
+  "Principal Repayment" without the underscore on the form; "Coupon + Principal" in the cashflow table for
+  what said "Amortization"; table dates read 15 Dec 2026.
+- Every page is in the sidebar; none is under "View more".
+- Stale text: the landing page no longer says coupons received are recorded; Positions and Issuers point
+  to Edit Security → Group and mark.
+
 ## [3.8.2] — 2026-12-14
 ### Changed
 - **The watch list is worked out from the book; nothing is flagged by hand.** A bond is on the Issuers

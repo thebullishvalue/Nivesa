@@ -17,7 +17,7 @@ from core.bonds import (
 )
 from core.config import FLOW_ORDER, FREQ_MAP
 from core.db import db_query
-from core.schedule import coupon_days as _coupon_days, schedules as _schedules
+from core.schedule import coupon_days as _coupon_days, face_steps as _face_steps, schedules as _schedules
 from core.extras import trade_details as _trade_details
 
 
@@ -38,6 +38,7 @@ def get_positions_dataframe():
     plans = _schedules()      # contractual redemption schedules (core.schedule), per unit
     closed_pnl = closed_repaid = 0.0   # positions that have left the book (3.8.0: counted in the totals)
     cdays = _coupon_days()    # interest days that differ from the maturity date's day
+    _steps = _face_steps()    # instalments paid while no account held the bond (3.9.0)
     positions = []
 
     for (bid, acct), grp in txns.groupby(['bond_id', 'account']):
@@ -151,7 +152,7 @@ def get_positions_dataframe():
         # no amortization.
         ytc = calc_position_yield_to_cost(grp, si['coupon_rate'], si['frequency'], si['maturity_date'], si['face_value'], day_count,
                                           future_principal=plan, coupon_day=cday, coupon_dc=day_count,
-                                          issue_date=idate)
+                                          issue_date=idate, face_steps=_steps.get(bid, []))
         # Duration is a TODAY risk metric: discount the REMAINING cashflows at a
         # today-anchored yield (best current-yield proxy absent a market mark).
         y_today = calc_yield_to_cost(face, cost, si['coupon_rate'], si['maturity_date'],

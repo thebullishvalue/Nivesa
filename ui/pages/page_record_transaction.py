@@ -1,5 +1,5 @@
 """
-Nivesa — Operations · Record Transaction: a buy, sell, interest receipt or principal repayment.
+Nivesa — Operations · Record Transaction: a buy, sell or principal repayment.
 
 The 2.8.0 form, restyled (it no longer also lives in an expander on the ledger — recording has one
 place). The submit handler — the date bounds, the fat-finger price confirmation, the units-held and
@@ -18,13 +18,14 @@ import pandas as pd
 import streamlit as st
 
 from core.config import ACCOUNTS, TRANSACTION_TYPES, logger
-from core.db import _connect, claim_face_adjustment, db_query, face_step_claimed, validate_ledger
+from core.db import _connect, claim_repayment_step, db_query, face_claimed, validate_ledger
 from core.formatting import fmt_inr
 from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from core.extras import save_trade_detail
 from ui.pages._forms import deal_problem, render_deal_fields, render_no_securities, render_terms, security_terms
-from core.schedule import MATCH_DAYS, schedules
+from core.bonds import accrued_at
+from core.schedule import MATCH_DAYS, apply_face_steps, coupon_days, schedules, unheld_instalments
 from core.views import retired_securities
 from ui.pages._schedule import render_due_repayments
 
@@ -62,7 +63,7 @@ def render_record_transaction_page():
     # Show selected security context (reactive to dropdown change)
     sec_info = db_query(
         "SELECT s.coupon_rate, s.face_value, s.frequency, s.maturity_date, "
-        "COALESCE(m.credit_rating, 'Unrated') as credit_rating, m.issue_date "
+        "COALESCE(m.credit_rating, 'Unrated') as credit_rating, m.issue_date, m.day_count "
         "FROM securities s LEFT JOIN security_metadata m ON s.bond_id=m.bond_id "
         "WHERE s.bond_id=?", (bid,),
     )
@@ -76,11 +77,45 @@ def render_record_transaction_page():
         with sel_c1:
             # Interest is projected from each bond's terms (and confirmed under Coupons), not booked as a
             # transaction: offering it here mixed two ways of counting income for one bond (3.8.0).
-            ttype = st.selectbox("Transaction Type", [t for t in TRANSACTION_TYPES if t != "Interest_Receipt"])
+            ttype = st.selectbox("Transaction Type", [t for t in TRANSACTION_TYPES if t != "Interest_Receipt"],
+                                 format_func=lambda t: t.replace("_", " "))
         with sel_c2:
             account = st.selectbox("Account", ACCOUNTS, key="rec_acct")
         with sel_c3:
-            tdate = st.date_input("Date", max_value=date.today(), key="rec_date")
+            tdate = st.date_input("Date", max_value=date.today(), key="rec_date",
+                                  help="The settlement date: the day the bonds and the money changed hands "
+                                       "(on a contract note, its settlement date, not the trade date).")
+
+    # Units and price outside the form, so the amount, the price against face and the accrued interest
+    # follow them as they are typed (3.9.0: inside the form the amount stayed ₹0.00 until saved).
+    if ttype in ["Buy", "Sell"]:
+        u1, u2 = st.columns(2, gap="small")
+        with u1:
+            units = st.number_input("Units", min_value=1, step=1, key="rec_units")
+        with u2:
+            price = st.number_input("Price", min_value=0.0, format="%.4f", key="rec_price")
+        amount = units * price
+        face_now = float(si['face_value'])
+        line = f"Amount {fmt_inr(amount)}"
+        if face_now > 0 and price > 0:
+            line += f" · price {price / face_now * 100:.2f}% of the face per bond ({fmt_inr(face_now)})"
+        render_note(line)
+        computed = None
+        if ttype == "Buy" and amount > 0:
+            try:
+                computed = accrued_at(units * face_now, si['coupon_rate'], si['frequency'], si['maturity_date'], tdate,
+                                      si['day_count'] if pd.notna(si['day_count']) else "Actual/365",
+                                      coupon_days().get(bid),
+                                      pd.to_datetime(si['issue_date']).date() if pd.notna(si['issue_date']) else None)
+            except Exception:              # a guide only: never block the entry on it
+                computed = None
+        # The same deal entered twice (a double click, a re-run of the same contract note) is caught here.
+        just = st.session_state.pop("rec_just", "")
+        same = db_query("SELECT COUNT(*) AS n FROM transactions WHERE bond_id=? AND account=? AND trade_date=? AND "
+                        "transaction_type=? AND ABS(ABS(units) - ?) < 1e-9 AND ABS(price - ?) < 1e-6 "
+                        "AND transaction_id != ?",
+                        (bid, account, tdate.isoformat(), ttype, float(units), float(price), just))
+        dup = int(same['n'].iloc[0]) if not same.empty else 0
 
     # For principal repayment, show live units context (reactive to account change)
     units_by_account = pd.Series(dtype='float64')
@@ -95,15 +130,12 @@ def render_record_transaction_page():
 
     with st.form("rec_txn"):
         if ttype in ["Buy", "Sell"]:
-            c1, c2 = st.columns(2, gap="small")
-            with c1:
-                units = st.number_input("Units", min_value=1, step=1)
-            with c2:
-                price = st.number_input("Price", min_value=0.0, format="%.4f")
-            amount = units * price
-            render_note(f"Amount {fmt_inr(amount)}")
             if ttype == "Buy":
-                deal = render_deal_fields({})
+                deal = render_deal_fields({}, settle_date=tdate, computed=computed, consideration=amount)
+            if dup:
+                form_warning(f"{account} already has {'this entry' if dup == 1 else f'{dup} such entries'}: "
+                             f"{ttype.lower()} of {units:.0f} at {fmt_inr(price)} on {tdate:%d %b %Y}.")
+                st.checkbox("This is a separate deal, not the same one again", key="confirm_dup_rec")
             
             # Fat-finger pricing check warning
             price_dev = abs(price - si['face_value']) / si['face_value'] if si['face_value'] > 0 else 0.0
@@ -148,6 +180,11 @@ def render_record_transaction_page():
                     form_error("Please check the confirmation box to verify the unusual transaction price.")
                     st.stop()
 
+            # 2b. The same deal twice (3.9.0)
+            if ttype in ["Buy", "Sell"] and dup and not st.session_state.get("confirm_dup_rec", False):
+                form_error("This entry is already recorded. Tick the box if it is a separate deal.")
+                st.stop()
+
             # 3. Sell validation: check sufficient units
             if ttype == 'Sell':
                 held = db_query(
@@ -182,7 +219,7 @@ def render_record_transaction_page():
                 # never record anything. Add the claimed step-down back so every
                 # account in the group is checked against the same pre-redemption
                 # face.
-                outstanding_face = current_units * (si['face_value'] + face_step_claimed(bid, tdate.isoformat()))
+                outstanding_face = current_units * (si['face_value'] + face_claimed(bid, tdate.isoformat()))
                 if amount > outstanding_face + 1e-2:
                     form_error(f"Repayment amount ({fmt_inr(amount)}) cannot exceed outstanding face value ({fmt_inr(outstanding_face)}).")
                     st.stop()
@@ -219,9 +256,15 @@ def render_record_transaction_page():
                     # multiple accounts on the same date must only apply this
                     # step-down once (see claim_face_adjustment).
                     if ttype == 'Principal_Repayment':
-                        claim_face_adjustment(c, bid, tdate.isoformat(), tid, price)
+                        claim_repayment_step(c, bid, tdate.isoformat(), tid, price)
                     if deal:
                         save_trade_detail(c, tid, **deal)
+                    # Instalments paid while no account held the bond step its face down before it is
+                    # bought (3.9.0: a bond bought after one kept its full face — double the coupons,
+                    # double the principal, a 70% yield to cost).
+                    stepped = 0.0
+                    if ttype == 'Buy':
+                        stepped = apply_face_steps(c, unheld_instalments(conn, bid, upto=tdate))
 
                     # 5. Chronological balance check
                     problem = validate_ledger(bid, conn)
@@ -231,8 +274,12 @@ def render_record_transaction_page():
                         
                     conn.commit()
 
-                set_notification(f"**{ttype.replace('_', ' ')}** recorded!", "success")
+                set_notification(f"**{ttype.replace('_', ' ')}** recorded!"
+                                 + (f" The face per bond is now {fmt_inr(float(si['face_value']) - stepped)}: "
+                                    f"instalments of {fmt_inr(stepped)} were repaid before this purchase, while "
+                                    "no account here held the bond." if stepped else ""), "success")
                 logger.info(f"Recorded {ttype} for {bid}")
+                st.session_state["rec_just"] = tid     # the page after the save does not call it a duplicate
                 st.rerun()
             except sqlite3.Error as e:
                 form_error(f"Transaction failed: {e}")

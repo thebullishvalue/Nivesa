@@ -48,6 +48,11 @@ AMORT_NOTE = ("Bonds that repay in instalments: principal on their stored repaym
               "those repayments — an estimate until its schedule is entered under Edit Security → Payment terms.")
 
 
+#: The projection's payment types in the words the rest of the app uses (3.9.0: "Amortization" here,
+#: "Principal Repayment" on the forms and "Principal" in the history for one thing).
+_TYPE = {"Amortization": "Coupon + Principal", "Maturity + Coupon": "Coupon + Principal (maturity)"}
+
+
 def cashflow_kpis(cdf) -> list[dict]:
     """2.8.0's three cashflow cards for a projection (the chosen account's), values exactly as printed,
     with the next-twelve-month share and the last payment beside them."""
@@ -185,7 +190,8 @@ def render_cashflows_page() -> None:
         label_col="date",
         col_labels={"date": "Date", "issuer": "Issuer", "isin": "ISIN", "account": "Acct", "type": "Type", "coupon": "Coupon",
                     "principal": "Principal", "total": "Total"},
-        col_format={"coupon": fmt_inr, "principal": lambda v: fmt_inr(v) if v > 0 else "—", "total": fmt_inr},
+        col_format={"coupon": fmt_inr, "principal": lambda v: fmt_inr(v) if v > 0 else "—", "total": fmt_inr,
+                    "type": lambda v: _TYPE.get(v, v)},
     )
     ics = cashflows_ics(cdf)
     if ics:

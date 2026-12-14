@@ -110,6 +110,8 @@ def accrued_paid_rows(start: int) -> pd.DataFrame:
     reps = db_query("SELECT bond_id, trade_date, price FROM transactions WHERE transaction_type='Principal_Repayment' "
                     "AND owns_face_adj=1")
     cdays = coupon_days()
+    from core.schedule import face_steps
+    fsteps = face_steps()
     rows = []
     for _, b in buys.iterrows():
         d = pd.to_datetime(b["trade_date"]).date()
@@ -117,7 +119,8 @@ def accrued_paid_rows(start: int) -> pd.DataFrame:
             acc, basis = float(noted[b["transaction_id"]]), "contract note"
         else:
             later = reps[(reps["bond_id"] == b["bond_id"]) & (pd.to_datetime(reps["trade_date"]).dt.date > d)]
-            face = float(b["face_value"]) + float(later["price"].sum())
+            face = (float(b["face_value"]) + float(later["price"].sum())
+                    + sum(a for sd, a in fsteps.get(b["bond_id"], []) if sd > d))
             issue = pd.to_datetime(b["issue_date"]).date() if pd.notna(b["issue_date"]) else None
             acc = accrued_at(abs(b["units"]) * face, b["coupon_rate"], b["frequency"], b["maturity_date"], d,
                              b["day_count"] or "Actual/365", cdays.get(b["bond_id"]), issue)

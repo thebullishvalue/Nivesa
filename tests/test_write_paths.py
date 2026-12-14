@@ -93,6 +93,13 @@ PAGES = {"add": ("Add Security", "add-security"), "edit_sec": ("Edit Security", 
 SUBMIT = {"add": ("ADD SECURITY", "Add security"), "edit_sec": ("UPDATE SECURITY", "Update security"),
           "record": ("RECORD TRANSACTION", "Record transaction"), "update": ("UPDATE", "Update transaction"),
           "delete": ("DELETE", "Delete transaction")}
+#: Labels the new app words differently from 2.8.0 (3.9.0: the face asked for is the face at issue).
+RELABEL = {"Face Value (per unit)": "Face Value at Issue (per bond)"}
+#: Cautions 2.8.0 showed that the new app no longer shows as a banner (3.9.0: Edit Security's
+#: "N transactions exist" note, shown on every edit, is now the face field's help).
+DROPPED = ("transactions exist. Editing face value changes all calculations retroactively",)
+#: What the new app asks to be ticked before a submit (3.9.0: a delete asks first).
+CONFIRM = {"delete": "Delete this entry for good"}
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _NOTICE = re.compile(r'<div class="notice (\w+)"><div class="n-title">(.*?)</div><div class="n-body">(.*?)</div></div>',
                      re.S)
@@ -364,6 +371,8 @@ class _Driver:
                 self._run()
 
     def _w(self, kind: str, label: str):
+        if self.which != "original":
+            label = RELABEL.get(label, label)
         found = [w for w in getattr(self.at.main, kind) if w.label == label]
         assert len(found) == 1, (self.which, kind, label, len(found))
         return found[0]
@@ -385,6 +394,8 @@ class _Driver:
             self._set(kind, label, value)
         for label in step.check:
             self._w("checkbox", label).check()
+        if self.which != "original" and step.submit in CONFIRM:
+            self._w("checkbox", CONFIRM[step.submit]).check()
         self._w("button", SUBMIT[step.submit][0 if self.which == "original" else 1]).click()
         self._run()
         return self.outcome()
@@ -395,7 +406,8 @@ class _Driver:
         if self.which == "original":
             return {"ok": [_plain(t.value) for t in self.at.toast],
                     "reject": [_plain(e.value) for e in self.at.main.error],
-                    "check": [_plain(w.value).removeprefix("Warning: ") for w in self.at.main.warning]}
+                    "check": [c for c in (_plain(w.value).removeprefix("Warning: ") for w in self.at.main.warning)
+                              if not any(d in c for d in DROPPED)]}
         rows = [(k, html.unescape(t), html.unescape(b)) for m in self.at.markdown
                 for k, t, b in _NOTICE.findall(m.value)]
         return {"ok": [b for k, _t, b in rows if k == "success"],
@@ -455,7 +467,8 @@ def _freeze(mp: pytest.MonkeyPatch, which: str, data: Path) -> None:
 
 # ── comparing the books ──────────────────────────────────────────────────────
 #: core.extras (3.8.0): the user's records beside the ledger, tested in tests/test_audit_fixes.py.
-EXTRAS = ("trade_details", "issuer_groups", "coupon_receipts", "market_prices", "rating_status", "book_settings")
+EXTRAS = ("trade_details", "issuer_groups", "coupon_receipts", "market_prices", "rating_status", "face_steps",
+          "book_settings")
 _ID_COLS = {"bond_id", "transaction_id"}
 
 

@@ -15,9 +15,9 @@ import plotly.graph_objects as go
 
 from core.book import MATURITY_BUCKET_ORDER
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
-from core.views import add_weight_columns, allocation_by_bucket, capital_allocation, is_empty_book
+from core.views import add_weight_columns, allocation_by_bucket, attention_items, capital_allocation, is_empty_book
 from ui.book import load_book
-from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
+from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_note, render_section_header
 from ui.components import render_table_panel
 from ui.palette import UI_CHART_HEIGHT_MEDIUM
 from ui.theme import chart_color, chart_layout, chart_rgba, style_axes
@@ -112,6 +112,18 @@ def _book_sits_figure(pv):
     return fig
 
 
+def _render_attention(df) -> None:
+    """What the book is waiting on the user for, and where to do it (3.9.0)."""
+    items = attention_items(df)
+    render_section_header(
+        "Needs Your Attention",
+        "Work the book is waiting on: repayments to record, coupons to confirm, bonds on the watch list "
+        "and market prices to enter." if items else "Nothing is waiting on you: every repayment due is "
+        "recorded, every coupon checked and every held bond priced.", icon="alert-triangle", accent="amber")
+    for what, where in items:
+        render_note(f"{what} — {where}")
+
+
 def render_overview_page() -> None:
     df, totals = load_book()
     if is_empty_book(df):          # the app shows the cold start instead; this guards a direct call
@@ -120,6 +132,7 @@ def render_overview_page() -> None:
         return
 
     render_kpi_strip(overview_kpis(totals), max_cols=5, key="overview-kpis")
+    _render_attention(df)
 
     df = add_weight_columns(df)
     acct = capital_allocation(df)

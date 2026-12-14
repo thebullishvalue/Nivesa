@@ -1,0 +1,234 @@
+"""
+3.9.0: the findings of a from-scratch run of the app as its user — a bond bought after an instalment no
+account held, a matured bullet bond missing from the repayments due, the same deal entered twice, a delete
+in one click, coupons before tracking confirmed on import, and the Overview's list of what is waiting.
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import sqlite3
+
+import pandas as pd
+import pytest
+
+import core.db
+from core import schedule as sch
+from test_app import _goto, apptest  # noqa: F401
+from test_audit_fixes import ALDER, _md, _valid, book  # noqa: F401
+
+D = _dt.date
+TODAY = D.today()
+ECHO = "echo-3-9-0"
+FOX = _valid("INE0FOXT001")
+
+
+def _add_echo(db, *, issue_face=200000.0, maturity=None, instalments=None):
+    """A bond repaying half its face a year ago and half at maturity, held by nobody yet."""
+    maturity = maturity or TODAY + _dt.timedelta(days=400)
+    first = TODAY - _dt.timedelta(days=365)
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO securities VALUES (?,?,?,?,?,?,?)",
+                (ECHO, "Echo Capital", "INE0ECHO0013", maturity.isoformat(), "Quarterly", 0.10, issue_face))
+    con.execute("INSERT INTO security_metadata (bond_id, issue_date, day_count) VALUES (?,?,?)",
+                (ECHO, (first - _dt.timedelta(days=365)).isoformat(), "Actual/Actual"))
+    for d, a in instalments or [(first, issue_face / 2), (maturity, issue_face / 2)]:
+        con.execute("INSERT INTO redemption_schedule (bond_id, due_date, principal_per_unit, source) "
+                    "VALUES (?,?,?,'test')", (ECHO, d.isoformat(), a))
+    con.commit()
+    con.close()
+    return first
+
+
+def _face(bid=ECHO) -> float:
+    return float(core.db.db_query("SELECT face_value FROM securities WHERE bond_id=?", (bid,))["face_value"].iloc[0])
+
+
+def test_an_instalment_nobody_held_steps_the_face_down(book):
+    """The audit's "Echo": added at its issue face with half already repaid, then bought. Before 3.9.0
+    the face stayed at the issue face — twice the coupons and principal, a 70% yield to cost."""
+    from core.extras import extras_init
+    extras_init()
+    first = _add_echo(book)
+    from contextlib import closing
+    with closing(core.db._connect()) as conn, conn:
+        rows = sch.unheld_instalments(conn, ECHO, after=None)
+        assert rows == [(ECHO, first, 100000.0)]
+        assert sch.apply_face_steps(conn.cursor(), rows) == 100000.0
+    assert _face() == 100000.0
+    assert sch.original_face(ECHO) == 200000.0            # the face at issue is still known
+    with closing(core.db._connect()) as conn:
+        assert sch.unheld_instalments(conn, ECHO, after=None) == []   # applied once
+    assert sch.due_unrecorded().query("bond_id == @ECHO").empty    # nobody held it: nothing to record
+
+    # bought today: positions carry the reduced face, and a sane yield
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('echo-buy', ?, 'REKHA', ?, 'Buy', 2, 100000, 200000)",
+                (ECHO, TODAY.isoformat()))
+    con.commit()
+    con.close()
+    from core.book import get_positions_dataframe
+    df = get_positions_dataframe()[0]
+    p = df[df["bond_id"] == ECHO].iloc[0]
+    assert p["position_face_value"] == pytest.approx(200000.0)
+    assert 0.05 < p["yield_to_cost"] < 0.15
+
+
+def test_a_holder_found_later_takes_the_step_over(book):
+    """A purchase recorded back-dated before the instalment shows an account did hold the bond: its
+    repayment, recorded from Repayments due, takes over the step instead of stepping the face down twice."""
+    from core.extras import extras_init
+    extras_init()
+    first = _add_echo(book)
+    from contextlib import closing
+    with closing(core.db._connect()) as conn, conn:
+        sch.apply_face_steps(conn.cursor(), sch.unheld_instalments(conn, ECHO, after=None))
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('echo-old', ?, 'HEMANG', ?, 'Buy', 1, 200000, 200000)",
+                (ECHO, (first - _dt.timedelta(days=60)).isoformat()))
+    con.commit()
+    con.close()
+    due = sch.due_unrecorded().query("bond_id == @ECHO")
+    assert list(due["account"]) == ["HEMANG"] and due["amount"].iloc[0] == 100000.0
+    ok, _msg = sch.record_due(due)
+    assert ok
+    assert _face() == 100000.0                            # stepped once, not twice
+    assert sch.face_steps().get(ECHO) is None             # the repayment owns the step now
+    assert sch.original_face(ECHO) == 200000.0
+
+
+def test_add_security_takes_the_face_at_issue(book, apptest):
+    """Add Security asks for the face at issue and takes off the instalments already due (3.9.0: the
+    form's face was ambiguous, and a schedule against today's face warned of a wrong remainder)."""
+    from core.extras import extras_init
+    extras_init()
+    at = apptest().run()
+    _goto(at, "add-security")
+    first = TODAY - _dt.timedelta(days=180)
+    mat = TODAY + _dt.timedelta(days=500)
+    sets = {("text_input", "Issuer Name"): "Foxtrot Finance", ("text_input", "ISIN"): FOX,
+            ("date_input", "Maturity Date"): mat, ("number_input", "Coupon Rate (%)"): 10.0,
+            ("number_input", "Face Value at Issue (per bond)"): 100000.0,
+            ("date_input", "Issue Date"): first - _dt.timedelta(days=200)}
+    for (kind, label), v in sets.items():
+        next(w for w in getattr(at, kind) if w.label == label).set_value(v)
+    area = next(w for w in at.text_area if "instalment" in (w.label or "").lower() or "schedule" in (w.label or "").lower())
+    area.set_value(f"{first.isoformat()}, 25000\n{mat.isoformat()}, 75000")
+    next(b for b in at.button if b.label == "Add security").click().run()
+    assert not at.exception, [e.message for e in at.exception]
+    assert "the face per bond is now ₹75,000.00" in _md(at)
+    bid = core.db.db_query("SELECT bond_id FROM securities WHERE isin=?", (FOX,))["bond_id"].iloc[0]
+    assert _face(bid) == 75000.0
+    assert "treated as repaid" not in _md(at)
+
+
+def test_a_matured_bullet_bond_is_due(book):
+    """3.9.0: a bullet bond past maturity, still held, with nothing recorded, is in the repayments due."""
+    past = TODAY - _dt.timedelta(days=10)
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO securities VALUES ('golf', 'Golf Ltd', 'INE0GOLF0011', ?, 'Annual', 0.09, 1000)",
+                (past.isoformat(),))
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('golf-buy', 'golf', 'MANTHAN', ?, 'Buy', 5, 1000, 5000)",
+                ((past - _dt.timedelta(days=300)).isoformat(),))
+    con.commit()
+    con.close()
+    due = sch.due_unrecorded().query("bond_id == 'golf'")
+    assert len(due) == 1 and due["basis"].iloc[0] == "maturity" and due["amount"].iloc[0] == 5000.0
+    assert sch.due_note("maturity", past, past) == "Redeemed at maturity"
+    ok, _m = sch.record_due(due)
+    assert ok and _face("golf") == 0.0
+    assert sch.due_unrecorded().query("bond_id == 'golf'").empty
+
+
+def _record(at, units, price, tick=False):
+    next(w for w in at.number_input if w.label == "Units").set_value(units)
+    next(w for w in at.number_input if w.label == "Price").set_value(price)
+    at.run()
+    if tick:
+        next(c for c in at.checkbox if c.label.startswith("This is a separate deal")).check()
+    next(b for b in at.button if b.label == "Record transaction").click().run()
+    return _md(at)
+
+
+def test_the_same_deal_twice_asks_first(book, apptest):
+    at = apptest().run()
+    _goto(at, "record-transaction")
+    box = next(s for s in at.selectbox if s.label == "Select Security")
+    box.select(next(o for o in box.options if "Alder" in o)).run()
+    next(d for d in at.date_input if d.label == "Date").set_value(TODAY - _dt.timedelta(days=3))
+    at.run()
+    n = lambda: len(core.db.db_query("SELECT 1 FROM transactions WHERE bond_id=?", (ALDER,)))
+    before = n()
+    assert "Buy recorded" in _record(at, 4, 1000.0)
+    assert n() == before + 1
+    assert "already recorded" in _record(at, 4, 1000.0)          # the double click
+    assert n() == before + 1
+    assert "Buy recorded" in _record(at, 4, 1000.0, tick=True)   # a real second deal
+    assert n() == before + 2
+
+
+def test_a_delete_asks_first(book, apptest):
+    at = apptest().run()
+    _goto(at, "edit-transaction")
+    box = next(s for s in at.selectbox if s.label == "Select Transaction")
+    box.select(box.options[0]).run()
+    n = len(core.db.db_query("SELECT 1 FROM transactions"))
+    next(b for b in at.button if b.label == "Delete transaction").click().run()
+    assert "Delete this entry for good" in _md(at) and len(core.db.db_query("SELECT 1 FROM transactions")) == n
+
+
+def test_a_statement_coupon_before_tracking_is_not_confirmed(book):
+    from core.coupons import set_tracking_from
+    from core.extras import extras_init
+    from core.statements import reconcile
+    extras_init()
+    set_tracking_from(TODAY - _dt.timedelta(days=30))
+    isin = core.db.db_query("SELECT isin FROM securities WHERE bond_id=?", (ALDER,))["isin"].iloc[0]
+    rows = pd.DataFrame([{"date": TODAY - _dt.timedelta(days=200), "isin": isin, "kind": "interest",
+                          "amount": 100.0, "units": 20}])
+    rec = reconcile(rows, "REKHA")
+    assert rec["status"].iloc[0] == "before tracking"
+
+
+def test_the_overview_lists_what_is_waiting(book):
+    from core.book import get_positions_dataframe
+    from core.extras import extras_init
+    from core.views import attention_items
+    extras_init()
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO redemption_schedule (bond_id, due_date, principal_per_unit, source) VALUES (?,?,?,?)",
+                (ALDER, (TODAY - _dt.timedelta(days=5)).isoformat(), 100.0, "test"))
+    con.commit()
+    con.close()
+    items = attention_items(get_positions_dataframe()[0])
+    text = " | ".join(w for w, _ in items)
+    assert "due and not recorded" in text
+    assert "Coupon tracking is not started" in text
+    assert "no market price" in text
+
+
+def test_market_prices_are_saved_in_one_go(book):
+    from core.extras import extras_init, market_prices, set_market_prices
+    extras_init()
+    assert set_market_prices([(ALDER, 990.0, D(2026, 12, 1))]) == 1
+    assert market_prices().set_index("bond_id").loc[ALDER, "price"] == 990.0
+    set_market_prices([(ALDER, None, None)])
+    assert market_prices().empty
+
+
+def test_a_table_with_history_scrolls_inside_its_frame():
+    """3.9.0: the scroll area was taller than the frame, so the last rows were cut off with no scroll."""
+    import ui.components as c
+    seen = {}
+    orig = c._components_html
+    c._components_html = lambda html, height, scrolling=False: seen.update(html=html, height=height)
+    try:
+        df = pd.DataFrame({"date": pd.date_range("2026-01-01", periods=30), "v": range(30)})
+        c.render_table_panel(df, "t-crop", past_rows=20, label_col="date")
+    finally:
+        c._components_html = orig
+    import re
+    mh = int(re.search(r"\.tt-scroll \{[^}]*max-height:(\d+)px", seen["html"]).group(1))
+    assert mh + 8 == seen["height"]

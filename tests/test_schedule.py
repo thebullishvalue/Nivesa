@@ -256,7 +256,7 @@ def _add(at, isin, *, lines="", quick=None):
     ti["Issuer Name"].input("Juniper Finance")
     ti["ISIN"].input(isin)
     next(d for d in at.date_input if d.label == "Maturity Date").set_value(D(2028, 6, 15))
-    next(n for n in at.number_input if n.label == "Face Value (per unit)").set_value(10000.0)
+    next(n for n in at.number_input if n.label == "Face Value at Issue (per bond)").set_value(10000.0)
     next(n for n in at.number_input if n.label == "Coupon Rate (%)").set_value(11.0)
     if lines:
         next(t for t in at.text_area if t.label.startswith("One instalment per line")).input(lines)

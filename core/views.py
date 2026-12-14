@@ -576,6 +576,8 @@ def past_cashflows(flt='All', days: int = 365) -> pd.DataFrame:
     if flt != 'All':
         tx = tx[tx["account"] == flt]
     tx = tx.assign(trade_date=pd.to_datetime(tx["trade_date"]).dt.date)
+    from core.schedule import face_steps
+    fsteps = face_steps()
     out = []
     for (bid, acct), g in tx.groupby(["bond_id", "account"]):
         s = secs[secs["bond_id"] == bid]
@@ -600,7 +602,8 @@ def past_cashflows(flt='All', days: int = 365) -> pd.DataFrame:
             # the record date: bonds settled within RECORD_DAYS of the coupon go ex-interest — the seller
             # is paid that coupon, so it is not in this account's history
             held = sum(u for td, u in lots if td <= d - timedelta(days=RECORD_DAYS))
-            face_pu = float(s["face_value"]) + sum(p for rd, p, _a in reps if rd >= d)
+            face_pu = (float(s["face_value"]) + sum(p for rd, p, _a in reps if rd >= d)
+                       + sum(a for sd, a in fsteps.get(bid, []) if sd >= d))
             if held > 1e-9 and face_pu > 0:
                 rows.setdefault(d, [0.0, 0.0])[0] += _coupon(held * face_pu, s["coupon_rate"], freq, ps, d, dc)
         for rd, _p, a in reps:
@@ -755,6 +758,9 @@ def below_investment_grade_share(df, acct="All") -> float:
 WATCH_OVERDUE_DAYS = 15
 #: A market price below this share of face puts the bond on watch (3.8.2).
 WATCH_PRICE_SHARE = 0.90
+#: How far past its date a coupon may go unconfirmed before the bond is watched (3.9.0: a coupon a few
+#: days late is usually one not yet confirmed, not one the issuer missed).
+WATCH_COUPON_DAYS = 30
 
 
 def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
@@ -764,7 +770,8 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
       · the rating's status is adverse: outlook negative, on watch (negative), issuer not cooperating with
         the agency, or withdrawn (core.extras.rating_status, entered with the rating);
       · a scheduled repayment is more than WATCH_OVERDUE_DAYS past its date with nothing recorded;
-      · a coupon is late under coupon tracking (core.coupons);
+      · a coupon under coupon tracking (core.coupons) is more than WATCH_COUPON_DAYS past its date and
+        not confirmed as received;
       · its market price is below WATCH_PRICE_SHARE of face.
 
     ``{bond_id: [reasons]}`` for the bonds in ``df`` with at least one."""
@@ -797,8 +804,10 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
     except Exception:
         cs = pd.DataFrame()
     if not cs.empty:
-        for bid, g in cs[cs["status"] == "late"].groupby("bond_id"):
-            add(bid, f"{len(g)} coupon{'s' if len(g) != 1 else ''} late ({fmt_inr(g['amount'].sum())})")
+        old = cs[(cs["status"] == "late") & (cs["days_past"] > WATCH_COUPON_DAYS)]
+        for bid, g in old.groupby("bond_id"):
+            add(bid, f"{len(g)} coupon{'s' if len(g) != 1 else ''} not confirmed {WATCH_COUPON_DAYS}+ days after "
+                     f"the date ({fmt_inr(g['amount'].sum())})")
     mp = market_prices()
     if not mp.empty:
         face = df.drop_duplicates("bond_id").set_index("bond_id")
@@ -808,6 +817,53 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
                 if fv > 0 and price < WATCH_PRICE_SHARE * fv:
                     add(bid, f"marked at {price / fv:.0%} of face")
     return why
+
+
+#: A market price older than this many days is called stale on the Overview (3.9.0).
+STALE_PRICE_DAYS = 45
+
+
+def attention_items(df, today: "date | None" = None) -> "list[tuple[str, str]]":
+    """What the book is waiting on the user for, as ``(what, where)`` pairs, most pressing first (3.9.0:
+    the Overview's "Needs your attention"): repayments due and not recorded, coupons past their grace
+    days and not confirmed (or coupon tracking not started), bonds on the watch list, and held bonds with
+    no market price or a stale one."""
+    from core.coupons import coupon_status, tracking_from
+    from core.extras import market_prices
+    from core.schedule import due_unrecorded
+    today = today or date.today()
+    out: "list[tuple[str, str]]" = []
+    due = due_unrecorded(today)
+    if not due.empty:
+        out.append((f"{len(due)} repayment{'s' if len(due) != 1 else ''} due and not recorded "
+                    f"({fmt_inr(due['amount'].sum())}) on {due['bond_id'].nunique()} bond"
+                    f"{'s' if due['bond_id'].nunique() != 1 else ''}", "Operations → Record Transaction"))
+    if tracking_from() is None:
+        out.append(("Coupon tracking is not started, so no coupon is checked against the bank",
+                    "Operations → Coupons"))
+    else:
+        try:
+            cs = coupon_status(today)
+        except Exception:
+            cs = pd.DataFrame()
+        late = cs[cs["status"] == "late"] if not cs.empty else cs
+        if not late.empty:
+            out.append((f"{len(late)} coupon{'s' if len(late) != 1 else ''} past date and not confirmed "
+                        f"({fmt_inr(late['amount'].sum())})", "Operations → Coupons"))
+    if not df.empty:
+        w = watch_reasons(df, today)
+        if w:
+            out.append((f"{len(w)} bond{'s' if len(w) != 1 else ''} on the watch list", "Analytics → Issuers"))
+        held = set(df["bond_id"])
+        mp = market_prices()
+        priced = {} if mp.empty else {b: pd.to_datetime(a).date() for b, a in zip(mp["bond_id"], mp["as_of"])}
+        none = len(held - set(priced))
+        stale = sum(1 for b in held if b in priced and (today - priced[b]).days > STALE_PRICE_DAYS)
+        if none or stale:
+            bits = ([f"{none} held bond{'s' if none != 1 else ''} with no market price"] if none else []) + \
+                   ([f"{stale} price{'s' if stale != 1 else ''} older than {STALE_PRICE_DAYS} days"] if stale else [])
+            out.append((" · ".join(bits), "Analytics → Positions → Update prices"))
+    return out
 
 
 def watch_list(df, today: "date | None" = None) -> pd.DataFrame:

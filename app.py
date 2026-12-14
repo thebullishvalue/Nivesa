@@ -146,8 +146,8 @@ def _render_header() -> None:
 #: order Arthagati reads them. Plain words first; a method's name only where it helps.
 _ENGINES = (
     ("Positions", "The ledger · cost",
-     "Rebuilds every holding from its transactions (purchases, sales, coupons received and "
-     "principal repaid) in date order, so each account's position and average cost are always "
+     "Rebuilds every holding from its transactions (purchases, sales and principal "
+     "repaid; coupons are projected from each bond's terms) in date order, so each account's position and average cost are always "
      "what the ledger says, never a figure typed by hand.",
      (("Built from", "Every recorded transaction"),
       ("Cost", "Running average, per account"),
@@ -174,7 +174,7 @@ _SHOWS = (
                            "how long its money takes to come back."),
     ("Cashflows", "Every coupon and repayment still to come, month by month, and the next twelve "
                   "months line by line."),
-    ("The ledger", "Every buy, sale, receipt and repayment, checked against the bond's dates and "
+    ("The ledger", "Every buy, sale and repayment, checked against the bond's dates and "
                    "each account's balance before it is saved."),
 )
 
@@ -300,7 +300,7 @@ def _render_pages() -> None:
         sections.setdefault(section, []).append(
             st.Page(_page_fn(title, url, render, windowed), title=title, icon=icon, url_path=url,
                     default=(title == PAGES[0][1])))
-    st.navigation(sections, position="sidebar").run()
+    st.navigation(sections, position="sidebar", expanded=True).run()   # 3.9.0: every page in view
     _render_footer()
 
 

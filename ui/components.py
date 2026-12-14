@@ -955,7 +955,7 @@ def _fmt_cell(value, precision: int) -> str:
                 return "—"
         except (TypeError, ValueError):
             pass
-        return value.strftime("%Y-%m-%d")
+        return value.strftime("%d %b %Y")   # 3.9.0: as every form and note writes a date
     # Signed figures carry the typographic minus (U+2212), as every family table writes them;
     # a hyphen between digits (a date, a range) is not a sign and stays.
     if isinstance(value, float):
@@ -1228,7 +1228,7 @@ def render_data_table(
        own rule, so the sticky header sits flush under it. The 2px that once
        kept the two apart showed the panel's surface as a white strip between
        two grey header rows (Vyāpti's Daily Breadth, on a phone). */
-    .tt-scroll {{ padding-top:0; max-height:{max_height}px; overflow:auto;
+    .tt-scroll {{ padding-top:0; max-height:{iframe_h}px; overflow:auto;
                   scrollbar-width:thin; scrollbar-color:{t['ink_tertiary']} transparent; }}
     .tt-scroll::-webkit-scrollbar {{ width:9px; height:9px; }}
     .tt-scroll::-webkit-scrollbar-track {{ background:transparent; }}

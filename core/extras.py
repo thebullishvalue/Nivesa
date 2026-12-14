@@ -11,6 +11,8 @@ entered through a form and audited like the ledger; none of it changes a transac
                     coupons the user has confirmed arrived. Interest stays projected from the terms; a
                     confirmation says the money came, and a coupon past its date without one is late.
     market_prices   (bond → clean price per bond, as of)   a mark the user enters, for market value.
+    face_steps      (bond, date → ₹ per bond)  a scheduled instalment no account held (3.9.0): nobody can
+                    record it as a repayment, so the bond's face is stepped down by it here.
     rating_status   (bond → status)           what the agency states beside the grade: outlook, a watch,
                     issuer not cooperating, withdrawn (core.config.RATING_STATUSES); edited with the rating.
     (3.8.2: the 3.8.0 ``rating_watch`` flags are gone. The watch list is worked out from the book: see
@@ -62,6 +64,12 @@ _TABLES = (
         bond_id TEXT PRIMARY KEY REFERENCES securities (bond_id),
         status  TEXT NOT NULL
     )""",
+    """CREATE TABLE IF NOT EXISTS face_steps (
+        bond_id  TEXT NOT NULL REFERENCES securities (bond_id),
+        due_date TEXT NOT NULL,
+        per_unit REAL NOT NULL CHECK (per_unit > 0),
+        PRIMARY KEY (bond_id, due_date)
+    )""",
     """CREATE TABLE IF NOT EXISTS book_settings (
         key   TEXT PRIMARY KEY,
         value TEXT
@@ -71,7 +79,7 @@ _TABLES = (
 #: Each table's row key, for the audit trail (core.audit.TRACKED).
 KEYS = {"trade_details": "transaction_id", "issuer_groups": "issuer", "coupon_receipts": "receipt_id",
         "market_prices": "bond_id", "rating_status": "bond_id",
-        "book_settings": "key"}
+        "face_steps": "bond_id", "book_settings": "key"}
 
 
 def extras_init() -> bool:
@@ -231,6 +239,22 @@ def set_market_price(bond_id: str, price: "float | None", as_of: "date | None" =
                          "ON CONFLICT (bond_id) DO UPDATE SET price=excluded.price, as_of=excluded.as_of, "
                          "source=excluded.source",
                          (bond_id, float(price), (as_of or date.today()).isoformat(), source or None))
+
+
+def set_market_prices(rows) -> int:
+    """Several marks in one transaction (3.9.0, Positions → Update prices): ``rows`` of (bond_id, price,
+    as_of); a price of None or 0 removes that bond's mark. Returns how many rows were written."""
+    n = 0
+    with closing(_connect()) as conn, conn:
+        for bond_id, price, as_of in rows:
+            if price is None or pd.isna(price) or price <= 0:
+                conn.execute("DELETE FROM market_prices WHERE bond_id=?", (bond_id,))
+            else:
+                conn.execute("INSERT INTO market_prices (bond_id, price, as_of, source) VALUES (?,?,?,NULL) "
+                             "ON CONFLICT (bond_id) DO UPDATE SET price=excluded.price, as_of=excluded.as_of",
+                             (bond_id, float(price), (as_of or date.today()).isoformat()))
+            n += 1
+    return n
 
 
 # ── coupon receipts ──────────────────────────────────────────────────────────

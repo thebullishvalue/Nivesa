@@ -88,7 +88,7 @@ def _add(at, isin, maturity=D(2028, 6, 15), issue=None):
     next(d for d in at.date_input if d.label == "Maturity Date").set_value(maturity)
     if issue:
         next(d for d in at.date_input if d.label == "Issue Date").set_value(issue)
-    next(n for n in at.number_input if n.label == "Face Value (per unit)").set_value(10000.0)
+    next(n for n in at.number_input if n.label == "Face Value at Issue (per bond)").set_value(10000.0)
     next(b for b in at.button if b.label == "Add security").click().run()
     return _md(at)
 
@@ -325,6 +325,7 @@ def test_deleting_a_buy_removes_its_details(book, apptest):
     box = next(s for s in at.selectbox if s.label == "Select Transaction")
     box.select(next(o for o in box.options if "Alder" in o)).run()
     assert next(t for t in at.text_input if t.label == "Deal Reference").value == "DS-1"
+    next(c for c in at.checkbox if c.label == "Delete this entry for good").check()
     next(b for b in at.button if b.label == "Delete transaction").click().run()
     from core.extras import trade_details
     assert trade_details().empty

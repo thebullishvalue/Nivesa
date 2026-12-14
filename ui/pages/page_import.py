@@ -31,7 +31,7 @@ _STATUS = {"to confirm": ("Coupon to confirm", 1), "confirmed": ("Coupon already
            "unmatched": ("Coupon not projected", 0), "recorded": ("Repayment recorded", 4),
            "not recorded": ("Repayment not recorded", 0), "in schedule": ("Matches schedule", 5),
            "schedule differs": ("Schedule differs", 1), "future": ("Future coupon", 6),
-           "unknown": ("ISIN not in the book", 0)}
+           "unknown": ("ISIN not in the book", 0), "before tracking": ("Before coupon tracking", 6)}
 
 _COLS = (
     ("date", "Date", lambda v: f"{v:%d %b %Y}"),

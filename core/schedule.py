@@ -26,7 +26,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 from core.config import logger
-from core.db import _connect, claim_face_adjustment, db_query, validate_ledger
+from core.db import _connect, claim_repayment_step, db_query, validate_ledger
 from core.formatting import fmt_inr
 
 _TABLE = """
@@ -119,12 +119,107 @@ def schedule_frame(bond_id: str) -> pd.DataFrame:
 
 
 def original_face(bond_id: str) -> float:
-    """Face per bond at issue: today's face plus every step-down a recorded repayment has made."""
+    """Face per bond at issue: today's face plus every step-down a recorded repayment has made, and every
+    instalment no account held (``face_steps``, 3.9.0)."""
     r = db_query(
         "SELECT s.face_value + COALESCE((SELECT SUM(price) FROM transactions t WHERE t.bond_id=s.bond_id "
         "AND t.transaction_type='Principal_Repayment' AND t.owns_face_adj=1), 0) AS f "
         "FROM securities s WHERE s.bond_id=?", (bond_id,))
-    return float(r["f"].iloc[0]) if not r.empty and pd.notna(r["f"].iloc[0]) else 0.0
+    f = float(r["f"].iloc[0]) if not r.empty and pd.notna(r["f"].iloc[0]) else 0.0
+    return f + sum(a for _d, a in face_steps().get(bond_id, []))
+
+
+# ── instalments no account held (3.9.0) ──────────────────────────────────────
+# The face is the BOND's, stepped down by each recorded repayment. A scheduled instalment paid while no
+# account here held the bond can never be recorded as a repayment (there is nobody to record it for), so
+# before 3.9.0 the face stayed at its old figure: a bond bought after such an instalment carried twice its
+# face, its coupons and principal projected on it, and a yield to cost of 70%. Such an instalment now
+# steps the face down by itself (``face_steps``); if an account is later found to have held the bond that
+# day (a purchase recorded back-dated), its repayment takes the step over (core.db.claim_repayment_step).
+
+def _has_steps(conn=None) -> bool:
+    q = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='face_steps'"
+    if conn is not None:
+        return conn.execute(q).fetchone() is not None
+    with closing(_connect()) as c:
+        return c.execute(q).fetchone() is not None
+
+
+def face_steps() -> "dict[str, list[tuple[date, float]]]":
+    """``{bond_id: [(date, ₹ per bond)]}``: the instalments applied to the face with no account holding."""
+    if not _has_steps():
+        return {}
+    out: dict = {}
+    for r in db_query("SELECT bond_id, due_date, per_unit FROM face_steps ORDER BY due_date").itertuples():
+        out.setdefault(r.bond_id, []).append((pd.Timestamp(r.due_date).date(), float(r.per_unit)))
+    return out
+
+
+def registered_on(conn, bond_id: str) -> "date | None":
+    """The day the security was added here, from the audit trail (None when it predates the trail)."""
+    try:
+        r = conn.execute("SELECT MIN(changed_at) FROM audit_log WHERE table_name='securities' AND action='INSERT' "
+                         "AND row_id=?", (bond_id,)).fetchone()
+    except sqlite3.Error:
+        return None
+    return pd.Timestamp(r[0]).date() if r and r[0] else None
+
+
+def unheld_instalments(conn, bond_id: "str | None" = None, upto: "date | None" = None,
+                       after: "date | str | None" = "registered") -> "list[tuple[str, date, float]]":
+    """Scheduled instalments dated on or before ``upto`` (today) that no account held the bond for, that no
+    recorded repayment answers (within MATCH_DAYS) and that are not yet applied: ``[(bond_id, date, ₹)]``.
+
+    ``after`` bounds them from below: "registered" (the default) keeps only those after the day the bond
+    was added here — an instalment before that is already in the face its user typed (a bond added
+    part-way through its life, before 3.9.0) — and none for a bond added before the audit trail; a date
+    keeps those after it; None keeps all (Add Security, which asks for the face at issue)."""
+    upto = upto or date.today()
+    if not _has_steps(conn):
+        return []
+    q = "SELECT bond_id, due_date, principal_per_unit FROM redemption_schedule WHERE due_date <= ?"
+    params: list = [upto.isoformat()]
+    if bond_id:
+        q += " AND bond_id=?"
+        params.append(bond_id)
+    try:
+        rows = conn.execute(q + " ORDER BY bond_id, due_date", params).fetchall()
+    except sqlite3.Error:
+        return []
+    done = {(b, d) for b, d in conn.execute("SELECT bond_id, due_date FROM face_steps").fetchall()}
+    out, floor = [], {}
+    for bid, d, per in rows:
+        if (bid, d) in done:
+            continue
+        if after == "registered":
+            if bid not in floor:
+                floor[bid] = registered_on(conn, bid)
+            if floor[bid] is None or pd.Timestamp(d).date() <= floor[bid]:
+                continue
+        elif after is not None and pd.Timestamp(d).date() <= after:
+            continue
+        due = pd.Timestamp(d).date()
+        lo, hi = (due - timedelta(days=MATCH_DAYS)).isoformat(), (due + timedelta(days=MATCH_DAYS)).isoformat()
+        if conn.execute("SELECT 1 FROM transactions WHERE bond_id=? AND transaction_type='Principal_Repayment' "
+                        "AND owns_face_adj=1 AND trade_date BETWEEN ? AND ?", (bid, lo, hi)).fetchone():
+            continue
+        held = conn.execute("SELECT COALESCE(SUM(units), 0) FROM transactions WHERE bond_id=? AND "
+                            "transaction_type IN ('Buy','Sell') AND trade_date < ?", (bid, d)).fetchone()[0]
+        if held > 1e-9:
+            continue
+        out.append((bid, due, float(per)))
+    return out
+
+
+def apply_face_steps(c, rows) -> float:
+    """Step each bond's face down by its unheld instalments, inside the caller's transaction (cursor ``c``).
+    Returns the total per bond applied."""
+    total = 0.0
+    for bid, due, per in rows:
+        c.execute("INSERT INTO face_steps (bond_id, due_date, per_unit) VALUES (?,?,?)", (bid, due.isoformat(), per))
+        c.execute("UPDATE securities SET face_value = MAX(face_value - ?, 0) WHERE bond_id=?", (per, bid))
+        total += per
+    return total
 
 
 def parse_lines(text: str) -> "list[tuple[date, float]]":
@@ -228,6 +323,14 @@ def due_unrecorded(today: "date | None" = None) -> pd.DataFrame:
         d = pd.Timestamp(r.trade_date)
         if not any(e[0] == r.bond_id and abs((e[3] - d).days) <= MATCH_DAYS for e in events):
             events.append((r.bond_id, r.issuer, r.isin, d, float(r.price), "repayment"))
+    # a bond past its maturity with face still outstanding and no instalment near maturity: the final
+    # redemption (a bullet bond's whole face) is due (3.9.0; before, a matured bullet bond never showed)
+    mat = db_query("SELECT bond_id, issuer, isin, maturity_date, face_value FROM securities "
+                   "WHERE maturity_date <= ? AND face_value > 0.005", (today.isoformat(),))
+    for r in mat.itertuples():
+        d = pd.Timestamp(r.maturity_date)
+        if not any(e[0] == r.bond_id and abs((e[3] - d).days) <= MATCH_DAYS for e in events):
+            events.append((r.bond_id, r.issuer, r.isin, d, float(r.face_value), "maturity"))
     if not events:
         return pd.DataFrame(columns=cols)
     bonds = sorted({e[0] for e in events})
@@ -255,7 +358,7 @@ def due_note(basis: str, due: date, maturity: date) -> str:
     """What a repayment recorded from Repayments due says it is (3.7.4): the instalment's own nature."""
     if due == maturity:
         return "Redeemed at maturity"
-    if basis == "schedule":
+    if basis in ("schedule", "maturity"):
         return "Scheduled instalment"
     return "Part repayment, as recorded for the bond's other holders"
 
@@ -278,7 +381,7 @@ def record_due(rows: pd.DataFrame) -> "tuple[bool, str]":
                           "units, price, amount, notes) VALUES (?,?,?,?,?,?,?,?,?)",
                           (tid, r["bond_id"], r["account"], d, "Principal_Repayment", 0.0,
                            float(r["principal_per_unit"]), float(r["amount"]), note))
-                claim_face_adjustment(c, r["bond_id"], d, tid, float(r["principal_per_unit"]))
+                claim_repayment_step(c, r["bond_id"], d, tid, float(r["principal_per_unit"]))
             for bid in rows["bond_id"].unique():
                 problem = validate_ledger(bid, conn)       # the same rules every form's save keeps
                 if problem:

@@ -17,7 +17,7 @@ import pandas as pd
 import streamlit as st
 
 from core.config import ACCOUNTS, TRANSACTION_TYPES
-from core.db import (_connect, claim_face_adjustment, db_query, face_step_claimed, release_face_adjustment,
+from core.db import (_connect, claim_repayment_step, db_query, face_claimed, release_face_adjustment,
                      validate_ledger)
 from core.formatting import fmt_inr
 from ui.components import render_note, render_section_header
@@ -93,7 +93,8 @@ def render_edit_transaction_page():
         c1, c2 = st.columns(2, gap="small")
         with c1:
             acct = st.selectbox("Account", ACCOUNTS, index=_safe_index(ACCOUNTS, txn['account']))
-            td = st.date_input("Date", max_value=date.today(), value=pd.to_datetime(txn['trade_date']).date())
+            td = st.date_input("Date", max_value=date.today(), value=pd.to_datetime(txn['trade_date']).date(),
+                               help="The settlement date (on a contract note, its settlement date).")
             # The type is fixed once recorded (the save rejects a change): shown, not offered.
             tt = st.selectbox("Type", TRANSACTION_TYPES, index=_safe_index(TRANSACTION_TYPES, orig_type), disabled=True,
                               help="To change the type, delete this transaction and record a new one.")
@@ -114,9 +115,11 @@ def render_edit_transaction_page():
                 p = 0.0
                 a = st.number_input("Amount", min_value=0.0, format="%.2f", value=float(txn['amount']))
 
-        deal = render_deal_fields(trade_detail(tid)) if orig_type == "Buy" else {}
+        deal = render_deal_fields(trade_detail(tid), settle_date=td) if orig_type == "Buy" else {}
         notes = st.text_area("Notes", value=txn['notes'] or '')
 
+        # A delete cannot be undone from here (3.9.0: one click removed an entry): it asks first.
+        sure = st.checkbox("Delete this entry for good", key="confirm_delete_edit")
         col_update, col_delete = st.columns([3, 1], gap="small")
         with col_update:
             update_btn = st.form_submit_button("Update transaction", type="primary", width='stretch')
@@ -189,7 +192,7 @@ def render_edit_transaction_page():
                     # this row's own, if it currently owns one (face_value
                     # already reflects it), and any other owner in the group this
                     # row is moving TO.
-                    face_before = sc['face_value'] + face_step_claimed(bond_id, td.isoformat(), exclude_tid=tid)
+                    face_before = sc['face_value'] + face_claimed(bond_id, td.isoformat(), exclude_tid=tid)
                     if int(txn['owns_face_adj']) == 1:
                         face_before += float(txn['price'])
                     outstanding_face = current_units * face_before
@@ -232,7 +235,7 @@ def render_edit_transaction_page():
                             else:
                                 if was_owner:
                                     release_face_adjustment(c, bond_id, old_date, tid, float(txn['price']))
-                                claim_face_adjustment(c, bond_id, td.isoformat(), tid, final_price)
+                                claim_repayment_step(c, bond_id, td.isoformat(), tid, final_price)
 
                         if orig_type == "Buy":
                             save_trade_detail(c, tid, **deal)
@@ -249,6 +252,10 @@ def render_edit_transaction_page():
                     st.rerun()
                 except sqlite3.Error as e:
                     form_error(f"Update failed: {e}")
+
+        if delete_btn and not sure:
+            form_error("Tick **Delete this entry for good** first, then press Delete transaction.")
+            st.stop()
 
         if delete_btn:
             bond_id = txn['bond_id']

@@ -168,6 +168,20 @@ def face_step_claimed(bond_id, trade_date, exclude_tid=None):
     r = db_query(q, tuple(params))
     return float(r['price'].iloc[0]) if not r.empty and pd.notna(r['price'].iloc[0]) else 0.0
 
+_STEP_DAYS = 20      # = core.schedule.MATCH_DAYS (core.schedule imports this module)
+
+
+def _face_step_near(c, bond_id, trade_date):
+    """The ``face_steps`` row (due_date, per_unit) within the match window of ``trade_date``, or None."""
+    try:
+        return c.execute(
+            "SELECT due_date, per_unit FROM face_steps WHERE bond_id=? AND "
+            "ABS(julianday(due_date) - julianday(?)) <= ? ORDER BY ABS(julianday(due_date) - julianday(?)) LIMIT 1",
+            (bond_id, trade_date, _STEP_DAYS, trade_date)).fetchone()
+    except sqlite3.Error:
+        return None
+
+
 def claim_face_adjustment(c, bond_id, trade_date, tid, price):
     """Apply a Principal_Repayment's per-unit face-value step-down UNLESS
     another transaction already owns the step-down for this (bond, date)
@@ -183,6 +197,38 @@ def claim_face_adjustment(c, bond_id, trade_date, tid, price):
         c.execute("UPDATE transactions SET owns_face_adj=1 WHERE transaction_id=?", (tid,))
     else:
         c.execute("UPDATE transactions SET owns_face_adj=0 WHERE transaction_id=?", (tid,))
+
+def claim_repayment_step(c, bond_id, trade_date, tid, price):
+    """``claim_face_adjustment``, first handing back a step an unheld instalment already made (3.9.0).
+
+    An instalment paid while no account held the bond stepped the face down by itself
+    (core.schedule face_steps). A repayment recorded near it shows an account did hold the bond: unless
+    another repayment already owns the (bond, date) step, the instalment's step is undone and this
+    repayment claims the step-down in its place — the face goes down once, not twice."""
+    owner = c.execute(
+        "SELECT 1 FROM transactions WHERE bond_id=? AND trade_date=? AND "
+        "transaction_type='Principal_Repayment' AND owns_face_adj=1 AND transaction_id!=?",
+        (bond_id, trade_date, tid),
+    ).fetchone()
+    if owner is None:
+        step = _face_step_near(c, bond_id, trade_date)
+        if step is not None:
+            c.execute("DELETE FROM face_steps WHERE bond_id=? AND due_date=?", (bond_id, step[0]))
+            c.execute("UPDATE securities SET face_value = face_value + ? WHERE bond_id=?", (step[1], bond_id))
+    claim_face_adjustment(c, bond_id, trade_date, tid, price)
+
+
+def face_claimed(bond_id, trade_date, exclude_tid=None):
+    """``face_step_claimed``, or failing that the step an unheld instalment made near ``trade_date``
+    (3.9.0): the face a repayment there is measured against had that step added back."""
+    got = face_step_claimed(bond_id, trade_date, exclude_tid)
+    if got == 0.0:
+        with closing(_connect()) as conn:
+            step = _face_step_near(conn, bond_id, str(trade_date)[:10])
+        if step is not None:
+            got = float(step[1])
+    return got
+
 
 def release_face_adjustment(c, bond_id, trade_date, tid, price):
     """Reverse a repayment's face-value step-down (its transaction is being

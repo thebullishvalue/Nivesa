@@ -111,7 +111,7 @@ def parse_statement(data: bytes, name: str) -> pd.DataFrame:
 def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> pd.DataFrame:
     """Each statement row beside the book for ``account``: bond_id, issuer, status, note, and for a coupon
     the projected due date it matches (``due_date``) and the projected amount."""
-    from core.coupons import coupon_receipts, expected_coupons
+    from core.coupons import coupon_receipts, expected_coupons, tracking_from
     from core.schedule import schedules
     today = today or date.today()
     secs = db_query("SELECT bond_id, isin, issuer, maturity_date, face_value FROM securities")
@@ -129,6 +129,7 @@ def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> 
                     "transaction_type='Principal_Repayment'", (account,))
     reps["trade_date"] = pd.to_datetime(reps["trade_date"]).dt.date if not reps.empty else []
     plans = schedules()
+    start = tracking_from()
     status, note, due, proj = [], [], [], []
     used = set()
     for _, r in out.iterrows():
@@ -137,6 +138,9 @@ def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> 
             s, n = "unknown", "ISIN not in the securities master"
         elif r["kind"] == "interest" and r["date"] > today:
             s, n = "future", "future coupon"
+        elif r["kind"] == "interest" and start is not None and r["date"] < start:
+            # 3.9.0: coupons before tracking starts are not followed, so they are not confirmed either
+            s, n = "before tracking", f"before coupon tracking starts ({start:%d %b %Y})"
         elif r["kind"] == "interest":
             cand = ex[(ex["bond_id"] == r["bond_id"])]
             cand = cand[[abs((d - r["date"]).days) <= COUPON_MATCH_DAYS and (r["bond_id"], d) not in used

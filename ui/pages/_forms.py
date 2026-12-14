@@ -76,13 +76,23 @@ def rating_status_field(cur) -> "str | None":
     return None if v == "Not stated" else v
 
 
-def render_deal_fields(cur: dict) -> dict:
+def render_deal_fields(cur: dict, settle_date=None, computed: "float | None" = None,
+                       consideration: float = 0.0) -> dict:
     """A purchase's contract-note details (core.extras.trade_details), all optional, inside the caller's
-    form. ``cur`` holds the values recorded so far (empty for a new buy)."""
+    form. ``cur`` holds the values recorded so far (empty for a new buy).
+
+    The settlement date is the transaction's own Date (3.9.0: the ledger's date IS the settlement date,
+    and two date fields on one buy invited two different answers); ``settle_date`` is stored with it.
+    ``computed`` is the accrued interest the book works out for the buy, shown as a guide with the
+    settlement amount it implies."""
     def _num(v):
         return None if v is None or pd.isna(v) else float(v)
 
-    render_note("From the contract note — optional")
+    hint = "From the contract note — optional"
+    if computed is not None and consideration > 0:
+        hint += (f" · computed accrued {fmt_inr(computed)}, so settlement about "
+                 f"{fmt_inr(consideration + computed)} before stamp duty")
+    render_note(hint)
     d1, d2 = st.columns(2, gap="small")
     with d1:
         accrued = st.number_input("Accrued Interest Paid", format="%.2f",
@@ -94,15 +104,16 @@ def render_deal_fields(cur: dict) -> dict:
         settle = st.number_input("Settlement Amount", min_value=0.0, format="%.2f",
                                  value=_num(cur.get("settlement_amount")),
                                  help="The total debited: consideration + accrued interest + stamp duty.")
-        sdate = st.date_input("Settlement Date", value=pd.to_datetime(cur["settlement_date"]).date()
-                              if cur.get("settlement_date") else None)
     with d2:
         ref = st.text_input("Deal Reference", value=cur.get("deal_ref") or "")
         dy = st.number_input("Deal Yield (%)", min_value=0.0, max_value=100.0, format="%.4f",
                              value=None if _num(cur.get("deal_yield")) is None else cur["deal_yield"] * 100,
                              help="The yield quoted on the deal sheet, kept for reference.")
-    return {"accrued_paid": accrued, "settlement_amount": settle, "settlement_date": sdate,
-            "deal_ref": ref.strip() or None, "deal_yield": None if dy is None else dy / 100}
+    out = {"accrued_paid": accrued, "settlement_amount": settle, "deal_ref": ref.strip() or None,
+           "deal_yield": None if dy is None else dy / 100}
+    # the date is kept with the contract-note details, not as a detail of its own
+    out["settlement_date"] = settle_date if any(v is not None for v in out.values()) else None
+    return out
 
 
 def deal_problem(deal: dict, consideration: float) -> "str | None":

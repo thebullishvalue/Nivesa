@@ -83,6 +83,7 @@ def test_deleting_a_purchase_its_repayments_depend_on_is_rejected(book, apptest)
     at = apptest().run()
     _goto(at, "edit-transaction")
     _pick_txn(at, f"bond_id='{CEDAR}' AND account='HEMANG' AND transaction_type='Buy'")
+    next(c for c in at.checkbox if c.label == "Delete this entry for good").check()
     next(b for b in at.button if b.label == "Delete transaction").click().run()
     assert "Transaction deletion rejected. Account HEMANG would have a principal repayment on 10 Jun 2025 " \
            "without holding the bond." in _md(at)

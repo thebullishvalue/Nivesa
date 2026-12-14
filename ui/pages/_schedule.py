@@ -21,7 +21,7 @@ from core.formatting import fmt_inr
 from ui.components import render_note, render_sub_header, render_table_panel
 from ui.notices import form_error, form_warning, set_notification
 
-_EVERY = {"Monthly": 1, "Quarterly": 3, "Half-yearly": 6, "Yearly": 12}
+_EVERY = {"Monthly": 1, "Quarterly": 3, "Semi-Annual": 6, "Annual": 12}   # the coupon frequencies' words
 
 
 def render_schedule_editor(bid: str, sec, meta) -> None:
