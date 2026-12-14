@@ -300,6 +300,36 @@ def test_positions_realized_pnl_column_appears_signed_when_any_position_has_one(
     assert "Realized P&amp;L" in doc and "+₹1,234.50" in doc and "−₹99.00" in doc
 
 
+def test_tax_report_writes_a_loss_with_the_typographic_minus(apptest, frozen, monkeypatch):
+    """3.9.1: the sample book realizes nothing, so give the year a loss and a flat sale. The loss reads
+    −₹ (U+2212) in the headline, the KPI and both tables — never "-₹" — and the flat sale's gain is
+    ₹0.00 in the quiet ink, its rupee sign kept."""
+    import pandas as pd
+
+    import ui.pages.page_tax as pt
+    real = pt.fy_summary
+
+    def fake(start, df):
+        parts = real(start, df)
+        by = parts["by_account"]
+        by.loc[by.index[0], "long_term"] = -250.0
+        parts["gains"] = pd.DataFrame([
+            {"date": pd.Timestamp("2026-08-10"), "account": by["account"].iloc[0], "issuer": "Alder Finance",
+             "isin": "INE000A01011", "kind": "Sale", "proceeds": 4750.0, "cost": 5000.0, "gain": -250.0,
+             "held_days": 852, "term": "Long-term"},
+            {"date": pd.Timestamp("2026-10-01"), "account": by["account"].iloc[0], "issuer": "Alder Finance",
+             "isin": "INE000A01011", "kind": "Sale", "proceeds": 1990.0, "cost": 1990.0, "gain": -1e-9,
+             "held_days": 848, "term": "Long-term"}])
+        return parts
+
+    monkeypatch.setattr(pt, "fy_summary", fake)
+    at = _open(apptest, "tax")
+    md, doc = _md(at), _table_html(at)
+    assert "net −₹250.00" in md and "−₹250.00" in doc
+    assert "-₹" not in md and "-₹" not in doc
+    assert re.search(r'color:#[0-9A-Fa-f]{6};font-weight:600;">₹0\.00<', doc)
+
+
 def test_maturity_page_shows_a_matured_position_in_amber(apptest, frozen, monkeypatch):
     """The book has nothing past maturity today; move one live position's maturity into the past and the
     ladder grows a Matured bucket (face bar amber), the table lists it under Matured and the KPI counts it."""

@@ -32,6 +32,11 @@ PRINCIPAL_MATCH_DAYS = 20
 COLS = ["isin", "date", "kind", "amount", "units"]
 
 
+def _signed(x: float) -> str:
+    """A difference with its sign, the typographic minus (U+2212) as every family number (3.9.1)."""
+    return f"{x:+,.2f}".replace("-", "\u2212")
+
+
 def _num(v) -> float:
     if v is None or (isinstance(v, float) and pd.isna(v)):
         return 0.0
@@ -157,7 +162,7 @@ def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> 
                     s = "to confirm"
                     diff = r["amount"] - pa
                     n = "matches the projection" if abs(diff) <= max(1.0, 0.005 * pa) else \
-                        f"projection {pa:,.2f} — differs by {diff:+,.2f}"
+                        f"projection {pa:,.2f} — differs by {_signed(diff)}"
         elif r["date"] <= today:
             g = reps[(reps["bond_id"] == r["bond_id"])] if not reps.empty else reps
             hit = g[[abs((d - r["date"]).days) <= PRINCIPAL_MATCH_DAYS for d in g["trade_date"]]] if not g.empty else g
@@ -165,7 +170,7 @@ def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> 
                 s, n = "not recorded", "repayment not in the ledger — record it under Record Transaction"
             else:
                 diff = r["amount"] - float(hit["amount"].sum())
-                s, n = "recorded", "recorded" if abs(diff) < 1.0 else f"recorded, differs by {diff:+,.2f}"
+                s, n = "recorded", "recorded" if abs(diff) < 1.0 else f"recorded, differs by {_signed(diff)}"
         else:
             per = r["amount"] / r["units"] if r["units"] else None
             plan = plans.get(r["bond_id"], [])

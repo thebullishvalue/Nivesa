@@ -1159,13 +1159,14 @@ def render_data_table(
     def _value_html(c: str, val) -> str:
         p = col_precision.get(c, precision)
         text = _fmt_cell(val, p)
+        if c in col_format and text != "—":
+            # 3.9.1: the column's own text before the zero test: a zero rupee figure reads ₹0.00, not 0.00
+            text = html_mod.escape(str(col_format[c](val)))
         if c in sign_cols and text != "—" and not _NONZERO.search(text):
             # Zero on screen is zero: no sign and no colour, whatever the unrounded value was
             # (+0.004 shown as 0.00 took the gain colour, a row of "zeros" read as a split).
             shown = text[1:] if text[:1] in "+-\u2212" else text
             return f'<span style="color:{t["ink_tertiary"]};font-weight:600;">{shown}</span>'
-        if c in col_format and text != "—":
-            text = html_mod.escape(str(col_format[c](val)))
         if c in sign_cols and c in text_numeric and text != "—":
             # A formatted number carries its sign as its first character.
             s = str(val).strip()[:1]

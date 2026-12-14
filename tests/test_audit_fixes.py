@@ -531,6 +531,18 @@ def test_a_platform_statement_is_reconciled_and_applied(book, tmp_path):
     assert again.loc[("INE000A01011", D(2026, 10, 15)), "status"] == "confirmed"
 
 
+def test_a_statement_difference_carries_the_typographic_minus(book, tmp_path):
+    """3.9.1: the Check column read "differs by -43.15"; a difference is signed as every family number."""
+    from core.extras import extras_init
+    from core.statements import parse_statement, reconcile
+    extras_init()
+    c = 20 * 1000 * 0.105 * 30 / 365
+    data = _platform_xlsx(tmp_path / "s.xlsx", [
+        ["INE000A01011", "Alder", round(c - 43.15, 4), round((c - 43.15) * 0.9, 4), "Interest", 20, "15 Oct 2026"]])
+    note = reconcile(parse_statement(data, "Cashflow_View_All.xlsx"), "REKHA", D(2026, 11, 24))["note"].iloc[0]
+    assert note.endswith("differs by −43.15") and "-" not in note
+
+
 def test_a_goldenpi_cashflow_is_read_without_personal_details():
     from core.statements import parse_statement
     text = ("GOLDENPI SECURITIES PVT LTD,,\nName of the Investor,SOMEONE,\nPAN No.,ABCDE1234F,\n"

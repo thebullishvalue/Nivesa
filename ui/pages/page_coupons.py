@@ -29,7 +29,7 @@ def _label(r) -> str:
 
 def _tracking_form(since) -> None:
     with st.form("coupon_tracking"):
-        c1, c2 = st.columns([2, 1], gap="small")
+        c1, c2 = st.columns([2, 1], gap="small", vertical_alignment="bottom")   # 3.9.1: the button on the field's line
         with c1:
             d = st.date_input("Track Coupons From", value=since or date.today().replace(day=1),
                               max_value=date.today() + timedelta(days=366),
@@ -37,7 +37,6 @@ def _tracking_form(since) -> None:
                                    "are left alone. Pick the date your statements are checked up to, or a "
                                    "date ahead to start then.")
         with c2:
-            st.write("")
             saved = st.form_submit_button("Save tracking date", type="primary" if since is None else "secondary")
         if saved:
             set_tracking_from(d)
@@ -164,11 +163,10 @@ def render_coupons_page() -> None:
                                                  f"{fmt_inr(recent['received_amount'].sum())} received")
     undo_opts = {_label(r): r["receipt_id"] for _, r in recent.iterrows()}
     with st.form("undo_coupon"):
-        c1, c2 = st.columns([3, 1], gap="small")
+        c1, c2 = st.columns([3, 1], gap="small", vertical_alignment="bottom")
         with c1:
             u = st.selectbox("Confirmed Coupon", list(undo_opts), index=None, placeholder="Choose one to undo…")
         with c2:
-            st.write("")
             if st.form_submit_button("Remove confirmation"):
                 if u is None:
                     form_error("Choose the confirmation to remove.")

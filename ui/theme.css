@@ -1566,6 +1566,11 @@
 [data-testid="stFileUploaderFile"], [data-testid="stFileUploaderFileName"] {
     color: var(--ink-secondary) !important; font-family: var(--mono) !important; font-size: var(--fs-2xs) !important;
 }
+/* 3.9.1: the chosen file's size is Streamlit's own <small> — 14px in the dark base's faded ink, which on
+   Paper measured 1.21:1 against the panel (Import Statement). It reads as the name's quieter half. */
+[data-testid="stFileUploaderFile"] small {
+    color: var(--ink-tertiary) !important; font-family: var(--mono) !important; font-size: var(--fs-2xs) !important;
+}
 
 /* ── Icon reconciliation ─────────────────────────────────────────────────
    The app draws its own icons as inline stroke SVGs at 1.6px (see

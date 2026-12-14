@@ -178,10 +178,20 @@ def test_accrued_is_zero_on_a_coupon_date():
 # ── formatting ───────────────────────────────────────────────────────────────
 @pytest.mark.parametrize("v,want", [
     (12345678.9, "₹1,23,45,678.90"), (999, "₹999.00"), (100000, "₹1,00,000.00"),
-    (-2500.5, "-₹2,500.50"), ("bad", "₹0.00"),
+    (-2500.5, "\u2212₹2,500.50"), ("bad", "₹0.00"),
 ])
 def test_fmt_inr_indian_grouping(v, want):
     assert fmt_inr(v) == want
+
+
+def test_signed_figures_carry_the_typographic_minus_and_a_zero_none():
+    """3.9.1: a loss reads −₹ (U+2212, ahead of the ₹) in every formatter; a figure that rounds to zero
+    carries no sign — the Tax Report printed "-₹258.00" and a residue as "-₹0.00"."""
+    assert fmt_inr(-0.004) == "₹0.00" and fmt_inr(-0.005) == "\u2212₹0.01"
+    assert fmt_inr_short(-2.5e7) == "\u2212₹2.50 Cr" and fmt_inr_short(-4.5e5) == "\u2212₹4.50 L"
+    assert fmt_inr_short(-99.0) == "\u2212₹99.00"
+    assert fmt_pct(-0.0123) == "\u22121.23%" and fmt_pct(-0.00001) == "0.00%"
+    assert not any("-" in f(v) for f in (fmt_inr, fmt_inr_short, fmt_pct) for v in (-1, -1e5, -1e8, -0.0))
 
 
 def test_fmt_short_and_pct():

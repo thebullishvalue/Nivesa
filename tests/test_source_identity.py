@@ -48,6 +48,9 @@ AMENDED = {
     # 3.3.0: a bond's contractual redemption schedule (core.schedule), when it has one, drives the
     # projected principal and the yield to cost; with none, the 2.8.0 path runs unchanged.
     "core/book.py": {"get_positions_dataframe"},
+    # 3.9.1: a negative figure carries the typographic minus (U+2212) ahead of the ₹, as every family
+    # number does, and a figure that rounds to zero carries no sign (−₹0.00 read as a loss).
+    "core/formatting.py": {"fmt_inr", "fmt_inr_short", "fmt_pct"},
 }
 #: Lifted views deliberately changed since (3.3.0: the cashflow projection passes the schedule on).
 AMENDED_VIEWS = {"cashflow_projection"}
