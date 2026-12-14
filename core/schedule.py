@@ -211,6 +211,35 @@ def unheld_instalments(conn, bond_id: "str | None" = None, upto: "date | None" =
     return out
 
 
+def pending_instalments(bond_id: str) -> "list[date]":
+    """The bond's scheduled instalments now under Repayments due (due, held, nothing recorded): their face
+    has not been stepped down. Taken before a change to the ledger, for ``restore_face_steps``."""
+    due = due_unrecorded()
+    if due.empty:
+        return []
+    due = due[(due["bond_id"] == bond_id) & (due["basis"] == "schedule")]
+    return sorted({pd.Timestamp(d).date() for d in due["due_date"]})
+
+
+def restore_face_steps(conn, bond_id: str, dates) -> float:
+    """After an entry is deleted or changed (3.9.0): each instalment at ``dates`` that no account now held
+    the bond for, and that no repayment answers, steps the face down by itself.
+
+    ``dates`` are the instalments whose face had not been stepped down by them: the date of a repayment
+    being deleted or moved away (its step went back), and the instalments that were due and unrecorded
+    before the change (``pending_instalments``). Before this, deleting a repayment that had taken over an
+    unheld instalment's step — or the purchase under a due instalment — left the face up for good. An
+    instalment an account still held stays under Repayments due instead. Only these dates are looked at:
+    an older instalment is already in the face the bond was entered with. Runs inside the caller's
+    transaction; returns the ₹ per bond applied."""
+    near = [pd.Timestamp(d).date() for d in dates if d is not None]
+    if not near:
+        return 0.0
+    rows = [r for r in unheld_instalments(conn, bond_id, after=None)
+            if any(abs((r[1] - d).days) <= MATCH_DAYS for d in near)]
+    return apply_face_steps(conn.cursor(), rows)
+
+
 def apply_face_steps(c, rows) -> float:
     """Step each bond's face down by its unheld instalments, inside the caller's transaction (cursor ``c``).
     Returns the total per bond applied."""

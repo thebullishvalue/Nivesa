@@ -32,9 +32,10 @@ def _tracking_form(since) -> None:
         c1, c2 = st.columns([2, 1], gap="small")
         with c1:
             d = st.date_input("Track Coupons From", value=since or date.today().replace(day=1),
-                              max_value=date.today(),
+                              max_value=date.today() + timedelta(days=366),
                               help="Coupons dated from this day on are expected to be confirmed; earlier ones "
-                                   "are left alone. Pick the date your statements are checked up to.")
+                                   "are left alone. Pick the date your statements are checked up to, or a "
+                                   "date ahead to start then.")
         with c2:
             st.write("")
             saved = st.form_submit_button("Save tracking date", type="primary" if since is None else "secondary")

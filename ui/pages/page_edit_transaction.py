@@ -23,6 +23,7 @@ from core.formatting import fmt_inr
 from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from core.extras import delete_trade_detail, save_trade_detail, trade_detail
+from core.schedule import pending_instalments, restore_face_steps
 from ui.pages._forms import (_safe_index, deal_problem, render_deal_fields, render_no_transactions, render_terms,
                              security_terms)
 
@@ -127,6 +128,9 @@ def render_edit_transaction_page():
             update_btn = st.form_submit_button("Update transaction", type="primary", width='stretch')
         with col_delete:
             delete_btn = st.form_submit_button("Delete transaction", width='stretch')
+
+        # instalments due and unrecorded before this change (their face is not stepped down yet)
+        pending = pending_instalments(txn['bond_id']) if (update_btn or delete_btn) else []
 
         if update_btn:
             old_type = txn['transaction_type']
@@ -241,6 +245,9 @@ def render_edit_transaction_page():
 
                         if orig_type == "Buy":
                             save_trade_detail(c, tid, **deal)
+                        # an instalment no account now held steps the face down by itself (3.9.0)
+                        restore_face_steps(conn, bond_id, pending + ([txn['trade_date']] if orig_type ==
+                                                                     'Principal_Repayment' else []))
 
                         # 5. Chronological balance check
                         problem = validate_ledger(bond_id, conn)
@@ -274,6 +281,10 @@ def render_edit_transaction_page():
 
                     delete_trade_detail(c, tid)
                     c.execute("DELETE FROM transactions WHERE transaction_id=?", (tid,))
+                    # An instalment no account now held steps the face down by itself (3.9.0: deleting a
+                    # repayment, or the purchase under a due instalment, left the face up for good).
+                    restore_face_steps(conn, bond_id, pending + ([txn['trade_date']] if orig_type ==
+                                                                 'Principal_Repayment' else []))
 
                     # 5. Chronological balance check on deletion
                     problem = validate_ledger(bond_id, conn)

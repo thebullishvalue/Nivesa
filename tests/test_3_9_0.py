@@ -206,3 +206,56 @@ def test_a_table_with_history_scrolls_inside_its_frame():
     import re
     mh = int(re.search(r"\.tt-scroll \{[^}]*max-height:(\d+)px", seen["html"]).group(1))
     assert mh + 8 == seen["height"]
+
+
+def test_deleting_the_repayment_that_took_a_step_puts_the_step_back(book, apptest):
+    """3.9.0: a repayment that took over an unheld instalment's step, then deleted with its back-dated
+    purchase, left the face up. With no account holding the bond that day, the step comes back."""
+    from contextlib import closing
+    from core.extras import extras_init
+    extras_init()
+    first = _add_echo(book)
+    with closing(core.db._connect()) as conn, conn:
+        sch.apply_face_steps(conn.cursor(), sch.unheld_instalments(conn, ECHO, after=None))
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('echo-old', ?, 'HEMANG', ?, 'Buy', 1, 200000, 200000)",
+                (ECHO, (first - _dt.timedelta(days=60)).isoformat()))
+    con.commit()
+    con.close()
+    assert sch.record_due(sch.due_unrecorded().query("bond_id == @ECHO"))[0]
+    assert _face() == 100000.0 and sch.face_steps().get(ECHO) is None
+
+    def delete(kind):
+        at = apptest().run()
+        _goto(at, "edit-transaction")
+        box = next(s for s in at.selectbox if s.label == "Select Transaction")
+        box.select(next(o for o in box.options if "Echo" in o and kind in o)).run()
+        next(c for c in at.checkbox if c.label == "Delete this entry for good").check()
+        next(b for b in at.button if b.label == "Delete transaction").click().run()
+        assert not at.exception, [e.message for e in at.exception]
+        assert "deleted" in _md(at)
+
+    delete("Principal Repayment")
+    # HEMANG still held it that day: the face is back up and the instalment is due again
+    assert _face() == 200000.0
+    assert list(sch.due_unrecorded().query("bond_id == @ECHO")["account"]) == ["HEMANG"]
+    delete("Buy")
+    # now nobody held it that day: the instalment steps the face down by itself again
+    assert _face() == 100000.0 and sch.face_steps()[ECHO] == [(first, 100000.0)]
+    assert sch.due_unrecorded().query("bond_id == @ECHO").empty
+
+
+def test_coupon_tracking_can_start_on_a_date_ahead(book, apptest):
+    from core.coupons import coupon_status, set_tracking_from, tracking_from
+    from core.extras import extras_init
+    extras_init()
+    ahead = TODAY + _dt.timedelta(days=20)
+    at = apptest().run()
+    _goto(at, "coupons")
+    next(d for d in at.date_input if d.label == "Track Coupons From").set_value(ahead)
+    next(b for b in at.button if b.label == "Save tracking date").click().run()
+    assert not at.exception and tracking_from() == ahead
+    assert coupon_status().empty or (coupon_status()["due_date"] >= ahead).all()
+    _goto(at, "coupons")
+    assert not at.exception

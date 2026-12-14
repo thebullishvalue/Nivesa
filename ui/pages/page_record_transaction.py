@@ -24,7 +24,8 @@ from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from core.extras import save_trade_detail
 from ui.pages._forms import deal_problem, render_deal_fields, render_no_securities, render_terms, security_terms
-from core.schedule import MATCH_DAYS, apply_face_steps, schedules, unheld_instalments
+from core.schedule import (MATCH_DAYS, apply_face_steps, pending_instalments, restore_face_steps, schedules,
+                           unheld_instalments)
 from core.views import retired_securities
 from ui.pages._schedule import render_due_repayments
 
@@ -224,6 +225,8 @@ def render_record_transaction_page():
 
             stored_amount = units * price if ttype in ["Buy", "Sell"] else amount
 
+            # a back-dated sale can leave an instalment that was due with no holder (3.9.0)
+            pending = pending_instalments(bid) if ttype == 'Sell' else []
             try:
                 with closing(_connect()) as conn, conn:
                     c = conn.cursor()
@@ -251,6 +254,8 @@ def render_record_transaction_page():
                     stepped = 0.0
                     if ttype == 'Buy':
                         stepped = apply_face_steps(c, unheld_instalments(conn, bid, upto=tdate))
+                    elif pending:
+                        restore_face_steps(conn, bid, pending)
 
                     # 5. Chronological balance check
                     problem = validate_ledger(bid, conn)

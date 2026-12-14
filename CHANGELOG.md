@@ -19,6 +19,9 @@ Attention" and a one-table price entry were tried in this release and left out.)
   bond is added (instalments already due) and when it is bought (instalments that fell due while no
   account held it). If a purchase recorded later shows an account did hold the bond that day, its
   repayment takes the step over: the face goes down once, not twice.
+  Deleting or moving that repayment, the purchase under a due instalment, or recording a back-dated
+  sale, leaves an instalment no account held: it steps the face down by itself again (one an account still
+  held goes back under Repayments due).
 - **A matured bullet bond never showed under Repayments due.** A bond past maturity with face outstanding,
   still held and with nothing recorded, is now listed for its whole face.
 - **Table panels with history cropped their last rows** (Maturity "Bond by bond" hid a row): the scroll
@@ -34,6 +37,8 @@ Attention" and a one-table price entry were tried in this release and left out.)
   and price) is caught and needs ticking as a separate deal. One date: the transaction's Date is the
   settlement date, and the contract-note fields no longer ask for it again.
 - **Edit Transaction:** a delete asks for a tick first.
+- **Coupons:** tracking can be set to start on a date ahead (up to a year), so it can be set now for
+  1 January.
 - **Add Security** asks for the **face at issue**, takes off the instalments already due and says what the
   face is today; its schedule check works on that face. Day count, listing, face, frequency, bond type and
   sector start at the book's most common values (Actual/Actual when the book is empty), not 30/360,
