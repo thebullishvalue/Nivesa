@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.9.2] — 2026-12-14
+### Added
+- **Tax Report: an Account choice** beside the financial year. One account (one taxpayer) narrows the
+  headline, the figures, every table and the Excel download (named for the account) to its own year; All
+  is the family view as before. Every account with anything in the year is offered, including one that
+  sold all its bonds during it.
+
 ## [3.9.1] — 2026-12-14
 Family fidelity for the pages 3.8 and 3.9 added (Tax Report, Coupons, Import Statement).
 
@@ -57,10 +64,6 @@ Attention" and a one-table price entry were tried in this release and left out.)
   and price) is caught and needs ticking as a separate deal. One date: the transaction's Date is the
   settlement date, and the contract-note fields no longer ask for it again.
 - **Edit Transaction:** a delete asks for a tick first.
-- **Tax Report: an Account choice** beside the financial year. One account (one taxpayer) narrows the
-  headline, the figures, every table and the Excel download (named for the account) to its own year; All
-  is the family view as before. Every account with anything in the year is offered, including one that
-  sold all its bonds during it.
 - **Coupons:** tracking can be set to start on a date ahead (up to a year), so it can be set now for
   1 January.
 - **Add Security** asks for the **face at issue**, takes off the instalments already due and says what the
