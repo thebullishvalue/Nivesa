@@ -259,3 +259,48 @@ def test_coupon_tracking_can_start_on_a_date_ahead(book, apptest):
     assert coupon_status().empty or (coupon_status()["due_date"] >= ahead).all()
     _goto(at, "coupons")
     assert not at.exception
+
+
+def test_the_tax_report_narrows_to_one_account(book, apptest):
+    """3.9.0: each account is its own taxpayer. Choosing one narrows the headline, the tables and the
+    download to it; the choice offers every account with anything in the year, not only those holding."""
+    import io
+    from core.tax import fy_start, fy_summary
+    start = fy_start(TODAY)
+    everyone = fy_summary(start)
+    accts = list(everyone["by_account"]["account"])
+    assert len(accts) > 1
+    at = apptest().run()
+    _goto(at, "tax")
+    box = next(s for s in at.selectbox if s.label == "Account")
+    assert list(box.options) == ["All"] + accts and box.value == "All"
+    one = accts[0]
+    box.select(one).run()
+    assert not at.exception, [e.message for e in at.exception]
+    md = _md(at)
+    assert f"· {one}" in md
+    from core.formatting import fmt_inr
+    mine = float(everyone["by_account"].set_index("account").loc[one, "interest"])
+    total = float(everyone["by_account"]["interest"].sum())
+    assert mine != pytest.approx(total)
+    assert f"Interest {fmt_inr(mine)}" in md and f"Interest {fmt_inr(total)}" not in md
+    # the download is that account's alone
+    dl = next(d for d in at.get("download_button"))
+    assert dl.proto.label.endswith(f"· {one} (Excel)")
+
+
+def test_an_account_that_sold_out_is_still_offered(book):
+    """An account with a gain in the year but no position today is in the year's accounts."""
+    from core.tax import fy_start, fy_summary
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('hima-b', ?, 'HIMA', ?, 'Buy', 2, 1000, 2000)",
+                (ALDER, (TODAY - _dt.timedelta(days=40)).isoformat()))
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('hima-s', ?, 'HIMA', ?, 'Sell', -2, 1100, 2200)",
+                (ALDER, (TODAY - _dt.timedelta(days=5)).isoformat()))
+    con.commit()
+    con.close()
+    by = fy_summary(fy_start(TODAY))["by_account"].set_index("account")
+    if fy_start(TODAY - _dt.timedelta(days=40)) == fy_start(TODAY):
+        assert "HIMA" in by.index and by.loc["HIMA", "short_term"] + by.loc["HIMA", "unlisted"] == pytest.approx(200.0)

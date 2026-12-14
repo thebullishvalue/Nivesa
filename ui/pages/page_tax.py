@@ -1,5 +1,6 @@
 """
-Nivesa — Analytics · Tax Report: one financial year, per account, for the return.
+Nivesa — Analytics · Tax Report: one financial year, per account, for the return. An Account choice
+(3.9.0) narrows every figure, table and the download to one account — one taxpayer.
 
 Interest by coupon date (confirmed amounts where confirmed, computed where not, projected for the rest of
 the year), TDS estimated at 10%, the interest paid to sellers on the year's purchases, and the gains the
@@ -86,21 +87,33 @@ def render_tax_page() -> None:
     """Analytics · Tax Report — a financial year's interest and gains, per account."""
     choices = fy_choices()
     with st.container(key="filterbar"):
-        c1, _c2 = st.columns([1, 3], gap="small")
+        c1, c2, _c3 = st.columns([1, 1, 2], gap="small")
         with c1:
             start = st.selectbox("Financial Year", choices, format_func=fy_label, key="tax_fy",
                                  index=choices.index(fy_start(date.today())) if fy_start(date.today()) in choices else 0)
-    lo, hi = fy_bounds(start)
-    df, _t = load_book()
-    parts = fy_summary(start, df)
+        lo, hi = fy_bounds(start)
+        df, _t = load_book()
+        parts = fy_summary(start, df)
+        # Each account is its own taxpayer: one account's year is what goes to its return. The choice is every
+        # account with anything in the year — interest, a purchase or a realized gain — so one that sold all
+        # its bonds during the year is still offered (the other pages offer accounts holding a position today).
+        options = ["All"] + list(parts["by_account"]["account"])
+        if st.session_state.get("tax_acct") not in options:
+            st.session_state["tax_acct"] = "All"
+        with c2:
+            acct = st.selectbox("Account", options, key="tax_acct",
+                                help="One account's year, for its own return; All shows every account.")
+    if acct != "All":
+        parts = {k: v[v["account"] == acct].reset_index(drop=True) for k, v in parts.items()}
     by = parts["by_account"]
     label = fy_label(start)
+    who = "" if acct == "All" else f" · {acct}"
     gains = parts["gains"]
     tot_int = by["interest"].sum() if not by.empty else 0.0
     to_come = by["interest_to_come"].sum() if not by.empty else 0.0
     open_year = hi > date.today()
     render_section_header(
-        f"Tax Report — {label}",
+        f"Tax Report — {label}{who}",
         f"{lo:%d %b %Y} to {hi:%d %b %Y}. Interest {fmt_inr(tot_int)}"
         + (f", of which {fmt_inr(to_come)} is still to come" if open_year and to_come > 0.005 else "")
         + f"; TDS at {TDS_RATE:.0%} would be {fmt_inr(tot_int * TDS_RATE)}; "
@@ -126,25 +139,26 @@ def render_tax_page() -> None:
     if by.empty:
         render_note(f"Nothing in {label}.")
         return
-    _table(by, _ACCT_COLS, "tax-accounts", f"{label} · {plural(len(by), 'account')}", "account",
+    _table(by, _ACCT_COLS, "tax-accounts", f"{label}{who} · {plural(len(by), 'account')}", "account",
            footer=html.escape("Interest is the book's count by coupon date, not the bank's: confirm coupons under "
                               "Operations → Coupons to use the amounts received. Gains: listed bonds held over "
                               "12 months are long-term; gains on unlisted bonds are taxed as income."))
-    st.download_button(f"Download {label} (Excel)", _xlsx(label, parts), f"nivesa_{label.replace(' ', '_')}.xlsx",
+    stem = label.replace(' ', '_') + ("" if acct == "All" else f"_{acct}")
+    st.download_button(f"Download {label}{who} (Excel)", _xlsx(label, parts), f"nivesa_{stem}.xlsx",
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tax-xlsx",
                        on_click="ignore")
     render_sub_header("Interest by security")
-    _table(parts["interest"], _INT_COLS, "tax-interest", f"{label} · {plural(len(parts['interest']), 'holding')}",
+    _table(parts["interest"], _INT_COLS, "tax-interest", f"{label}{who} · {plural(len(parts['interest']), 'holding')}",
            "issuer")
     render_sub_header("Realized gains")
     if gains.empty:
         render_note(f"No sale or redemption realized a gain or loss in {label}.")
     else:
-        _table(gains, _GAIN_COLS, "tax-gains", f"{label} · {plural(len(gains), 'event')}", "issuer",
+        _table(gains, _GAIN_COLS, "tax-gains", f"{label}{who} · {plural(len(gains), 'event')}", "issuer",
                sign_color_cols={"gain"})
     render_sub_header("Accrued interest paid on purchases")
     acc = parts["accrued"]
     if acc.empty:
         render_note(f"No purchase in {label}.")
     else:
-        _table(acc, _ACC_COLS, "tax-accrued", f"{label} · {plural(len(acc), 'purchase')}", "issuer")
+        _table(acc, _ACC_COLS, "tax-accrued", f"{label}{who} · {plural(len(acc), 'purchase')}", "issuer")
