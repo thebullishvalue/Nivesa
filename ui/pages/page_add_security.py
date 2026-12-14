@@ -16,6 +16,7 @@ from datetime import date
 import streamlit as st
 
 from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, logger
+from ui.pages._forms import rating_status_field
 from core import schedule as sch
 from core.db import db_execute, db_query
 from core.validate import isin_problem, normalise_isin
@@ -43,6 +44,7 @@ def render_add_security_page():
 
         c3, c4 = st.columns(2, gap="small")
         with c3:
+            status = rating_status_field(None)
             sector = st.text_input("Sector", value="Financials")
             listing = st.selectbox("Listing", ["Unlisted", "NSE", "BSE", "Both"])
         with c4:
@@ -83,6 +85,12 @@ def render_add_security_page():
                         (bid, btype, cr, dc, idate.isoformat() if idate else None, listing, sector, notes),
                     )
                     sch.set_coupon_day(bid, cday)
+                    if status:
+                        from contextlib import closing
+                        from core.db import _connect
+                        from core.extras import set_rating_status
+                        with closing(_connect()) as conn, conn:
+                            set_rating_status(conn.cursor(), bid, status)
                     if rows:
                         sch.replace_schedule(bid, rows, source=sched["source"] or "entered")
                         for w in sch.check(rows, face=fv, issue=idate, maturity=mat)[1]:

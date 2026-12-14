@@ -22,7 +22,7 @@ _LIMIT = 500
 _TABLE = {"transactions": "Transaction", "securities": "Security", "security_metadata": "Security details",
           "bond_terms": "Payment terms", "redemption_schedule": "Instalment", "trade_details": "Contract note",
           "issuer_groups": "Issuer group", "coupon_receipts": "Coupon confirmation", "market_prices": "Market price",
-          "rating_watch": "Rating watch", "book_settings": "Setting"}
+          "rating_watch": "Rating watch (until 3.8.2)", "rating_status": "Rating status", "book_settings": "Setting"}
 _ACTION = {"INSERT": "Added", "UPDATE": "Changed", "DELETE": "Deleted"}
 
 # A change reads in the ledger's own words, as the forms name each field, never as a column name: "Credit rating:
@@ -32,7 +32,7 @@ _FIELD = {
     "account": "Account", "trade_date": "Date", "transaction_type": "Type", "units": "Units", "price": "Price",
     "amount": "Amount", "notes": "Notes", "issuer": "Issuer", "isin": "ISIN", "maturity_date": "Maturity",
     "frequency": "Frequency", "coupon_rate": "Coupon", "face_value": "Face value", "bond_type": "Bond type",
-    "credit_rating": "Credit rating", "day_count": "Day count", "issue_date": "Issue date", "call_date": "Call date",
+    "credit_rating": "Credit rating", "status": "Status", "day_count": "Day count", "issue_date": "Issue date", "call_date": "Call date",
     "put_date": "Put date", "listing": "Listing", "sector": "Sector", "coupon_day": "Interest paid on",
     "due_date": "Due", "principal_per_unit": "Per bond", "source": "Source",
     "accrued_paid": "Accrued paid", "settlement_amount": "Settlement amount", "settlement_date": "Settlement date",

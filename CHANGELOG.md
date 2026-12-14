@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.8.2] — 2026-12-14
+### Changed
+- **The watch list is worked out from the book; nothing is flagged by hand.** A bond is on the Issuers
+  watch list when its rating is BB+ or lower, when its rating status is adverse, when a scheduled repayment
+  is more than 15 days past its date with nothing recorded, when a coupon is late under coupon tracking, or
+  when its market price is below 90% of face. Each row says which.
+- **Rating Status sits with the rating** in Add and Edit Security: stable, positive, negative, on watch
+  (negative), issuer not cooperating, or withdrawn, as the agency states it. The "On rating watch" box and
+  its free-text reason are gone from "Group and mark".
+- A 3.8.0 watch flag becomes the rating status its reason names, once, at start; the old table goes, and
+  its history stays in the Audit Trail.
+
+---
+
 ## [3.8.1] — 2026-12-14
 ### Fixed
 - **A purchase bought ex-interest keeps its contract note.** The note shows the accrued interest in brackets

@@ -751,25 +751,81 @@ def below_investment_grade_share(df, acct="All") -> float:
     return float(weak["cost_basis"].sum() / total)
 
 
-def watch_list(df) -> pd.DataFrame:
-    """Positions to keep an eye on: every bond the user has put on watch (core.extras.rating_watch) and
-    every one rated BB+ or lower — one row per bond, with the accounts holding it, cost and the reason."""
-    from core.extras import rating_watch
+#: How far past its date a scheduled repayment may go unrecorded before the bond is watched (3.8.2).
+WATCH_OVERDUE_DAYS = 15
+#: A market price below this share of face puts the bond on watch (3.8.2).
+WATCH_PRICE_SHARE = 0.90
+
+
+def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
+    """Why each held bond needs watching, worked out from the book (3.8.2) — nothing is flagged by hand:
+
+      · the rating is BB+ or lower (below investment grade);
+      · the rating's status is adverse: outlook negative, on watch (negative), issuer not cooperating with
+        the agency, or withdrawn (core.extras.rating_status, entered with the rating);
+      · a scheduled repayment is more than WATCH_OVERDUE_DAYS past its date with nothing recorded;
+      · a coupon is late under coupon tracking (core.coupons);
+      · its market price is below WATCH_PRICE_SHARE of face.
+
+    ``{bond_id: [reasons]}`` for the bonds in ``df`` with at least one."""
+    from core.config import ADVERSE_RATING_STATUSES
+    from core.coupons import coupon_status
+    from core.extras import market_prices, rating_statuses
+    from core.formatting import fmt_inr
+    from core.schedule import due_unrecorded
+    today = today or date.today()
+    held = set(df["bond_id"])
+    why: "dict[str, list[str]]" = {}
+
+    def add(bid, text):
+        if bid in held and text not in why.setdefault(bid, []):
+            why[bid].append(text)
+
+    for bid, rating in zip(df["bond_id"], df["credit_rating"]):
+        if rating_band(rating) == "BB+ and below":
+            add(bid, f"rated {rating}, below investment grade")
+    for bid, status in rating_statuses().items():
+        if status in ADVERSE_RATING_STATUSES:
+            add(bid, f"rating: {status[0].lower() + status[1:]}")
+    due = due_unrecorded(today)
+    if not due.empty:
+        old = due[[(today - d).days > WATCH_OVERDUE_DAYS for d in due["due_date"]]]
+        for bid, g in old.groupby("bond_id"):
+            add(bid, f"repayment due {min(g['due_date']):%d %b %Y} not recorded")
+    try:
+        cs = coupon_status(today)
+    except Exception:
+        cs = pd.DataFrame()
+    if not cs.empty:
+        for bid, g in cs[cs["status"] == "late"].groupby("bond_id"):
+            add(bid, f"{len(g)} coupon{'s' if len(g) != 1 else ''} late ({fmt_inr(g['amount'].sum())})")
+    mp = market_prices()
+    if not mp.empty:
+        face = df.drop_duplicates("bond_id").set_index("bond_id")
+        for bid, price in zip(mp["bond_id"], mp["price"]):
+            if bid in face.index:
+                fv = float(face.loc[bid, "position_face_value"]) / max(float(face.loc[bid, "current_units"]), 1e-9)
+                if fv > 0 and price < WATCH_PRICE_SHARE * fv:
+                    add(bid, f"marked at {price / fv:.0%} of face")
+    return why
+
+
+def watch_list(df, today: "date | None" = None) -> pd.DataFrame:
+    """The bonds ``watch_reasons`` finds, one row per bond: the accounts holding it, cost, face, maturity and
+    why, heaviest first."""
     if df.empty:
         return pd.DataFrame()
-    w = rating_watch()
-    flagged = {} if w.empty else dict(zip(w["bond_id"], w["reason"].fillna("On watch")))
-    d = df[[b in flagged or rating_band(r) == "BB+ and below" for b, r in zip(df["bond_id"], df["credit_rating"])]]
+    why = watch_reasons(df, today)
+    d = df[df["bond_id"].isin(list(why))]
     if d.empty:
         return pd.DataFrame()
     rows = []
-    for (bid, issuer, isin, rating), g in d.groupby(["bond_id", "issuer", "isin", "credit_rating"]):
-        why = [flagged[bid]] if bid in flagged else []
-        if rating_band(rating) == "BB+ and below":
-            why.append(f"rated {rating}, below investment grade")
-        rows.append({"issuer": issuer, "isin": isin, "rating": rating, "accounts": " · ".join(sorted(g["account"])),
-                     "Cost": g["cost_basis"].sum(), "Face": g["position_face_value"].sum(),
-                     "maturity": pd.to_datetime(g["maturity_date"].iloc[0]), "why": "; ".join(why)})
+    for bid, g in d.groupby("bond_id"):
+        f = g.iloc[0]
+        rows.append({"issuer": f["issuer"], "isin": f["isin"], "rating": f["credit_rating"],
+                     "accounts": " · ".join(sorted(g["account"])), "Cost": g["cost_basis"].sum(),
+                     "Face": g["position_face_value"].sum(), "maturity": pd.to_datetime(f["maturity_date"]),
+                     "why": "; ".join(why[bid])})
     return pd.DataFrame(rows).sort_values("Cost", ascending=False).reset_index(drop=True)
 
 

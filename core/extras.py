@@ -11,8 +11,10 @@ entered through a form and audited like the ledger; none of it changes a transac
                     coupons the user has confirmed arrived. Interest stays projected from the terms; a
                     confirmation says the money came, and a coupon past its date without one is late.
     market_prices   (bond → clean price per bond, as of)   a mark the user enters, for market value.
-    rating_watch    (bond → reason, since)    bonds the user is watching: a rating on watch, an issuer
-                    not cooperating with its rating agency, a delay heard of.
+    rating_status   (bond → status)           what the agency states beside the grade: outlook, a watch,
+                    issuer not cooperating, withdrawn (core.config.RATING_STATUSES); edited with the rating.
+    (3.8.2: the 3.8.0 ``rating_watch`` flags are gone. The watch list is worked out from the book: see
+    core.views.watch_reasons.)
     book_settings   (key → value)             e.g. the date coupon tracking starts from.
 """
 
@@ -56,10 +58,9 @@ _TABLES = (
         as_of   TEXT NOT NULL,
         source  TEXT
     )""",
-    """CREATE TABLE IF NOT EXISTS rating_watch (
+    """CREATE TABLE IF NOT EXISTS rating_status (
         bond_id TEXT PRIMARY KEY REFERENCES securities (bond_id),
-        reason  TEXT,
-        since   TEXT
+        status  TEXT NOT NULL
     )""",
     """CREATE TABLE IF NOT EXISTS book_settings (
         key   TEXT PRIMARY KEY,
@@ -69,7 +70,8 @@ _TABLES = (
 
 #: Each table's row key, for the audit trail (core.audit.TRACKED).
 KEYS = {"trade_details": "transaction_id", "issuer_groups": "issuer", "coupon_receipts": "receipt_id",
-        "market_prices": "bond_id", "rating_watch": "bond_id", "book_settings": "key"}
+        "market_prices": "bond_id", "rating_status": "bond_id",
+        "book_settings": "key"}
 
 
 def extras_init() -> bool:
@@ -78,6 +80,7 @@ def extras_init() -> bool:
             for sql in _TABLES:
                 conn.execute(sql)
             _allow_negative_accrued(conn)
+            _rating_status_with_the_rating(conn)
         return True
     except sqlite3.Error as e:
         logger.error(f"Book extras init failed: {e}")
@@ -98,6 +101,17 @@ def _allow_negative_accrued(conn) -> None:
     conn.execute("DROP TABLE trade_details")
     conn.execute("ALTER TABLE trade_details_rebuilt RENAME TO trade_details")
     logger.info("trade_details rebuilt: accrued interest may be negative (ex-interest purchases)")
+
+
+def _rating_status_with_the_rating(conn) -> None:
+    """3.8.2: a 3.8.0 ``rating_watch`` flag becomes the rating status its reason names (issuer not
+    cooperating, else on watch), and the table goes; its history stays in the audit trail."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rating_watch'").fetchone():
+        for bid, reason in conn.execute("SELECT bond_id, reason FROM rating_watch").fetchall():
+            status = ("Issuer not cooperating" if "cooperat" in (reason or "").lower() else "On watch (negative)")
+            conn.execute("INSERT OR REPLACE INTO rating_status (bond_id, status) VALUES (?,?)", (bid, status))
+        conn.execute("DROP TABLE rating_watch")
+        logger.info("rating_watch folded into rating_status")
 
 
 def _has(table: str) -> bool:
@@ -173,19 +187,19 @@ def group_of(issuer: str, groups: "dict[str, str] | None" = None) -> str:
     return groups.get(issuer) or issuer
 
 
-# ── rating watch ─────────────────────────────────────────────────────────────
-def rating_watch() -> pd.DataFrame:
-    return _read("rating_watch", "SELECT * FROM rating_watch")
+# ── rating status ────────────────────────────────────────────────────────────
+def rating_statuses() -> "dict[str, str]":
+    df = _read("rating_status", "SELECT bond_id, status FROM rating_status")
+    return {} if df.empty else dict(zip(df["bond_id"], df["status"]))
 
 
-def set_rating_watch(bond_id: str, on: bool, reason: str = "", since: "date | None" = None) -> None:
-    with closing(_connect()) as conn, conn:
-        if not on:
-            conn.execute("DELETE FROM rating_watch WHERE bond_id=?", (bond_id,))
-        else:
-            conn.execute("INSERT INTO rating_watch (bond_id, reason, since) VALUES (?,?,?) ON CONFLICT (bond_id) "
-                         "DO UPDATE SET reason=excluded.reason, since=COALESCE(rating_watch.since, excluded.since)",
-                         (bond_id, reason.strip() or None, (since or date.today()).isoformat()))
+def set_rating_status(c, bond_id: str, status: "str | None") -> None:
+    """Inside the caller's transaction (cursor ``c``); None clears it."""
+    if status:
+        c.execute("INSERT INTO rating_status (bond_id, status) VALUES (?,?) ON CONFLICT (bond_id) "
+                  "DO UPDATE SET status=excluded.status", (bond_id, status))
+    else:
+        c.execute("DELETE FROM rating_status WHERE bond_id=?", (bond_id,))
 
 
 # ── settings ─────────────────────────────────────────────────────────────────

@@ -358,7 +358,7 @@ def _tag(at, issuer, **fields):
             w.input(v)
         else:
             w.set_value(v)
-    next(b for b in at.button if b.label == "Save group, watch and mark").click().run()
+    next(b for b in at.button if b.label == "Save group and mark").click().run()
     return _md(at)
 
 
@@ -366,7 +366,7 @@ def test_groups_count_issuers_together_and_warn(book, apptest):
     from core.book import get_positions_dataframe
     from core.views import add_weight_columns, group_concentration, issuer_concentration, named_groups
     at = apptest().run()
-    assert "Group, watch and mark saved" in _tag(at, "Alder", **{"Issuer Group": "Tree Holdings"})
+    assert "Group and mark saved" in _tag(at, "Alder", **{"Issuer Group": "Tree Holdings"})
     _tag(at, "Birch", **{"Issuer Group": "Tree Holdings"})
     df, _t = get_positions_dataframe()
     g = named_groups(df)
@@ -384,23 +384,53 @@ def test_groups_count_issuers_together_and_warn(book, apptest):
     assert named_groups(get_positions_dataframe()[0]).empty
 
 
-def test_watch_list_holds_flagged_and_sub_investment_grade_bonds(book, apptest):
+def test_the_watch_list_is_worked_out_from_the_book(book, apptest):
+    """3.8.2: nothing is flagged by hand. A low rating, an adverse rating status (entered with the rating),
+    an unrecorded repayment past its date and a low market mark each put the bond on the list."""
     from core.book import get_positions_dataframe
+    from core.extras import extras_init, set_market_price
     from core.views import watch_list
+    extras_init()
     con = sqlite3.connect(book)
     con.execute("UPDATE security_metadata SET credit_rating='BB' WHERE bond_id=?", (CEDAR,))
     con.commit()
     con.close()
-    at = apptest().run()
-    _tag(at, "Alder", **{"On rating watch": True, "Watch Reason": "issuer not cooperating"})
-    w = watch_list(get_positions_dataframe()[0])
-    assert set(w["issuer"]) == {"Alder Finance", "Cedar Housing"}
-    assert "issuer not cooperating" in w.set_index("issuer").loc["Alder Finance", "why"]
-    assert "below investment grade" in w.set_index("issuer").loc["Cedar Housing", "why"]
+    w = lambda: watch_list(get_positions_dataframe()[0]).set_index("issuer")["why"]
+    assert set(w().index) == {"Cedar Housing"} and "below investment grade" in w()["Cedar Housing"]
+
+    at = apptest().run()                                     # the status, through Edit Security
+    _goto(at, "edit-security")
+    box = next(s for s in at.selectbox if s.label == "Select Security")
+    box.select(next(o for o in box.options if "Alder" in o)).run()
+    next(s for s in at.selectbox if s.label == "Rating Status").select("Issuer not cooperating").run()
+    next(b for b in at.button if b.label == "Update security").click().run()
+    assert "rating: issuer not cooperating" in w()["Alder Finance"]
     _goto(at, "issuers")
     assert "Watch List" in _md(at) and "issuer not cooperating" in _md(at)
-    _tag(at, "Alder", **{"On rating watch": False})
-    assert set(watch_list(get_positions_dataframe()[0])["issuer"]) == {"Cedar Housing"}
+
+    set_market_price(ALDER, 850.0, D(2026, 12, 1))           # Alder's face is 1,000 a bond
+    assert "marked at 85% of face" in w()["Alder Finance"]
+
+    con = sqlite3.connect(book)                              # a repayment due a month ago, not recorded
+    con.execute("INSERT INTO redemption_schedule (bond_id, due_date, principal_per_unit, source) VALUES (?,?,?,?)",
+                (ALDER, (_dt.date.today() - _dt.timedelta(days=30)).isoformat(), 100.0, "test"))
+    con.commit()
+    con.close()
+    assert "not recorded" in w()["Alder Finance"]
+
+
+def test_a_3_8_0_watch_flag_becomes_the_rating_status(book):
+    from contextlib import closing
+    from core.extras import extras_init
+    with closing(core.db._connect()) as conn, conn:
+        conn.execute("CREATE TABLE rating_watch (bond_id TEXT PRIMARY KEY, reason TEXT, since TEXT)")
+        conn.execute("INSERT INTO rating_watch VALUES (?, 'India Ratings: issuer not cooperating', '2026-12-13')",
+                     (ALDER,))
+        conn.execute("INSERT INTO rating_watch VALUES (?, NULL, '2026-12-13')", (CEDAR,))
+    assert extras_init()
+    from core.extras import rating_statuses
+    assert rating_statuses() == {ALDER: "Issuer not cooperating", CEDAR: "On watch (negative)"}
+    assert core.db.db_query("SELECT name FROM sqlite_master WHERE name='rating_watch'").empty
 
 
 def test_a_market_price_is_kept_and_checked(book, apptest):

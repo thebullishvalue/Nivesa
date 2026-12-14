@@ -10,7 +10,7 @@ VERSION / BUILD changed. ``NIVESA_DATA_DIR`` is read once, at import.
 import logging
 import os
 
-VERSION = "3.8.1"
+VERSION = "3.8.2"
 BUILD = "2026.11.GRAPHITE"
 PRODUCT_NAME = "Nivesa"
 PRODUCT_DEVANAGARI = "निवेसा"
@@ -28,6 +28,10 @@ CREDIT_RATINGS = [
     "AAA", "AA+", "AA", "AA-", "A+", "A", "A-",
     "BBB+", "BBB", "BBB-", "BB+", "BB", "BB-", "B", "C", "D", "Unrated"
 ]
+#: What the rating agency says beside the grade (3.8.2), kept with the rating. The adverse ones put the
+#: bond on the Issuers watch list.
+RATING_STATUSES = ["Stable", "Positive", "Negative", "On watch (negative)", "Issuer not cooperating", "Withdrawn"]
+ADVERSE_RATING_STATUSES = ("Negative", "On watch (negative)", "Issuer not cooperating", "Withdrawn")
 DAY_COUNT_CONVENTIONS = ["30/360", "Actual/365", "Actual/360", "Actual/Actual"]
 TRANSACTION_TYPES = ["Buy", "Sell", "Interest_Receipt", "Principal_Repayment"]
 # Same-day settlement order for the running cost-basis engine: a buy settles

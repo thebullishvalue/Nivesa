@@ -64,6 +64,18 @@ def render_no_transactions(page: str) -> None:
     )
 
 
+def rating_status_field(cur) -> "str | None":
+    """The rating's status, as the agency states it beside the grade (3.8.2). An adverse one (negative,
+    on watch, issuer not cooperating, withdrawn) puts the bond on the Issuers watch list."""
+    from core.config import RATING_STATUSES
+    opts = ["Not stated"] + RATING_STATUSES
+    cur = cur if isinstance(cur, str) and cur in RATING_STATUSES else "Not stated"
+    v = st.selectbox("Rating Status", opts, index=opts.index(cur),
+                     help="From the rating rationale: the outlook, a rating watch, \"issuer not cooperating\" "
+                          "(INC), or withdrawn. An adverse status puts the bond on the Issuers watch list.")
+    return None if v == "Not stated" else v
+
+
 def render_deal_fields(cur: dict) -> dict:
     """A purchase's contract-note details (core.extras.trade_details), all optional, inside the caller's
     form. ``cur`` holds the values recorded so far (empty for a new buy)."""

@@ -21,7 +21,8 @@ import plotly.graph_objects as go
 from core.formatting import fmt_inr, fmt_pct
 from core.views import (CONCENTRATION_CAUTION, CONCENTRATION_DANGER, add_weight_columns, below_investment_grade_share,
                         concentration_tier, is_empty_book, issuer_concentration, issuer_detail, named_groups,
-                        rating_mix, sector_mix, top_issuers, top_share, watch_list)
+                        rating_mix, sector_mix, top_issuers, top_share, watch_list, WATCH_OVERDUE_DAYS,
+                        WATCH_PRICE_SHARE)
 from ui.components import render_note
 from ui.notices import post_notice
 from ui.book import load_book
@@ -270,11 +271,13 @@ _WATCH_COLS = (
 def _render_watch(df) -> None:
     render_section_header(
         "Watch List",
-        "Bonds rated BB+ or lower, and every bond you have put on watch under Edit Security — a rating on watch, "
-        "an issuer not cooperating with its agency, a delay heard of.", icon="alert-triangle", accent="rose")
+        "Worked out from the book: a rating of BB+ or lower; an adverse rating status (negative outlook, on "
+        "watch, issuer not cooperating, withdrawn); a repayment more than "
+        f"{WATCH_OVERDUE_DAYS} days past its date with nothing recorded; a late coupon; a market price below "
+        f"{WATCH_PRICE_SHARE:.0%} of face.", icon="alert-triangle", accent="rose")
     w = watch_list(df)
     if w.empty:
-        render_note("Nothing on watch: no bond is rated below BBB-, and you have put no bond on watch.")
+        render_note("Nothing to watch: no bond meets any of these.")
         return
     render_table_panel(w[[c for c, _h, _f in _WATCH_COLS]], "watch-list", label_col="issuer",
                        context=f"{plural(len(w), 'bond')} · {fmt_inr(w['Cost'].sum())} of cost",
