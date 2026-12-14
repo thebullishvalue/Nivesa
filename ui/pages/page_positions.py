@@ -16,7 +16,7 @@ import pandas as pd
 import streamlit as st
 
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
-from core.views import add_weight_columns, is_empty_book, market_value, past_cashflows, positions_export, positions_table
+from core.views import add_weight_columns, is_empty_book, past_cashflows, positions_export, positions_table
 from ui.book import load_book
 from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
 from ui.components import render_table_panel
@@ -160,40 +160,5 @@ def render_positions_page() -> None:
                        key="dl-positions")
     render_note(f"{scope} · {plural(len(exp), 'position')} · yields in percent · adds modified duration, "
                 f"interest received and days to maturity to the table's columns.")
-    _render_market_value(df if acct == "All" else df[df["account"] == acct], scope)
 
-
-_MV_COLS = (
-    ("issuer", "Issuer", None),
-    ("isin", "ISIN", None),
-    ("account", "Acct", None),
-    ("current_units", "Units", lambda v: f"{v:,.0f}"),
-    ("price", "Price", fmt_inr),
-    ("as_of", "As Of", lambda v: f"{v:%d %b %Y}"),
-    ("market_value", "Market Value", fmt_inr),
-    ("cost_basis", "Cost Basis", fmt_inr),
-    ("unrealized", "Unrealized", fmt_inr),
-)
-
-
-def _render_market_value(df, scope) -> None:
-    """Positions marked to the price the user entered under Edit Security (3.8.0)."""
-    mv = market_value(df)
-    render_section_header(
-        "Market Value",
-        "What the positions you have priced would sell for today, at the clean price you entered under Edit "
-        "Security → Group and mark, against what they cost. A bond with no price entered is left out.",
-        icon="trending", accent="cyan")
-    if mv.empty:
-        render_note("No market price entered yet. Enter one per bond under Edit Security to see market value.")
-        return
-    gain = mv["unrealized"].sum()
-    render_table_panel(mv[[c for c, _h, _f in _MV_COLS]], "market-value", label_col="issuer",
-                       context=f"{scope} · {plural(len(mv), 'position')} of {plural(len(df), 'position')} priced",
-                       col_labels={c: h for c, h, _f in _MV_COLS},
-                       col_format={c: f for c, _h, f in _MV_COLS if f is not None},
-                       sign_color_cols={"unrealized"},
-                       footer=f"Market value {fmt_inr(mv['market_value'].sum())} against cost "
-                              f"{fmt_inr(mv['cost_basis'].sum())}: unrealized {fmt_inr(gain)}, before accrued "
-                              f"interest of {fmt_inr(mv['accrued_interest'].sum())}.")
 

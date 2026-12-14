@@ -359,7 +359,7 @@ def _tag(at, issuer, **fields):
             w.input(v)
         else:
             w.set_value(v)
-    next(b for b in at.button if b.label == "Save group and mark").click().run()
+    next(b for b in at.button if b.label == "Save issuer group").click().run()
     return _md(at)
 
 
@@ -367,7 +367,7 @@ def test_groups_count_issuers_together_and_warn(book, apptest):
     from core.book import get_positions_dataframe
     from core.views import add_weight_columns, group_concentration, issuer_concentration, named_groups
     at = apptest().run()
-    assert "Group and mark saved" in _tag(at, "Alder", **{"Issuer Group": "Tree Holdings"})
+    assert "Issuer group saved" in _tag(at, "Alder", **{"Issuer Group": "Tree Holdings"})
     _tag(at, "Birch", **{"Issuer Group": "Tree Holdings"})
     df, _t = get_positions_dataframe()
     g = named_groups(df)
@@ -387,9 +387,9 @@ def test_groups_count_issuers_together_and_warn(book, apptest):
 
 def test_the_watch_list_is_worked_out_from_the_book(book, apptest):
     """3.8.2: nothing is flagged by hand. A low rating, an adverse rating status (entered with the rating),
-    an unrecorded repayment past its date and a low market mark each put the bond on the list."""
+    and an unrecorded repayment past its date each put the bond on the list (3.9.0: market prices are gone)."""
     from core.book import get_positions_dataframe
-    from core.extras import extras_init, set_market_price
+    from core.extras import extras_init
     from core.views import watch_list
     extras_init()
     con = sqlite3.connect(book)
@@ -408,9 +408,6 @@ def test_the_watch_list_is_worked_out_from_the_book(book, apptest):
     assert "rating: issuer not cooperating" in w()["Alder Finance"]
     _goto(at, "issuers")
     assert "Watch List" in _md(at) and "issuer not cooperating" in _md(at)
-
-    set_market_price(ALDER, 850.0, D(2026, 12, 1))           # Alder's face is 1,000 a bond
-    assert "marked at 85% of face" in w()["Alder Finance"]
 
     con = sqlite3.connect(book)                              # a repayment due a month ago, not recorded
     con.execute("INSERT INTO redemption_schedule (bond_id, due_date, principal_per_unit, source) VALUES (?,?,?,?)",
@@ -434,14 +431,20 @@ def test_a_3_8_0_watch_flag_becomes_the_rating_status(book):
     assert core.db.db_query("SELECT name FROM sqlite_master WHERE name='rating_watch'").empty
 
 
-def test_a_market_price_is_kept_and_checked(book, apptest):
-    from core.extras import market_prices
-    at = apptest().run()
-    assert "more than 50% away" in _tag(at, "Alder", **{"Market Price (clean, per bond)": 10.0})
-    assert market_prices().empty
-    _tag(at, "Alder", **{"Market Price (clean, per bond)": 1012.5})
-    mp = market_prices()
-    assert mp.set_index("bond_id").loc[ALDER, "price"] == 1012.5
+def test_market_prices_are_gone(book):
+    """3.9.0: the market price fields, market value and the price watch rule are removed; an empty
+    ``market_prices`` table left by 3.8 is dropped, one holding prices is left in the file, unread."""
+    from contextlib import closing
+    from core.extras import extras_init
+    with closing(core.db._connect()) as conn, conn:
+        conn.execute("CREATE TABLE market_prices (bond_id TEXT PRIMARY KEY, price REAL, as_of TEXT, source TEXT)")
+    assert extras_init()
+    assert core.db.db_query("SELECT name FROM sqlite_master WHERE name='market_prices'").empty
+    with closing(core.db._connect()) as conn, conn:
+        conn.execute("CREATE TABLE market_prices (bond_id TEXT PRIMARY KEY, price REAL, as_of TEXT, source TEXT)")
+        conn.execute("INSERT INTO market_prices VALUES (?, 990, '2026-12-01', NULL)", (ALDER,))
+    assert extras_init()
+    assert len(core.db.db_query("SELECT * FROM market_prices")) == 1
 
 
 # ── phase 4: coupons and statements ──────────────────────────────────────────
@@ -604,18 +607,12 @@ def pd_dt(s):
     return pd.to_datetime(s)
 
 
-def test_market_value_and_the_reinvestment_plan(book):
+def test_the_reinvestment_plan(book):
     from core.book import get_positions_dataframe
-    from core.extras import extras_init, set_market_price
-    from core.views import cashflow_projection, market_value, redeploy_plan
+    from core.extras import extras_init
+    from core.views import cashflow_projection, redeploy_plan
     extras_init()
     df, _t = get_positions_dataframe()
-    assert market_value(df).empty
-    set_market_price(ALDER, 1010.0, D(2026, 12, 1))
-    mv = market_value(df).set_index("account")
-    assert mv.loc["REKHA", "market_value"] == pytest.approx(20 * 1010.0)
-    assert mv.loc["REKHA", "unrealized"] == pytest.approx(20 * 1010.0 - df.set_index(["bond_id", "account"])
-                                                          .loc[(ALDER, "REKHA"), "cost_basis"])
     plan = redeploy_plan(df, 6)
     cdf, _m, _a = cashflow_projection(df)
     import pandas as pd
@@ -636,14 +633,11 @@ def test_the_calendar_file(book):
 
 
 def test_the_new_sections_render(book, apptest):
-    from core.extras import set_market_price
     at = apptest().run()
-    set_market_price(ALDER, 1010.0)
-    for url, text in (("tax", "Tax Report — FY"), ("positions", "Market Value"), ("maturity", "Cash Coming Back"),
+    for url, text in (("tax", "Tax Report — FY"), ("maturity", "Cash Coming Back"),
                       ("cashflows", "Nearterm Cashflows")):
         _goto(at, url)
         assert not at.exception, (url, [e.message for e in at.exception])
         assert text in _md(at), url
-    _goto(at, "cashflows")
     _goto(at, "positions")
-    assert "unrealized" in _md(at)
+    assert "Market Value" not in _md(at)                     # 3.9.0: market prices are gone

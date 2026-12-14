@@ -756,8 +756,6 @@ def below_investment_grade_share(df, acct="All") -> float:
 
 #: How far past its date a scheduled repayment may go unrecorded before the bond is watched (3.8.2).
 WATCH_OVERDUE_DAYS = 15
-#: A market price below this share of face puts the bond on watch (3.8.2).
-WATCH_PRICE_SHARE = 0.90
 #: How far past its date a coupon may go unconfirmed before the bond is watched (3.9.0: a coupon a few
 #: days late is usually one not yet confirmed, not one the issuer missed).
 WATCH_COUPON_DAYS = 30
@@ -772,12 +770,11 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
       · a scheduled repayment is more than WATCH_OVERDUE_DAYS past its date with nothing recorded;
       · a coupon under coupon tracking (core.coupons) is more than WATCH_COUPON_DAYS past its date and
         not confirmed as received;
-      · its market price is below WATCH_PRICE_SHARE of face.
 
     ``{bond_id: [reasons]}`` for the bonds in ``df`` with at least one."""
     from core.config import ADVERSE_RATING_STATUSES
     from core.coupons import coupon_status
-    from core.extras import market_prices, rating_statuses
+    from core.extras import rating_statuses
     from core.formatting import fmt_inr
     from core.schedule import due_unrecorded
     today = today or date.today()
@@ -808,14 +805,6 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
         for bid, g in old.groupby("bond_id"):
             add(bid, f"{len(g)} coupon{'s' if len(g) != 1 else ''} not confirmed {WATCH_COUPON_DAYS}+ days after "
                      f"the date ({fmt_inr(g['amount'].sum())})")
-    mp = market_prices()
-    if not mp.empty:
-        face = df.drop_duplicates("bond_id").set_index("bond_id")
-        for bid, price in zip(mp["bond_id"], mp["price"]):
-            if bid in face.index:
-                fv = float(face.loc[bid, "position_face_value"]) / max(float(face.loc[bid, "current_units"]), 1e-9)
-                if fv > 0 and price < WATCH_PRICE_SHARE * fv:
-                    add(bid, f"marked at {price / fv:.0%} of face")
     return why
 
 
@@ -839,25 +828,6 @@ def watch_list(df, today: "date | None" = None) -> pd.DataFrame:
 
 
 # ── planning (3.8.0) ─────────────────────────────────────────────────────────
-def market_value(df) -> pd.DataFrame:
-    """Positions with a market price entered (core.extras.market_prices): units, price, as_of, market
-    value (clean, at the current face), accrued interest, cost basis and unrealized gain. The price is
-    per bond at the bond's current face."""
-    from core.extras import market_prices
-    mp = market_prices()
-    cols = ["issuer", "isin", "account", "current_units", "price", "as_of", "market_value", "accrued_interest",
-            "cost_basis", "unrealized"]
-    if df.empty or mp.empty:
-        return pd.DataFrame(columns=cols)
-    m = df.merge(mp[["bond_id", "price", "as_of"]], on="bond_id", how="inner")
-    if m.empty:
-        return pd.DataFrame(columns=cols)
-    m["as_of"] = pd.to_datetime(m["as_of"]).dt.date
-    m["market_value"] = m["current_units"] * m["price"]
-    m["unrealized"] = m["market_value"] - m["cost_basis"]
-    return m[cols].sort_values(["issuer", "account"]).reset_index(drop=True)
-
-
 def redeploy_plan(df, months: int = 6) -> pd.DataFrame:
     """The cash each account gets back over the next ``months`` months, month by month: rows are months
     (``mo``), with principal, coupon and total per account. Principal is the money to put back to work."""

@@ -49,8 +49,11 @@ Attention" and a one-table price entry were tried in this release and left out.)
   "Principal Repayment" without the underscore on Record and Edit Transaction and in the Ledger table; "Coupon + Principal" in the cashflow table for
   what said "Amortization"; table dates read 15 Dec 2026.
 - Every page is in the sidebar; none is under "View more".
-- Stale text: the landing page no longer says coupons received are recorded; Positions and Issuers point
-  to Edit Security → Group and mark.
+- **Market prices removed.** Edit Security's price fields (the form is now *Issuer group*), Positions'
+  Market Value section and the watch-list rule for a low price are gone. An empty `market_prices` table
+  is dropped when the book is opened; one holding prices is left in the file, unread.
+- Stale text: the landing page no longer says coupons received are recorded; Issuers points to Edit
+  Security → Issuer group.
 
 ## [3.8.2] — 2026-12-14
 ### Changed

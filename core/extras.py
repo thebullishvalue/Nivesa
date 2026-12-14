@@ -10,7 +10,6 @@ entered through a form and audited like the ledger; none of it changes a transac
     coupon_receipts (bond, account, due date → amount, date received)
                     coupons the user has confirmed arrived. Interest stays projected from the terms; a
                     confirmation says the money came, and a coupon past its date without one is late.
-    market_prices   (bond → clean price per bond, as of)   a mark the user enters, for market value.
     face_steps      (bond, date → ₹ per bond)  a scheduled instalment no account held (3.9.0): nobody can
                     record it as a repayment, so the bond's face is stepped down by it here.
     rating_status   (bond → status)           what the agency states beside the grade: outlook, a watch,
@@ -54,12 +53,6 @@ _TABLES = (
         notes         TEXT,
         UNIQUE (bond_id, account, due_date)
     )""",
-    """CREATE TABLE IF NOT EXISTS market_prices (
-        bond_id TEXT PRIMARY KEY REFERENCES securities (bond_id),
-        price   REAL NOT NULL CHECK (price > 0),
-        as_of   TEXT NOT NULL,
-        source  TEXT
-    )""",
     """CREATE TABLE IF NOT EXISTS rating_status (
         bond_id TEXT PRIMARY KEY REFERENCES securities (bond_id),
         status  TEXT NOT NULL
@@ -78,7 +71,7 @@ _TABLES = (
 
 #: Each table's row key, for the audit trail (core.audit.TRACKED).
 KEYS = {"trade_details": "transaction_id", "issuer_groups": "issuer", "coupon_receipts": "receipt_id",
-        "market_prices": "bond_id", "rating_status": "bond_id",
+        "rating_status": "bond_id",
         "face_steps": "bond_id", "book_settings": "key"}
 
 
@@ -89,10 +82,20 @@ def extras_init() -> bool:
                 conn.execute(sql)
             _allow_negative_accrued(conn)
             _rating_status_with_the_rating(conn)
+            _no_market_prices(conn)
         return True
     except sqlite3.Error as e:
         logger.error(f"Book extras init failed: {e}")
         return False
+
+
+def _no_market_prices(conn) -> None:
+    """3.9.0: market prices are not part of the book any more (the 3.8.0 ``market_prices`` table, Edit
+    Security's price fields and Positions' market value are gone). The table goes when it holds nothing;
+    one that holds prices is left in the file, unread, so nothing entered is lost."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_prices'").fetchone() and \
+            not conn.execute("SELECT 1 FROM market_prices LIMIT 1").fetchone():
+        conn.execute("DROP TABLE market_prices")
 
 
 def _allow_negative_accrued(conn) -> None:
@@ -223,22 +226,6 @@ def set_setting(key: str, value: "str | None") -> None:
         else:
             conn.execute("INSERT INTO book_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET "
                          "value=excluded.value", (key, str(value)))
-
-
-# ── market prices ────────────────────────────────────────────────────────────
-def market_prices() -> pd.DataFrame:
-    return _read("market_prices", "SELECT * FROM market_prices")
-
-
-def set_market_price(bond_id: str, price: "float | None", as_of: "date | None" = None, source: str = "") -> None:
-    with closing(_connect()) as conn, conn:
-        if price is None or price <= 0:
-            conn.execute("DELETE FROM market_prices WHERE bond_id=?", (bond_id,))
-        else:
-            conn.execute("INSERT INTO market_prices (bond_id, price, as_of, source) VALUES (?,?,?,?) "
-                         "ON CONFLICT (bond_id) DO UPDATE SET price=excluded.price, as_of=excluded.as_of, "
-                         "source=excluded.source",
-                         (bond_id, float(price), (as_of or date.today()).isoformat(), source or None))
 
 
 # ── coupon receipts ──────────────────────────────────────────────────────────

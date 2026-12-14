@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import date
 
 import pandas as pd
 import streamlit as st
@@ -23,8 +22,7 @@ from ui.notices import form_error, set_notification
 from ui.pages._forms import _safe_index, rating_status_field, render_no_securities, render_terms
 from ui.pages._schedule import render_schedule_editor
 from core.schedule import face_steps, terms_conflicts
-from core.extras import (issuer_groups, market_prices, rating_statuses, set_issuer_group, set_market_price,
-                         set_rating_status)
+from core.extras import issuer_groups, rating_statuses, set_issuer_group, set_rating_status
 
 
 def render_edit_security_page():
@@ -191,39 +189,22 @@ def _render_remove_security(bid: str, sec) -> None:
 
 
 def _render_risk_tags(bid: str, sec) -> None:
-    """The user's own marks on a bond, beside its terms (3.8.0): the issuer's group (issuers under one
-    parent are counted together on Issuers) and a market price for market value. (3.8.2: the watch flag
-    is gone; Issuers works the watch list out from the book.)"""
+    """The issuer's group (3.8.0): issuers under one parent are counted together on Issuers. (3.8.2: the
+    watch flag is gone; 3.9.0: so is the market price — Issuers works the watch list out from the book.)"""
     groups = issuer_groups()
-    marks = market_prices()
-    m = marks[marks["bond_id"] == bid] if not marks.empty else marks
     known = sorted(set(groups.values()))
     with st.form("risk_tags"):
-        render_note("Group and mark — used by Issuers and Positions")
-        c1, c2 = st.columns(2, gap="small")
-        with c1:
-            group = st.text_input("Issuer Group", value=groups.get(sec['issuer'], ""),
-                                  placeholder="e.g. Embassy",
-                                  help="Issuers with the same group are counted together for concentration. "
-                                       "Applies to every bond of this issuer." +
-                                       (f" Groups so far: {', '.join(known)}." if known else ""))
-        with c2:
-            price = st.number_input("Market Price (clean, per bond)", min_value=0.0, format="%.4f",
-                                    value=float(m["price"].iloc[0]) if not m.empty else None,
-                                    help="The price the bond would sell at today, without accrued interest — "
-                                         "from the platform's quote. Leave empty for none.")
-            as_of = st.date_input("Price As Of", value=pd.to_datetime(m["as_of"].iloc[0]).date() if not m.empty
-                                  else date.today(), max_value=date.today())
-        if st.form_submit_button("Save group and mark"):
-            if price is not None and 0 < price and sec['face_value'] > 0 and abs(price / sec['face_value'] - 1) > 0.5:
-                form_error(f"Market price {fmt_inr(price)} is more than 50% away from the face "
-                           f"{fmt_inr(sec['face_value'])} — enter the price per bond.")
-                st.stop()
+        render_note("Issuer group — used by Issuers")
+        group = st.text_input("Issuer Group", value=groups.get(sec['issuer'], ""),
+                              placeholder="e.g. Embassy",
+                              help="Issuers with the same group are counted together for concentration. "
+                                   "Applies to every bond of this issuer." +
+                              (f" Groups so far: {', '.join(known)}." if known else ""))
+        if st.form_submit_button("Save issuer group"):
             try:
                 set_issuer_group(sec['issuer'], group)
-                set_market_price(bid, price or None, as_of)
             except sqlite3.Error as e:
                 form_error(f"Not saved: {e}")
                 st.stop()
-            set_notification(f"Group and mark saved for **{sec['issuer']}**.", "success")
+            set_notification(f"Issuer group saved for **{sec['issuer']}**.", "success")
             st.rerun()

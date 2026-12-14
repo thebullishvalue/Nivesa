@@ -467,7 +467,7 @@ def _freeze(mp: pytest.MonkeyPatch, which: str, data: Path) -> None:
 
 # ── comparing the books ──────────────────────────────────────────────────────
 #: core.extras (3.8.0): the user's records beside the ledger, tested in tests/test_audit_fixes.py.
-EXTRAS = ("trade_details", "issuer_groups", "coupon_receipts", "market_prices", "rating_status", "face_steps",
+EXTRAS = ("trade_details", "issuer_groups", "coupon_receipts", "rating_status", "face_steps",
           "book_settings")
 _ID_COLS = {"bond_id", "transaction_id"}
 
