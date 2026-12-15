@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.9.5] — 2026-12-15
+### Fixed
+- **One input set across the family.** Each app styled only the inputs it used, and any other input fell to
+  Streamlit's static dark base: a near-black slab on Paper (a date picker in four apps, a multi-select in
+  eight, a number's − and + in eight, a notes box in nine). The inputs an app did style disagreed between
+  apps: white or grey fills (Vyāpti's As of was grey under a white Judge against), 34 to 40px tall, values at
+  11, 12 or 16px. The shared block now carries one set for every app, used yet or not. A field is one bordered
+  box, white on Paper and the recessed well on Slate, 40px tall, its value in the data face at 11px, the
+  accent on focus; a number's − and + sit inside its box; a multi-select's values are quiet chips; the
+  calendar is painted from tokens; a checkbox or toggle names its option in the reading face, with no square
+  behind its (?). The set sits in a cascade layer, so no app's own field rule repaints a field, and Paper's
+  white is a new `--well` token in LIGHT_TOKENS. In Nivesa the main pages' fields are 40px (they were 38px)
+  and the rail's date box 40px (35px); a checkbox in a row of fields stays centred on them.
+
 ## [3.9.4] — 2026-12-15
 ### Fixed
 - **The help mark at the label's scale.** Streamlit draws the (?) that a `help=` puts beside a control's label
