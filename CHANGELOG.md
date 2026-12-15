@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.9.4] — 2026-12-15
+### Fixed
+- **The help mark at the label's scale.** Streamlit draws the (?) that a `help=` puts beside a control's label
+  at 16px: a 13px ring beside the family's 9-10px uppercase labels, more than twice their capitals and the
+  largest thing in a rail of quiet labels (Vyāpti's Judge against and As of showed it). It is drawn at 12px,
+  the size of the family's own (?) on a metric card, centred on the label's line.
+
 ## [3.9.3] — 2026-12-14
 ### Fixed
 - **An alert reads in the family's type.** Streamlit's alerts (an error, a warning, a note, a success) were
