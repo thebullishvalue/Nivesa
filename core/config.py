@@ -10,7 +10,7 @@ VERSION / BUILD changed. ``NIVESA_DATA_DIR`` is read once, at import.
 import logging
 import os
 
-VERSION = "3.9.6"
+VERSION = "3.9.7"
 BUILD = "2026.11.GRAPHITE"
 PRODUCT_NAME = "Nivesa"
 PRODUCT_DEVANAGARI = "निवेसा"
