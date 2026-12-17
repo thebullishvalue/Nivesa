@@ -172,6 +172,45 @@ def _day(v):
     return None if v is None or pd.isna(v) else int(v)
 
 
+def _recent_lots(today: "date | None" = None) -> dict:
+    """``{(bond_id, account): [(trade_date, units)]}`` for the buys and sales settled in the last
+    RECORD_DAYS days: the only ones that can fall inside a future coupon's record window."""
+    from core.bonds import RECORD_DAYS
+    today = today or date.today()
+    tx = db_query("SELECT bond_id, account, trade_date, units FROM transactions WHERE transaction_type IN "
+                  "('Buy','Sell') AND trade_date > ?", ((today - timedelta(days=RECORD_DAYS + 1)).isoformat(),))
+    out: dict = {}
+    for r in tx.itertuples():
+        out.setdefault((r.bond_id, r.account), []).append((pd.Timestamp(r.trade_date).date(), float(r.units)))
+    return out
+
+
+def ex_interest(schedule: list, p, lots) -> list:
+    """Take out of each projected coupon the bonds that settle inside its record window (3.9.10).
+
+    Bonds settled within RECORD_DAYS of a coupon go ex-interest: the coupon is paid to whoever held them
+    on the record date. The history (``past_cashflows``) always counted coupons this way, but the
+    projection paid every coupon on the whole position — a purchase settled three days before a coupon
+    was shown receiving it, though that coupon is the seller's. A sale inside the
+    window works the other way: the seller still receives that coupon on the bonds sold. ``lots`` are the
+    position's recent (date, units) — buys positive, sales negative. A date left with nothing to pay is
+    dropped."""
+    from core.bonds import RECORD_DAYS
+    units = float(p['current_units'])
+    if not lots or units <= 1e-9:
+        return schedule
+    for cf in schedule:
+        if cf.get('coupon', 0) <= 0:
+            continue
+        d = pd.Timestamp(cf['date']).date()
+        late = sum(u for td, u in lots if td > d - timedelta(days=RECORD_DAYS))
+        if abs(late) > 1e-9:
+            share = max(units - late, 0.0) / units
+            cf['coupon'] = cf['coupon'] * share
+            cf['total'] = cf['coupon'] + cf.get('principal', 0.0)
+    return [cf for cf in schedule if cf['total'] > 0.005]
+
+
 def cashflow_projection(df, cf_filter='All'):  # seam
     """``(cdf, mcf, has_amort)``: every projected future cashflow (one row per position-date, with
     issuer/account), the monthly coupon/principal series, and whether any position amortizes.
@@ -184,6 +223,7 @@ def cashflow_projection(df, cf_filter='All'):  # seam
     # A dedup-by-exact-date block previously here was provably dead code.
     all_cf = []
     has_amort = False
+    recent = _recent_lots()  # seam
     for _, p in cf_df.iterrows():
         # One projection entry point for every position — the SAME stream
         # the duration engine discounts. generate_amortizing_schedule steps
@@ -198,6 +238,7 @@ def cashflow_projection(df, cf_filter='All'):  # seam
             coupon_day=_day(p.get('coupon_day')), coupon_dc=p.get('day_count'),
             issue_date=p.get('issue_date'),
         )
+        schedule = ex_interest(schedule, p, recent.get((p['bond_id'], p['account']), []))  # seam
         for cf in schedule:
             cf['issuer'] = p['issuer']
             cf['account'] = p['account']

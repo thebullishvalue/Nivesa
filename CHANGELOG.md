@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.9.10] — 2026-12-17
+### Fixed
+- **A coupon was projected on bonds bought ex-interest.** Bonds settled within 15 days of a coupon do not
+  earn it; the coupon history always counted this way, but the projection paid every coupon on the whole
+  position, so a purchase settled a few days before a coupon was shown receiving the seller's coupon. The
+  projection now takes those bonds out of that one coupon (a sale inside the window keeps it), on
+  Cashflows, Maturity, the tape and the Tax Report's interest still to come.
+
 ## [3.9.9] — 2026-12-17
 ### Added
 - **Coupons: an Account choice**, as on Tax Report. One account narrows the summary, the figures and both

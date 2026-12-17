@@ -332,3 +332,33 @@ def test_coupons_narrow_to_one_account(book, apptest):
     after = coupon_status()
     assert after[(after["account"] == one) & (after["status"] == "late")].empty
     assert len(after[(after["account"] == other) & (after["status"] == "late")]) == n_other
+
+
+def test_a_projected_coupon_skips_bonds_bought_ex_interest(book):
+    """3.9.10: bonds settled within RECORD_DAYS of a coupon go ex-interest — the projection no longer pays
+    that coupon on them (the history always did this). A sale inside the window keeps the coupon."""
+    from core.views import cashflow_projection, ex_interest
+    nxt = TODAY + _dt.timedelta(days=4)
+    p = {"current_units": 30.0}
+    sched = [{"date": nxt, "coupon": 300.0, "principal": 0.0, "total": 300.0},
+             {"date": nxt + _dt.timedelta(days=31), "coupon": 300.0, "principal": 0.0, "total": 300.0}]
+    out = ex_interest([dict(c) for c in sched], p, [(TODAY - _dt.timedelta(days=1), 30.0)])
+    assert [c["date"] for c in out] == [nxt + _dt.timedelta(days=31)]          # all 30 bought ex: dropped
+    out = ex_interest([dict(c) for c in sched], p, [(TODAY - _dt.timedelta(days=1), 10.0)])
+    assert out[0]["coupon"] == pytest.approx(200.0) and out[1]["coupon"] == 300.0
+    out = ex_interest([dict(c) for c in sched], p, [(TODAY - _dt.timedelta(days=1), -10.0)])
+    assert out[0]["coupon"] == pytest.approx(400.0)                             # 40 held on the record date
+    # through the projection: a monthly bond paying in 4 days, bought yesterday
+    mat = (TODAY + _dt.timedelta(days=4)).replace(year=TODAY.year + 2)
+    con = sqlite3.connect(book)
+    con.execute("INSERT INTO securities VALUES ('kilo', 'Kilo Finance', 'INE0KILO0015', ?, 'Monthly', 0.12, 10000)",
+                (mat.isoformat(),))
+    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, "
+                "price, amount) VALUES ('kilo-b', 'kilo', 'HIMA', ?, 'Buy', 30, 10000, 300000)",
+                ((TODAY - _dt.timedelta(days=1)).isoformat(),))
+    con.commit()
+    con.close()
+    from core.book import get_positions_dataframe
+    cdf, _m, _a = cashflow_projection(get_positions_dataframe()[0])
+    k = cdf[cdf["issuer"] == "Kilo Finance"]
+    assert k["date"].min().date() > TODAY + _dt.timedelta(days=4)
