@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.9.9] — 2026-12-17
+### Added
+- **Coupons: an Account choice**, as on Tax Report. One account narrows the summary, the figures and both
+  tables to its own coupons, to check against its own bank statement, and "Confirm every late coupon" then
+  confirms that account's alone. The choice lists every account with a coupon since tracking began; the
+  tracking date stays one date for every account.
+
 ## [3.9.8] — 2026-12-16
 ### Fixed
 - **A button keeps its words whole.** A button's label broke anywhere once its column was narrower than one of

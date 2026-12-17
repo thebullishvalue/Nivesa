@@ -5,7 +5,8 @@ Interest is projected from each bond's terms (core.views.past_cashflows), never 
 From the date tracking starts, each projected coupon is confirmed here — or by importing the platform's
 statement (Import Statement) — and one still unconfirmed seven days after its date is called late, in
 this page and in the notice rail. Confirming changes no figure in the book; it records that the money
-came. Every number comes from ``core.coupons``.
+came. An Account choice (3.9.9) narrows the page to one account's coupons. Every number comes from
+``core.coupons``.
 """
 
 from __future__ import annotations
@@ -83,6 +84,21 @@ def render_coupons_page() -> None:
         return
 
     cs = coupon_status()
+    # One account's coupons — the ones its bank statement shows (3.9.9). The choice is every account with a
+    # coupon since tracking began, so one that has sold out is still there while its coupons are open.
+    options = ["All"] + (sorted(cs["account"].unique()) if not cs.empty else [])
+    if st.session_state.get("cpn_acct") not in options:
+        st.session_state["cpn_acct"] = "All"
+    with st.container(key="filterbar"):
+        c1, _c2 = st.columns([1, 3], gap="small")
+        with c1:
+            acct = st.selectbox("Account", options, key="cpn_acct",
+                                help="One account's coupons, to check against its own bank statement; All "
+                                     "shows every account. The tracking date applies to every account.")
+    if acct != "All":
+        cs = cs[cs["account"] == acct].reset_index(drop=True)
+    who = "" if acct == "All" else f" · {acct}"
+    title += who
     late = cs[cs["status"] == "late"] if not cs.empty else cs
     due = cs[cs["status"] == "due"] if not cs.empty else cs
     done = cs[cs["status"] == "received"] if not cs.empty else cs
@@ -116,7 +132,7 @@ def render_coupons_page() -> None:
     if open_.empty:
         render_note("Every projected coupon since tracking began is confirmed.")
     else:
-        _table(open_, _OPEN_COLS, "coupons-open", f"{plural(len(open_), 'coupon')} · "
+        _table(open_, _OPEN_COLS, "coupons-open", f"{plural(len(open_), 'coupon')}{who} · "
                                                     f"{fmt_inr(open_['amount'].sum())} projected")
         opts = {_label(r): r for _, r in open_.iterrows()}
         with st.form("confirm_coupons"):
@@ -159,7 +175,7 @@ def render_coupons_page() -> None:
         render_note("No coupon confirmed yet.")
         return
     recent = done.sort_values("due_date", ascending=False)
-    _table(recent, _DONE_COLS, "coupons-done", f"{plural(len(recent), 'coupon')} · "
+    _table(recent, _DONE_COLS, "coupons-done", f"{plural(len(recent), 'coupon')}{who} · "
                                                  f"{fmt_inr(recent['received_amount'].sum())} received")
     undo_opts = {_label(r): r["receipt_id"] for _, r in recent.iterrows()}
     with st.form("undo_coupon"):

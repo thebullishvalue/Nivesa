@@ -304,3 +304,31 @@ def test_an_account_that_sold_out_is_still_offered(book):
     by = fy_summary(fy_start(TODAY))["by_account"].set_index("account")
     if fy_start(TODAY - _dt.timedelta(days=40)) == fy_start(TODAY):
         assert "HIMA" in by.index and by.loc["HIMA", "short_term"] + by.loc["HIMA", "unlisted"] == pytest.approx(200.0)
+
+
+def test_coupons_narrow_to_one_account(book, apptest):
+    """3.9.9: the Coupons page takes an Account choice; "confirm every late coupon" then confirms that
+    account's late coupons and no other's."""
+    from core.coupons import coupon_status, set_tracking_from
+    from core.extras import extras_init
+    extras_init()
+    set_tracking_from(TODAY - _dt.timedelta(days=200))
+    cs = coupon_status()
+    late = cs[cs["status"] == "late"]
+    accts = sorted(late["account"].unique())
+    assert len(accts) > 1, "the sample book needs late coupons in two accounts"
+    one, other = accts[0], accts[1]
+    at = apptest().run()
+    _goto(at, "coupons")
+    box = next(s for s in at.selectbox if s.label == "Account")
+    assert list(box.options) == ["All"] + sorted(cs["account"].unique())
+    box.select(one).run()
+    assert not at.exception, [e.message for e in at.exception]
+    mine = cs[cs["account"] == one]
+    assert f"the book projects {len(mine)} coupon" in _md(at)
+    n_other = len(late[late["account"] == other])
+    next(c for c in at.checkbox if c.label.startswith("Confirm every late coupon")).check()
+    next(b for b in at.button if b.label == "Confirm received").click().run()
+    after = coupon_status()
+    assert after[(after["account"] == one) & (after["status"] == "late")].empty
+    assert len(after[(after["account"] == other) & (after["status"] == "late")]) == n_other
