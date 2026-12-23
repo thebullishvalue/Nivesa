@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.9.11] — 2026-12-23
+### Fixed
+- **A chart's hover reads as the family writes.** A date in a hover read as Plotly writes it, "Aug 11, 2026";
+  it now reads "11 Aug 2026", "Mar 2026" for a monthly series, with the time for an intraday one, on every
+  chart whose axis does not name its own format. A value that rounds to zero no longer carries a sign: "−0.00"
+  and "+0.0%" read "0.00" and "0.0%", as in the family's tables. A value in the default hover keeps its
+  thousands separator, "13,294.10" as on its axis, not "13294.10". The rules sit in the shared chart helpers,
+  so every chart passes through them; they come from Vaaydo 7.5.1's Health chart.
+
 ## [3.9.10] — 2026-12-17
 ### Fixed
 - **A coupon was projected on bonds bought ex-interest.** Bonds settled within 15 days of a coupon do not
