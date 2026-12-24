@@ -84,6 +84,40 @@ def load_book() -> bool:
     return False
 
 
+#: intel.db (core.intel), the collector's file beside the ledger: fetched at most this often, in seconds.
+INTEL_REFRESH_SECONDS = 1800
+_INTEL: dict = {"at": 0.0, "sha": None, "error": None}
+
+
+def refresh_intel(force: bool = False) -> None:
+    """Bring this server's copy of intel.db up to date with the store, at most every
+    INTEL_REFRESH_SECONDS. Read-only and best effort: a failure leaves the last copy in place and is
+    named in the rail; the ledger is never touched."""
+    import time
+
+    from core.intel import intel_file
+    INTEL_FILE = intel_file()
+    cfg = settings()
+    if cfg is None:
+        return
+    with _LOCK:
+        if not force and time.time() - _INTEL["at"] < INTEL_REFRESH_SECONDS:
+            return
+        _INTEL["at"] = time.time()
+    try:
+        data, sha = GitHubStore(cfg["repo"], cfg["token"], "intel.db", cfg["branch"]).fetch()
+        _INTEL["error"] = None
+        if data and sha != _INTEL["sha"]:
+            os.makedirs(os.path.dirname(INTEL_FILE), exist_ok=True)
+            tmp = INTEL_FILE + ".part"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, INTEL_FILE)
+            _INTEL["sha"] = sha
+    except Exception as e:  # noqa: BLE001 — intel is an extra; the book must load without it
+        _INTEL["error"] = str(e)
+
+
 def save_book() -> None:
     """After each run: upload the book if it changed. Failures surface in the rail on the next run."""
     rep = replica()
@@ -114,6 +148,10 @@ def notices() -> "list[dict]":
                  "body": f"The ledger in {rep.store.repo} was changed outside the app, so the latest changes "
                          f"made here were NOT saved there (nothing was overwritten). Reboot the app to load "
                          f"the stored ledger; changes made here since then will need entering again."}]
+    if _INTEL["error"] and not rep.push_error:
+        return [{"kind": "warning", "title": "Intel not refreshed",
+                 "body": f"The ratings and prices file (intel.db) could not be read from {rep.store.repo} "
+                         f"({_INTEL['error']}); the last copy loaded is shown."}]
     if rep.push_error:
         return [{"kind": "danger", "title": "Not saved",
                  "body": f"The latest change could not be saved to {rep.store.repo} ({rep.push_error}). "

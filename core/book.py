@@ -215,6 +215,11 @@ def get_positions_dataframe():
 
     if not positions: return pd.DataFrame(), {}
     df = pd.DataFrame(positions)
+    # 3.10.0: the rating in use is the live one (core.intel), a hand override winning; the entered
+    # rating stays in ``rating_entered``. With no intel.db nothing changes.
+    from core.extras import rating_overrides
+    from core.intel import apply_live_ratings
+    df = apply_live_ratings(df, rating_overrides())
     
     # Portfolio averages are weighted by cost basis (invested capital — the
     # best available PV proxy in a ledger with no market marks). This matches

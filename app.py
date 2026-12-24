@@ -50,6 +50,7 @@ from ui.pages.page_cashflows import render_cashflows_page  # noqa: E402
 from ui.pages.page_edit_security import render_edit_security_page  # noqa: E402
 from ui.pages.page_edit_transaction import render_edit_transaction_page  # noqa: E402
 from ui.pages.page_issuers import render_issuers_page  # noqa: E402
+from ui.pages.page_intel import render_changes_page, render_ratings_page, render_terms_page, render_value_page  # noqa: E402
 from ui.pages.page_coupons import render_coupons_page  # noqa: E402
 from ui.pages.page_tax import render_tax_page  # noqa: E402
 from ui.pages.page_import import render_import_page  # noqa: E402
@@ -75,6 +76,10 @@ PAGES = (
     ("Analytics", "Maturity", ":material/event:", "maturity", render_maturity_page, False),
     ("Analytics", "Issuers", ":material/domain:", "issuers", render_issuers_page, False),
     ("Analytics", "Tax Report", ":material/receipt:", "tax", render_tax_page, False),
+    ("Intelligence", "What Changed", ":material/notifications:", "changes", render_changes_page, False),
+    ("Intelligence", "Ratings", ":material/verified:", "ratings", render_ratings_page, False),
+    ("Intelligence", "Terms Check", ":material/fact_check:", "terms-check", render_terms_page, False),
+    ("Intelligence", "Market Value", ":material/price_change:", "market-value", render_value_page, False),
     ("Operations", "Record Transaction", ":material/add_card:", "record-transaction",
      render_record_transaction_page, False),
     ("Operations", "Coupons", ":material/task_alt:", "coupons", render_coupons_page, False),
@@ -334,6 +339,7 @@ def main() -> None:
     # is opened, and never open a stale or empty copy when it cannot be loaded.
     if not storage.load_book():
         return
+    storage.refresh_intel()         # 3.10.0: the collector's ratings and prices, read-only, best effort
     try:
         # Read by default_chart_context: a panel's context line reads "ALL ACCOUNTS · 6M · units".
         st.session_state["active_target"] = SCOPE

@@ -63,6 +63,12 @@ _TABLES = (
         per_unit REAL NOT NULL CHECK (per_unit > 0),
         PRIMARY KEY (bond_id, due_date)
     )""",
+    """CREATE TABLE IF NOT EXISTS rating_override (
+        bond_id TEXT PRIMARY KEY REFERENCES securities (bond_id),
+        grade   TEXT NOT NULL,
+        note    TEXT,
+        set_on  TEXT NOT NULL
+    )""",
     """CREATE TABLE IF NOT EXISTS book_settings (
         key   TEXT PRIMARY KEY,
         value TEXT
@@ -71,7 +77,7 @@ _TABLES = (
 
 #: Each table's row key, for the audit trail (core.audit.TRACKED).
 KEYS = {"trade_details": "transaction_id", "issuer_groups": "issuer", "coupon_receipts": "receipt_id",
-        "rating_status": "bond_id",
+        "rating_status": "bond_id", "rating_override": "bond_id",
         "face_steps": "bond_id", "book_settings": "key"}
 
 
@@ -211,6 +217,23 @@ def set_rating_status(c, bond_id: str, status: "str | None") -> None:
                   "DO UPDATE SET status=excluded.status", (bond_id, status))
     else:
         c.execute("DELETE FROM rating_status WHERE bond_id=?", (bond_id,))
+
+
+# ── rating override (3.10.0) ─────────────────────────────────────────────────
+def rating_overrides() -> "dict[str, dict]":
+    """bond → {grade, note, set_on}: a rating the user fixed by hand, which wins over the live record."""
+    df = _read("rating_override", "SELECT bond_id, grade, note, set_on FROM rating_override")
+    return {} if df.empty else {r["bond_id"]: dict(r) for _, r in df.iterrows()}
+
+
+def set_rating_override(c, bond_id: str, grade: "str | None", note: "str | None" = None) -> None:
+    """Inside the caller's transaction (cursor ``c``); None clears it, so the live rating applies again."""
+    if grade:
+        c.execute("INSERT INTO rating_override (bond_id, grade, note, set_on) VALUES (?,?,?,?) ON CONFLICT (bond_id) "
+                  "DO UPDATE SET grade=excluded.grade, note=excluded.note, set_on=excluded.set_on",
+                  (bond_id, grade, note, date.today().isoformat()))
+    else:
+        c.execute("DELETE FROM rating_override WHERE bond_id=?", (bond_id,))
 
 
 # ── settings ─────────────────────────────────────────────────────────────────

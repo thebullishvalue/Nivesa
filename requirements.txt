@@ -36,3 +36,5 @@ python-dateutil>=2.8.0
 requests>=2.31,<3
 # openpyxl: the ledger's Excel export.
 openpyxl>=3.1.0
+# pypdf: the intel collector reads agency press releases (Infomerics publishes them as PDFs).
+pypdf>=4.0,<7

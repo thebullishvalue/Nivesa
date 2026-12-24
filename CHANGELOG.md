@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.10.0] — 2026-12-24
+### Added
+- **Intelligence: the book watched from public sources, every day.** A collector (`intel/`, run as
+  `python -m intel.run`) reads, for every live ISIN in the ledger, SMEST's bond page (every agency's rating with
+  its date, the live quote and price history), NSDL's full debt list (terms, the defaulted flag, recorded
+  ratings), GoldenPi's bond page (price, rating), CRISIL's rating-action feed, ICRA's company pages and
+  Infomerics' press releases. It writes `intel.db` beside the ledger, never the ledger itself; a scheduled job in
+  the data repository runs it each morning and again in the afternoon, and each daily feed is re-read ten days
+  back so a late or back-dated filing is still caught. A source that fails or blocks is named and skipped.
+- **The rating in use is the live one.** Per agency the newest rating date wins (an undated platform rating
+  counts only when no dated one exists); a rating a platform no longer shows is dropped; an agency that has
+  published the withdrawal of its rating drops out; the bond carries the lowest of its agencies. Every page
+  reads that rating; the entered one is kept beside it, and a hand override (with its reason, audited) wins.
+  With no `intel.db` the book is exactly as before.
+- **Four pages under Intelligence.** *What Changed*: rating moves (downgrade, upgrade, watch), agency actions on
+  held issuers and NSDL default flags, with each source's last good read. *Ratings*: each bond's live rating,
+  agency, rating date, since when, every agency beside it, what was entered, and agency actions newer than the
+  rating on file. *Terms Check*: the ledger against NSDL — coupon, maturity, interest frequency, put and call
+  dates (a ledger maturity that is a put or call date is said so), the defaulted flag. *Market Value*: the
+  positions at the newest platform price (per cent of face, clean; older than 45 days is "not priced", setting
+  `price_max_age_days`), against cost, with the price's date and source.
+- **The rail names a default and a fresh downgrade** on a held bond (a downgrade or negative watch for 14 days).
+
 ## [3.9.13] — 2026-12-24
 ### Fixed
 - **The shared default hover names a bar lying down.** A horizontal bar with no hover of its own was given the

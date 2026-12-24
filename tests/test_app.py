@@ -22,12 +22,15 @@ REPO = Path(__file__).resolve().parents[1]
 APP = str(REPO / "app.py")
 
 NAV = [("", "Overview"), ("Analytics", "Positions"), ("Analytics", "Cashflows"), ("Analytics", "Maturity"),
-       ("Analytics", "Issuers"), ("Analytics", "Tax Report"), ("Operations", "Record Transaction"), ("Operations", "Coupons"),
+       ("Analytics", "Issuers"), ("Analytics", "Tax Report"),
+       ("Intelligence", "What Changed"), ("Intelligence", "Ratings"), ("Intelligence", "Terms Check"),
+       ("Intelligence", "Market Value"), ("Operations", "Record Transaction"), ("Operations", "Coupons"),
        ("Operations", "Import Statement"), ("Operations", "Ledger"),
        ("Operations", "Securities"), ("Operations", "Add Security"), ("Operations", "Edit Security"),
        ("Operations", "Edit Transaction"), ("Operations", "Audit Trail")]
 ICONS = [":material/dashboard:", ":material/table_rows:", ":material/payments:", ":material/event:",
-         ":material/domain:", ":material/receipt:", ":material/add_card:", ":material/task_alt:", ":material/upload_file:",
+         ":material/domain:", ":material/receipt:", ":material/notifications:",
+         ":material/verified:", ":material/fact_check:", ":material/price_change:", ":material/add_card:", ":material/task_alt:", ":material/upload_file:",
          ":material/receipt_long:", ":material/inventory_2:",
          ":material/library_add:", ":material/edit_note:", ":material/edit:",
          ":material/history:"]
@@ -36,6 +39,8 @@ FIRST_HEADER = {"overview": "Capital Allocation", "positions": "Positions — Wh
                 "maturity": "Maturity — When Does Capital Come Back?",
                 "issuers": "Issuers — Where Is the Book Concentrated?",
                 "tax": "Tax Report",
+                "changes": "No intelligence yet", "ratings": "No intelligence yet",
+                "terms-check": "No intelligence yet", "market-value": "No intelligence yet",
                 "record-transaction": "Record Transaction", "coupons": "Coupons",
                 "import": "Import Statement", "ledger": "The Ledger",
                 "securities": "Securities Master", "add-security": "Add Security",

@@ -29,6 +29,8 @@ def _signature() -> tuple:
             parts.append((stt.st_mtime_ns, stt.st_size))
         except OSError:
             parts.append(None)
+    from core.intel import signature as intel_signature
+    parts.append(intel_signature())       # a new intel.db re-reads the book (its live ratings)
     return tuple(parts)
 
 
@@ -82,7 +84,9 @@ def _notices(df) -> list[dict]:
     due = due_unrecorded()
     keys = set(zip(due["bond_id"], due["account"])) if not due.empty else set()
     from core.coupons import late_coupon_notices
-    return views.book_notices(df, exclude=keys) + views.due_repayment_notices() + late_coupon_notices()
+    from core.intel import notices as intel_notices
+    return (intel_notices(df) + views.book_notices(df, exclude=keys) + views.due_repayment_notices()
+            + late_coupon_notices())
 
 
 def load_book() -> "tuple[pd.DataFrame, dict]":
