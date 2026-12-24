@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.9.13] — 2026-12-24
+### Fixed
+- **The shared default hover names a bar lying down.** A horizontal bar with no hover of its own was given the
+  shared default, which formats the y value: on a bar lying down that is its name, so the hover printed "—"
+  where the holding belonged (Samhita's Risk & Return Contribution read "— · −0.10%", fixed there in its own
+  chart). The default now reads the figure from x and names the bar, "GOLDIETF: −0.28", so a chart added later
+  without a hover cannot fall into it. Upright bars and hand-written hovers are unchanged.
+
 ## [3.9.12] — 2026-12-24
 ### Fixed
 - **A bar lying down hovers as itself.** A chart of horizontal bars took the shared x hover, which is headed
