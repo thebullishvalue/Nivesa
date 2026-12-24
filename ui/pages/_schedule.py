@@ -148,7 +148,7 @@ def render_due_repayments() -> None:
         ["issuer", "isin", "due_date", "account", "units", "principal_per_unit", "amount"]]
     render_table_panel(
         view.reset_index(drop=True), "due-repayments",
-        context=f"DUE, NOT RECORDED · {len(view)} entries · {fmt_inr(due['amount'].sum())}",
+        context=f"DUE, NOT RECORDED · {len(view)} {'entry' if len(view) == 1 else 'entries'} · {fmt_inr(due['amount'].sum())}",
         max_height=360, label_col="issuer",
         col_labels={"issuer": "Issuer", "isin": "ISIN", "due_date": "Due", "account": "Account", "units": "Bonds",
                     "principal_per_unit": "Per bond", "amount": "Amount"},

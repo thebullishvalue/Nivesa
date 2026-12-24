@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.14.0] — 2026-12-24
+
+A first-use audit: the app started on an empty data folder and used as a new user would — the first
+screen, every page empty, adding the first bond from its ISIN, recording its purchase, then every page
+with a one-bond book — and every table's columns put in one order.
+
+### Changed
+- **One column order in every table:** what the row is (issuer · ISIN, or the date for a table read by
+  time), whose, what kind, size (units, face, cost, weight), return (coupon, yield, income), time
+  (duration, maturity, days left), the evidence (price date, source), and long text last. One name per
+  field across tables: Face, Cost, Yield to cost, Annual income, Days left; Acct for one account, Held in
+  for several. Applied to Overview, Positions, Maturity (bond by bond and options ahead), Issuers (all three
+  tables), Market Value, Watch List, Candidates, Issuer Health, Policy Monitor, Pick, Coupons, Import,
+  Ledger and Securities.
+- **Question titles** on the last reading pages: Ledger, Securities, Audit Trail, Tax Report, Pick.
+- **Tax Report** puts its title and answer above the year and account choices.
+- **Charts read in ₹ thousand** when the figures are under a lakh (a small book's axis read 0.005).
+- **Cashflows:** the window's context names the window (DEC 2026 → MAY 2027), not the first and last
+  month with a payment; one axis tick per month (a month was named twice); the whole window on the axis.
+- **Empty states:** one message for an empty book and one for a missing intel.db, the same on every page,
+  saying when the collector runs (twice a day, not "every morning"); "Pick" no longer says "Policy".
+- Counts read "1 account", "1 issuer", "1 entry"; a ledger of one day reads "on 24 Dec 2026"; "Nothing comes
+  back within a year" instead of "0.00% … (₹0.00)"; "Near-term Cashflows".
+- A negative rupee amount reads −₹45.00 with the typographic minus, in tables and in prose.
+- Candidates' "Book" column is "Held".
+
+### Added
+- **Start Here** on the first screen: Add Security, Record Transaction, Coupons, each a link with what to
+  do there. "What It Shows" covers the Watch and Invest pages too.
+- **Links instead of directions:** every empty state links to the page that fills it.
+- **Add Security, after a save:** the form clears for the next bond and offers "Record the purchase of …",
+  which opens Record Transaction with that bond chosen.
+- **Record Transaction, after a save:** what was saved in words (type, units, issuer, account, date, price
+  and amount), with links to Positions and the Ledger.
+- **Coupons** with nothing due yet names the next coupon and its date.
+
+### Fixed
+- Add Security on a new install filled every term but the rating: the SMEST page it had just read carries
+  the agencies' ratings, now used (lowest agency, newest per agency) until the collector has the bond.
+- Removed the Issuers page's unused copy of the watch list (moved to Watch List in 3.12.0).
+
+---
+
 ## [3.13.0] — 2026-12-24
 
 UX audit: every table, chart, card and form checked against one set of rules, now written down in

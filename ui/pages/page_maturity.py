@@ -20,11 +20,12 @@ from datetime import date
 import pandas as pd
 import plotly.graph_objects as go
 
-from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
+from core.formatting import fmt_inr, fmt_inr_short, fmt_pct, chart_unit
 from core.views import redeploy_plan
 from core.views import (cashflow_projection, cashflow_totals, is_empty_book, matured_mask, maturity_ladder,
                         maturity_rows, nearterm_cashflows, next_maturities, principal_ladder, retired_positions)
 from ui.book import load_book
+from ui.pages._forms import render_no_positions
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_note, render_sub_header, render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
@@ -111,12 +112,13 @@ def _answer(df, totals) -> str:
 def _ladder_figure(buckets):
     """2.8.0's maturity profile: face and cost per bucket, grouped, labelled in the short form."""
     x = list(buckets.index)
+    div, word = chart_unit(max(buckets["Face"].max(), buckets["Cost"].max()) if not buckets.empty else 0)
     fig = go.Figure()
     face_hues = [chart_color("amber") if b == "Matured" else chart_color("cyan") for b in x]
     for col, name, hues in (("Face", "Principal", face_hues), ("Cost", "Cost Basis", chart_color("slate"))):
         vals = buckets[col].tolist()
         fig.add_trace(go.Bar(
-            x=x, y=[v / 1e5 for v in vals], name=name, marker_color=hues, marker_line_width=0,
+            x=x, y=[v / div for v in vals], name=name, marker_color=hues, marker_line_width=0,
             text=[fmt_inr_short(v) for v in vals], textposition="outside", cliponaxis=False,
             textfont=dict(size=9, family="JetBrains Mono, monospace", color=chart_color("slate")),
             customdata=[[fmt_inr(v)] for v in vals],
@@ -132,8 +134,8 @@ def _ladder_figure(buckets):
                                  marker=dict(symbol="square", size=10, color=hue)))
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_LARGE), barmode="group", bargap=0.3,
                       bargroupgap=0.06, legend_traceorder="normal")
-    style_axes(fig, y_title="₹ lakh")
-    top = max(buckets["Face"].max(), buckets["Cost"].max()) / 1e5 if not buckets.empty else 1.0
+    style_axes(fig, y_title=f"₹ {word}")
+    top = max(buckets["Face"].max(), buckets["Cost"].max()) / div if not buckets.empty else 1.0
     fig.update_yaxes(range=[0, top * 1.14 if top > 0 else 1])
     return fig
 
@@ -141,13 +143,13 @@ def _ladder_figure(buckets):
 #: The ladder table: 2.8.0's seven columns.
 _COLS = (
     ("mb", "Bucket", None),
+    ("maturity_date", "Maturity", None),
+    ("days_to_maturity", "Days left", lambda v: f"{int(v)}d"),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("account", "Acct", None),
-    ("position_face_value", "Face Value", fmt_inr),
+    ("position_face_value", "Face", fmt_inr),
     ("coupon_rate", "Coupon", fmt_pct),
-    ("maturity_date", "Maturity", None),
-    ("days_to_maturity", "Days Left", lambda v: f"{int(v)}d"),
 )
 
 
@@ -157,7 +159,7 @@ def render_maturity_page() -> None:
     df, totals = load_book()
     if is_empty_book(df):
         render_section_header(title, icon="target")
-        render_empty_state("No positions yet", "The ledger holds no live position.", eyebrow="Maturity")
+        render_no_positions("Maturity")
         return
 
     render_section_header(title, _answer(df, totals), icon="target")
@@ -178,7 +180,8 @@ def render_maturity_page() -> None:
         return
     render_chart_panel(
         _ladder_figure(buckets), "maturity-ladder",
-        context=f"{scope} · {plural(len(buckets), 'bucket')} · principal and cost by when it comes back · ₹ lakh",
+        context=f"{scope} · {plural(len(buckets), 'bucket')} · principal and cost by when it comes back · ₹ "
+                f"{chart_unit(max(buckets['Face'].max(), buckets['Cost'].max()) if not buckets.empty else 0)[1]}",
         footer=html.escape(BUCKET_RULE),
     )
     render_sub_header("Bond by bond")
@@ -244,9 +247,9 @@ def _render_options(df, scope) -> None:
     render_section_header("Options Ahead", f"{plural(len(o), 'call or put date')} filed for bonds held, within a "
                           "year. The ladder above counts each bond to its maturity; a call can bring principal back "
                           "early, a put lets the holder ask for it.", icon="alert-triangle", accent="amber")
-    render_table_panel(o[["date", "kind", "issuer", "isin", "face", "accounts", "days", "source"]].assign(
+    render_table_panel(o[["date", "days", "kind", "issuer", "isin", "accounts", "face", "source"]].assign(
                            date=pd.to_datetime(o["date"])), "options-ahead", label_col="issuer",
                        context=f"{scope} · soonest first",
                        col_labels={"date": "Date", "kind": "Option", "issuer": "Issuer", "isin": "ISIN", "face": "Face",
-                                   "accounts": "Held in", "days": "Days", "source": "Filed with"},
-                       col_format={"face": fmt_inr, "date": lambda v: f"{v:%d %b %Y}"})
+                                   "accounts": "Held in", "days": "Days left", "source": "Filed with"},
+                       col_format={"face": fmt_inr, "date": lambda v: f"{v:%d %b %Y}", "days": lambda v: f"{int(v)}d"})

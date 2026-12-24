@@ -156,7 +156,7 @@ def test_maturity_page_every_account(apptest, frozen, acct):
     from core.views import principal_ladder
     nb, nr = len(principal_ladder(get_positions_dataframe()[0], acct)), len(g["maturity_rows"])
     ctx = _contexts(md)
-    assert f"{_scope(acct)} · {nb} bucket{'s' if nb != 1 else ''} · principal and cost by when it comes back · ₹ lakh" in ctx
+    assert f"{_scope(acct)} · {nb} bucket{'s' if nb != 1 else ''} · principal and cost by when it comes back · ₹ {_unit(acct)}" in ctx
     assert any(c.startswith(f"{_scope(acct)} · {nr} position") for c in ctx), ctx
 
 
@@ -388,3 +388,12 @@ def test_principal_ladder_is_the_2_8_0_ladder_for_bullets_and_conserves_the_book
     cedar = df[df["issuer"] == "Cedar Housing"]
     assert (cedar["amort_installment"] > 0).all()              # the sample amortizer: spread over several buckets
     assert len(v.principal_ladder(cedar)) > 1
+
+
+def _unit(acct):
+    """The ladder's unit for the account: lakh for a book of lakhs, thousand below (3.14.0)."""
+    from core.formatting import chart_unit
+    from core.views import principal_ladder
+    from ui.book import load_book
+    b = principal_ladder(load_book()[0], acct)
+    return chart_unit(max(b["Face"].max(), b["Cost"].max()) if not b.empty else 0)[1]

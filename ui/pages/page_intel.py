@@ -29,6 +29,7 @@ from core.db import _connect, db_query
 from core.extras import rating_overrides, set_rating_override, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price
 from ui.book import load_book
+from ui.pages._forms import render_no_positions
 from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
 from ui.components import render_sub_header
 from ui.components import render_table_panel
@@ -41,10 +42,8 @@ def _no_intel(title: str = "", icon: str = "chart", accent: str = "") -> bool:
         return False
     if title:
         render_section_header(title, icon=icon, accent=accent)
-    render_empty_state("No intelligence yet",
-                       "The scheduled collector has not delivered <strong>intel.db</strong> to this server yet. "
-                       "It runs every morning in the data repository; the page fills on its next run.",
-                       eyebrow="Intelligence")
+    from ui.pages._forms import render_no_intel
+    render_no_intel(title.split(" — ")[0] if title else "Intelligence")
     return True
 
 
@@ -62,8 +61,8 @@ _KIND = {"rating": "Rating", "action": "Agency action", "default": "Default flag
 
 
 _WATCH_COLS = (
-    ("issuer", "Issuer", None), ("isin", "ISIN", None), ("rating", "Rating", None), ("accounts", "Held in", None),
-    ("Cost", "Cost Basis", fmt_inr), ("maturity", "Maturity", lambda v: f"{v:%d %b %Y}"), ("why", "Why", None),
+    ("issuer", "Issuer", None), ("isin", "ISIN", None), ("accounts", "Held in", None), ("rating", "Rating", None),
+    ("Cost", "Cost", fmt_inr), ("maturity", "Maturity", lambda v: f"{v:%d %b %Y}"), ("why", "Why", None),
 )
 
 
@@ -74,7 +73,7 @@ def render_watch_page() -> None:
     df, _ = load_book()
     if df is None or df.empty:
         render_section_header(title, icon="alert-triangle", accent="rose")
-        render_empty_state("No positions yet", "The ledger holds no live position.", eyebrow="Watch")
+        render_no_positions("Watch")
         return
     w = watch_list(df)
     has = intel.available()
@@ -159,7 +158,7 @@ def render_ratings_page() -> None:
     df, _ = load_book()
     if df is None or df.empty:
         render_section_header(title, icon="shield", accent="violet")
-        render_empty_state("No positions yet", "The ledger holds no live position.", eyebrow="Ratings")
+        render_no_positions("Ratings")
         return
     t = intel.rating_table(df)
     live = int(t["live"].notna().sum())
@@ -278,7 +277,7 @@ def render_value_page() -> None:
     df, _ = load_book()
     if df is None or df.empty:
         render_section_header(title, icon="trending", accent="emerald")
-        render_empty_state("No positions yet", "The ledger holds no live position.", eyebrow="Market Value")
+        render_no_positions("Market Value")
         return
     try:
         max_age = int(setting("price_max_age_days", str(intel.PRICE_MAX_AGE_DAYS)) or intel.PRICE_MAX_AGE_DAYS)
@@ -309,8 +308,8 @@ def render_value_page() -> None:
         priced, unpriced = intel.market_value(df[df["account"] == acct], max_age=max_age)
     if len(priced):
         v = priced.assign(as_of=[_d(x) for x in priced["as_of"]]).sort_values("market_value", ascending=False).reset_index(drop=True)
-        render_table_panel(v[["issuer", "isin", "account", "face", "price", "ytm", "as_of", "source", "market_value",
-                              "cost_basis", "unrealized", "accrued_interest"]], "market-value",
+        render_table_panel(v[["issuer", "isin", "account", "face", "cost_basis", "price", "market_value", "unrealized",
+                              "accrued_interest", "ytm", "as_of", "source"]], "market-value",
                            label_col="issuer",
                            context=f"{scope_of(acct)} · {plural(len(v), 'position')} priced · largest value first",
                            col_labels={"issuer": "Issuer", "isin": "ISIN", "account": "Acct", "face": "Face",

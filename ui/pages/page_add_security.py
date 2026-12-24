@@ -31,6 +31,11 @@ def render_add_security_page():
     render_section_header("Add Security", "Register a bond in the securities master before recording a transaction against it. Start from its ISIN: the terms SMEST publishes fill the form, and you check them against the term sheet; anything a source does not give is entered by hand.", icon="cube", accent="cyan")
 
     dflt = _book_defaults()
+    if (just := st.session_state.pop("add_just", None)):
+        from ui import nav
+        from ui.components import render_note
+        render_note(f"{just[0]} ({just[1]}) is in the securities master. The form is clear for the next bond.")
+        nav.link("record-transaction", f"Record the purchase of {just[0]}")
     _fill_from_isin()
     with st.form("add_sec"):
         c1, c2 = st.columns(2, gap="small")
@@ -119,6 +124,11 @@ def render_add_security_page():
                                      + (f" {fmt_inr(paid)} per bond was repaid before today, so the face per bond "
                                         f"is now {fmt_inr(fv - paid)}." if paid else ""), "success")
                     logger.info(f"Added security: {isin}")
+                    # 3.14.0: a clean form for the next bond, and the next step for this one.
+                    for k in (*_FILLED, "add_filled", "add_lookup"):
+                        st.session_state.pop(k, None)
+                    st.session_state["add_just"] = (issuer, isin)
+                    st.session_state["rec_pick"] = isin
                     st.rerun()
 
 

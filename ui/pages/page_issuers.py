@@ -21,8 +21,8 @@ import plotly.graph_objects as go
 from core.formatting import fmt_inr, fmt_pct
 from core.views import (CONCENTRATION_CAUTION, CONCENTRATION_DANGER, add_weight_columns, below_investment_grade_share,
                         concentration_tier, is_empty_book, issuer_concentration, issuer_detail, named_groups,
-                        rating_mix, sector_mix, top_issuers, top_share, watch_list, WATCH_COUPON_DAYS,
-                        WATCH_OVERDUE_DAYS)
+                        rating_mix, sector_mix, top_issuers, top_share)
+from ui.pages._forms import render_no_positions
 from ui.components import render_note
 from ui.notices import post_notice
 from ui.book import load_book
@@ -63,7 +63,7 @@ def issuer_kpis(ir, totals: dict) -> list[dict]:
     n_line, n_danger = _counts(ir)
     return [
         {"label": "Issuers", "value": str(len(ir)),
-         "subtext": f"{totals['Num Positions']} positions · {totals['Num Accounts']} accounts",
+         "subtext": f"{plural(totals['Num Positions'], 'position')} · {plural(totals['Num Accounts'], 'account')}",
          "color_class": "neutral", "tooltip": TOOLTIPS["issuers"]},
         {"label": "Largest Issuer", "value": fmt_pct(top['Wt']), "subtext": str(top['issuer']),
          "color_class": _TONE[concentration_tier(top['Wt'])], "tooltip": TOOLTIPS["largest"]},
@@ -80,7 +80,7 @@ def _answer(ir, groups=None) -> str:
     n_line, n_danger = _counts(ir)
     lines = (f"{plural(n_line, 'issuer')} sit{'s' if n_line == 1 else ''} at or above the {CAUTION_PCT} caution "
              f"line, {n_danger} at or above {DANGER_PCT}") if n_line else f"no issuer reaches {CAUTION_PCT}"
-    out = (f"{len(ir)} issuers; the largest, {top['issuer']}, is {fmt_pct(top['Wt'])} of cost and the five "
+    out = (f"{plural(len(ir), 'issuer')}; the largest, {top['issuer']}, is {fmt_pct(top['Wt'])} of cost and the five "
            f"largest together {fmt_pct(top_share(ir, 5))}. Across the book {lines}.")
     if groups is not None and not groups.empty:
         g = groups.iloc[0]
@@ -122,23 +122,23 @@ def _concentration_figure(ir):
 #: 2.8.0's Concentration Risk table (issuer level) and Issuer Detail table (issuer × ISIN).
 _CONC_COLS = (
     ("issuer", "Issuer", None),
-    ("Cost", "Cost Basis", fmt_inr),
-    ("Face", "Face Value", fmt_inr),
+    ("Pos", "Positions", lambda v: f"{int(v)}"),
+    ("Face", "Face", fmt_inr),
+    ("Cost", "Cost", fmt_inr),
     ("Wt", "Weight", fmt_pct),
     ("NY", "Coupon (WA)", fmt_pct),
-    ("YC", "Yield to Cost", lambda v: fmt_pct(v) if v > 0 else "—"),
-    ("Pos", "Positions", lambda v: f"{int(v)}"),
+    ("YC", "Yield to cost", lambda v: fmt_pct(v) if v > 0 else "—"),
 )
 _DETAIL_COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("Units", "Units", lambda v: f"{int(v)}"),
-    ("Cost", "Cost", fmt_inr),
     ("Face", "Face", fmt_inr),
+    ("Cost", "Cost", fmt_inr),
     ("Wt", "Weight", fmt_pct),
     ("NY", "Coupon (WA)", fmt_pct),
-    ("YC", "YTC", lambda v: fmt_pct(v) if v > 0 else "—"),
-    ("Inc", "Annual Inc", fmt_inr),
+    ("YC", "Yield to cost", lambda v: fmt_pct(v) if v > 0 else "—"),
+    ("Inc", "Annual income", fmt_inr),
 )
 
 
@@ -157,7 +157,7 @@ def render_issuers_page() -> None:
     df, totals = load_book()
     if is_empty_book(df):
         render_section_header(title, icon="scale", accent="amber")
-        render_empty_state("No positions yet", "The ledger holds no live position.", eyebrow="Issuers")
+        render_no_positions("Issuers")
         return
     df = add_weight_columns(df)
     ir_all = issuer_concentration(df)
@@ -212,10 +212,10 @@ def render_issuers_page() -> None:
 #: Issuer groups: issuers under one parent, counted together.
 _GROUP_COLS = (
     ("group", "Group", None),
-    ("members", "Issuers held", None),
-    ("Cost", "Cost Basis", fmt_inr),
-    ("Wt", "Weight", fmt_pct),
     ("Pos", "Positions", lambda v: f"{int(v)}"),
+    ("Cost", "Cost", fmt_inr),
+    ("Wt", "Weight", fmt_pct),
+    ("members", "Issuers held", None),
 )
 
 
@@ -257,30 +257,3 @@ def _render_credit(df) -> None:
                  footer=html.escape(f"BBB band or lower, or unrated, by account: {per}."))
     _share_table(sector_mix(df), "sector-mix", "ALL ACCOUNTS · share of each account's cost · by sector", "Sector")
 
-
-_WATCH_COLS = (
-    ("issuer", "Issuer", None),
-    ("isin", "ISIN", None),
-    ("rating", "Rating", None),
-    ("accounts", "Held in", None),
-    ("Cost", "Cost Basis", fmt_inr),
-    ("maturity", "Maturity", lambda v: f"{v:%d %b %Y}"),
-    ("why", "Why", None),
-)
-
-
-def _render_watch(df) -> None:
-    render_section_header(
-        "Watch List",
-        "Worked out from the book: a rating of BB+ or lower; an adverse rating status (negative outlook, on "
-        "watch, issuer not cooperating, withdrawn); a repayment more than "
-        f"{WATCH_OVERDUE_DAYS} days past its date with nothing recorded; a coupon not confirmed "
-        f"{WATCH_COUPON_DAYS} days after its date.", icon="alert-triangle", accent="rose")
-    w = watch_list(df)
-    if w.empty:
-        render_note("Nothing to watch: no bond meets any of these.")
-        return
-    render_table_panel(w[[c for c, _h, _f in _WATCH_COLS]], "watch-list", label_col="issuer",
-                       context=f"{plural(len(w), 'bond')} · {fmt_inr(w['Cost'].sum())} of cost",
-                       col_labels={c: h for c, h, _f in _WATCH_COLS},
-                       col_format={c: f for c, _h, f in _WATCH_COLS if f is not None})

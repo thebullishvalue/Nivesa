@@ -86,6 +86,7 @@ def _xlsx(fy: str, parts: dict) -> bytes:
 def render_tax_page() -> None:
     """Analytics · Tax Report — a financial year's interest and gains, per account."""
     choices = fy_choices()
+    head = st.container()   # 3.14.0: the title and its answer above the year and account they depend on
     with st.container(key="filterbar"):
         c1, c2, _c3 = st.columns([1, 1, 2], gap="small")
         with c1:
@@ -112,14 +113,15 @@ def render_tax_page() -> None:
     tot_int = by["interest"].sum() if not by.empty else 0.0
     to_come = by["interest_to_come"].sum() if not by.empty else 0.0
     open_year = hi > date.today()
-    render_section_header(
-        f"Tax Report — {label}{who}",
-        f"{lo:%d %b %Y} to {hi:%d %b %Y}. Interest {fmt_inr(tot_int)}"
-        + (f", of which {fmt_inr(to_come)} is still to come" if open_year and to_come > 0.005 else "")
-        + f"; TDS at {TDS_RATE:.0%} would be {fmt_inr(tot_int * TDS_RATE)}; "
-        + (f"{plural(len(gains), 'realized event')} net {fmt_inr(gains['gain'].sum())}." if not gains.empty
-           else "no gain or loss realized."),
-        icon="briefcase", accent="violet")
+    with head:
+        render_section_header(
+            f"Tax Report — What Is Taxable in {label}?{who}",
+            f"{lo:%d %b %Y} to {hi:%d %b %Y}. Interest {fmt_inr(tot_int)}"
+            + (f", of which {fmt_inr(to_come)} is still to come" if open_year and to_come > 0.005 else "")
+            + f"; TDS at {TDS_RATE:.0%} would be {fmt_inr(tot_int * TDS_RATE)}; "
+            + (f"{plural(len(gains), 'realized event')} net {fmt_inr(gains['gain'].sum())}." if not gains.empty
+               else "no gain or loss realized."),
+            icon="briefcase", accent="violet")
     render_kpi_strip([
         {"label": "Interest", "value": fmt_inr(tot_int), "subtext": "to date + still to come" if open_year
          else "the year", "color_class": "neutral",

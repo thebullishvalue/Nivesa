@@ -49,18 +49,18 @@ _OPEN_COLS = (
     ("due_date", "Due", lambda v: f"{v:%d %b %Y}"),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("account", "Account", None),
-    ("amount", "Projected", fmt_inr),
-    ("days_past", "Days Past", lambda v: f"{int(v)}"),
+    ("account", "Acct", None),
     ("status", "Status", lambda v: "Late" if v == "late" else "Awaited"),
+    ("days_past", "Days past", lambda v: f"{int(v)}"),
+    ("amount", "Projected", fmt_inr),
 )
 _DONE_COLS = (
     ("due_date", "Due", lambda v: f"{v:%d %b %Y}"),
     ("issuer", "Issuer", None),
-    ("account", "Account", None),
+    ("account", "Acct", None),
     ("amount", "Projected", fmt_inr),
     ("received_amount", "Received", fmt_inr),
-    ("received_date", "Received On", lambda v: f"{pd.to_datetime(v):%d %b %Y}"),
+    ("received_date", "Received on", lambda v: f"{pd.to_datetime(v):%d %b %Y}"),
 )
 
 
@@ -137,7 +137,8 @@ def render_coupons_page() -> None:
                           "confirm many at once, import the platform statement under Import Statement.",
                           icon="activity", accent="amber")
     if open_.empty:
-        render_note("Every projected coupon since tracking began is confirmed.")
+        render_note("Every projected coupon since tracking began is confirmed." if not cs.empty
+                    else f"No coupon has fallen due since {since:%d %b %Y}.{_next_coupon(acct)}")
     else:
         _table(open_, _OPEN_COLS, "coupons-open", f"{plural(len(open_), 'coupon')}{who} · "
                                                     f"{fmt_inr(open_['amount'].sum())} projected")
@@ -197,3 +198,19 @@ def render_coupons_page() -> None:
                 unconfirm([undo_opts[u]])
                 set_notification("Confirmation removed; the coupon is awaited again.", "success")
                 st.rerun()
+
+
+def _next_coupon(acct: str) -> str:
+    """" The next is …" — the first projected coupon from today, so an empty list still says when (3.14.0)."""
+    try:
+        from core.views import cashflow_projection
+        from ui.book import load_book
+        df, _t = load_book()
+        cdf = cashflow_projection(df, acct)[0]
+        cdf = cdf[cdf["coupon"] > 0.005] if not cdf.empty else cdf
+        if cdf.empty:
+            return ""
+        r = cdf.sort_values("date").iloc[0]
+        return f" The next is {r['issuer']} ({r['account']}) on {r['date']:%d %b %Y}, {fmt_inr(r['coupon'])}."
+    except Exception:  # noqa: BLE001 — the sentence is a convenience
+        return ""

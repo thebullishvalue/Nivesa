@@ -39,14 +39,14 @@ FIRST_HEADER = {"overview": "Capital Allocation", "positions": "Positions — Wh
                 "cashflows": "Cashflows — What Comes In, and When?",
                 "maturity": "Maturity — When Does Capital Come Back?",
                 "issuers": "Issuers — Where Is the Book Concentrated?",
-                "market-value": "No intelligence yet", "tax": "Tax Report",
-                "watch": "Watch List", "ratings": "No intelligence yet",
-                "issuer-health": "No market data yet", "terms-check": "No intelligence yet",
-                "pick": "No market data yet", "candidates": "No market data yet", "policy": "Policy Monitor",
+                "market-value": "Waiting for the first collection", "tax": "Tax Report",
+                "watch": "Watch List", "ratings": "Waiting for the first collection",
+                "issuer-health": "Waiting for the first collection", "terms-check": "Waiting for the first collection",
+                "pick": "Waiting for the first collection", "candidates": "Waiting for the first collection", "policy": "Policy Monitor",
                 "record-transaction": "Record Transaction", "add-security": "Add Security",
                 "import": "Import Statement", "coupons": "Coupons",
-                "ledger": "The Ledger", "edit-transaction": "Edit Transaction",
-                "securities": "Securities Master", "edit-security": "Edit Security",
+                "ledger": "Ledger — What Has Been Recorded?", "edit-transaction": "Edit Transaction",
+                "securities": "Securities — Which Bonds Are Registered?", "edit-security": "Edit Security",
                 "audit": "Audit Trail"}
 PICKERS = {"record-transaction": "Select Security", "edit-security": "Select Security",
            "edit-transaction": "Select Transaction"}
@@ -176,7 +176,7 @@ def test_empty_book_is_a_cold_start(apptest, monkeypatch, tmp_path):
     md = _assert_clean(at, "cold start")
     assert "premium-header" in md and "lede-claim" in md and "outcome-grid" in md
     assert 'class="command-bar' not in md
-    assert "Add a security under" in md
+    assert "Start Here" in md and "ISIN and press Fill" in md
     _goto(at, "add-security")
     md = _assert_clean(at, "cold add-security")
     assert 'class="command-bar' in md and "NO POSITIONS" in md

@@ -68,7 +68,7 @@ def render_edit_transaction_page():
     }
     with st.container(key="filterbar-pick"):
         sel = st.selectbox("Select Transaction", opts.keys(), index=None,
-                           placeholder=f"Choose one of {len(opts)} entries…" if opts else "No entry matches the filters")
+                           placeholder=(f"Choose one of {len(opts)} entries…" if len(opts) > 1 else "Choose the one entry…") if opts else "No entry matches the filters")
     if not sel:
         return
 

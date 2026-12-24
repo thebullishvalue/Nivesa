@@ -106,7 +106,7 @@ def render_audit_page() -> None:
     """Operations · Audit Trail — the append-only record of every change."""
     log = audit_entries(_LIMIT)
     if log.empty:
-        render_section_header("Audit Trail", "No change has been recorded since the trail was switched on.",
+        render_section_header("Audit Trail — What Changed, and When?", "No change has been recorded since the trail was switched on.",
                               icon="shield")
         render_empty_state("Nothing recorded yet", "Every add, edit and delete from now on appears here.",
                            eyebrow="Audit Trail")
@@ -120,7 +120,7 @@ def render_audit_page() -> None:
         issuers.setdefault(d.get("bond_id"), d.get("issuer", ""))
 
     render_section_header(
-        "Audit Trail",
+        "Audit Trail — What Changed, and When?",
         f"{len(log):,} most recent changes to the book, newest first. Entries are written by the database "
         f"itself on every add, edit and delete, and cannot be changed or removed.",
         icon="shield",

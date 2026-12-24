@@ -526,13 +526,18 @@ def lookup_isin(isin: str, live_fetch: bool = True) -> "dict | None":
     isin = (isin or "").strip().upper()
     if not isin:
         return None
-    row, src = None, ""
+    row, src, page_ratings = None, "", []
     if live_fetch:
         try:
             from intel.net import Fetcher
             from intel.sources import smest
-            row = smest.terms(Fetcher().json(smest.URL.format(isin=isin)))
+            doc = Fetcher().json(smest.URL.format(isin=isin))
+            row = smest.terms(doc)
             src = "SMEST, read now"
+            # The ratings on the same page, for when the collector has not recorded the bond yet (3.14.0).
+            now = date.today().isoformat()
+            page_ratings = [dict(r, isin=isin, source=smest.NAME, first_seen=now, last_seen=now)
+                            for r in smest.parse(doc, now)["ratings"]]
         except Exception as e:  # noqa: BLE001 — not found, or the site unreachable
             logger.info(f"ISIN lookup {isin}: {e}")
             row = None
@@ -546,6 +551,9 @@ def lookup_isin(isin: str, live_fetch: bool = True) -> "dict | None":
     sched = [(d, face * a / 100) for d, a in mats] if face and len(mats) > 1 else []
     maturity = max((d for d, _ in mats), default=None)
     lv = live_ratings().get(isin)
+    if lv is None and page_ratings:
+        from intel import derive
+        lv = derive.effective(page_ratings).get(isin)
     freq = {"monthly": "Monthly", "quarterly": "Quarterly", "half yearly": "Semi-Annual", "yearly": "Annual",
             "annual": "Annual"}.get(str(row.get("frequency") or "").strip().lower())
     issuer = str(row.get("legal") or "").upper()

@@ -22,6 +22,7 @@ from core import intel, policy
 from core.extras import issuer_groups, set_setting, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price, fmt_years
 from ui.book import load_book
+from ui.pages._forms import render_no_positions
 from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
 from ui.components import render_sub_header, render_table_panel
 from ui.notices import form_error, set_notification
@@ -45,10 +46,8 @@ def _no_market(title: str = "", icon: str = "chart", accent: str = "") -> bool:
         return False
     if title:
         render_section_header(title, icon=icon, accent=accent)
-    render_empty_state("No market data yet",
-                       "The scheduled collector has not delivered today's SMEST offers, bond pages and issuer "
-                       "reports (<strong>intel.db</strong>) to this server yet. The page fills on its next run.",
-                       eyebrow="Policy")
+    from ui.pages._forms import render_no_intel
+    render_no_intel(title.split(" — ")[0] if title else "Policy")
     return True
 
 
@@ -77,7 +76,7 @@ def render_monitor_page() -> None:
     p, df, live, groups, book = _ctx()
     if not book:
         render_section_header(title, icon="shield", accent="violet")
-        render_empty_state("No positions", "The monitor needs a book to measure.", eyebrow="Policy")
+        render_no_positions("Policy")
         return
     mon = policy.monitor(book, p, groups)
     f, fl = mon["family"], mon["floor"]
@@ -112,7 +111,7 @@ def render_monitor_page() -> None:
                           f"{len(broken)} broken, {len(missed)} missed, {len(t) - len(broken) - len(missed)} met. A "
                           "limit already broken is not a reason to sell: the pick puts no money into it and "
                           "maturities bring it down.", icon="list", accent="violet")
-    render_table_panel(t[["status", "scope", "section", "item", "value", "limit", "kind"]], "policy-findings",
+    render_table_panel(t[["status", "kind", "scope", "section", "item", "value", "limit"]], "policy-findings",
                        label_col="item",
                        context=f"POLICY · {plural(len(t), 'check')} · broken first",
                        col_labels={"status": "Status", "scope": "Scope", "section": "Section", "item": "Item",
@@ -322,7 +321,7 @@ def render_health_page() -> None:
     render_section_header("Issuer by Issuer", "Payment record, revenue and profit after tax (₹ crore) for the last "
                           "three years SMEST shows, and the checks; failing first.", icon="list", accent="emerald")
     v = h.assign(pat=[str(x).replace("-", "−") for x in h["pat"]])
-    render_table_panel(v[["issuer", "checks", "years", "revenue", "pat", "face", "fails", "payment", "pros", "cons"]],
+    render_table_panel(v[["issuer", "face", "checks", "years", "revenue", "pat", "fails", "payment", "pros", "cons"]],
                        "issuer-health", label_col="issuer",
                        context=f"ISSUER HEALTH · {plural(len(h), 'issuer')} · failing first",
                        col_labels={"issuer": "Issuer", "checks": "Checks", "fails": "What fails", "years": "Years",
@@ -368,14 +367,14 @@ def render_candidates_page() -> None:
     ], key="cand-kpis")
     render_section_header("Offer by Offer", "Each offer with the policy's rating, price, yields and term; passing "
                           "first by expected-loss yield, then what fails for the rest.", icon="list", accent="cyan")
-    t = t[["issuer", "isin", "result", "rating", "price", "yield", "ely", "coupon", "years", "stock", "held", "fails",
+    t = t[["issuer", "isin", "result", "held", "rating", "coupon", "price", "yield", "ely", "years", "stock", "fails",
            "note"]]
     render_table_panel(t, "candidates", label_col="issuer",
                        context=f"OFFERS · {plural(len(t), 'offer')} · {len(good)} passing first, by ELY",
                        col_labels={"issuer": "Issuer", "isin": "ISIN", "result": "Checks", "fails": "What fails",
                                    "rating": "Rating (policy)", "note": "Note", "price": "Price", "yield": "Yield",
                                    "ely": "ELY", "coupon": "Coupon", "years": "Term", "stock": "Stock (face)",
-                                   "held": "Book"},
+                                   "held": "Held"},
                        col_format={"stock": fmt_inr, "price": fmt_price, "yield": fmt_points, "ely": fmt_points,
                                    "coupon": fmt_points, "years": fmt_years})
     render_note("Price is clean, per 100 of face. Yields are on the app's basis (SMEST quotes effective annual; the "
@@ -386,13 +385,13 @@ def render_candidates_page() -> None:
 
 # ── Pick ─────────────────────────────────────────────────────────────────────
 def render_pick_page() -> None:
-    title = "Pick"
+    title = "Pick — What Should This Money Buy?"
     if _no_market(title, "crosshair", "amber"):
         return
     p, df, live, groups, book = _ctx()
     if not book:
         render_section_header(title, icon="crosshair", accent="amber")
-        render_empty_state("No positions", "The pick is made against the book.", eyebrow="Policy")
+        render_no_positions("Pick")
         return
     render_section_header(title, "Give an amount for one or more accounts. The policy tests every set of today's "
                           "passing offers and chooses, in its own order: every rule kept, the fewest bends, the "
@@ -455,13 +454,14 @@ def _render_result(r: "policy.PickResult", p: dict, day: str) -> None:
     for c, f in e.legs:
         sub = r.substitutes.get(c.isin)
         units = f / c.face_unit if c.face_unit else None
-        legs.append({"issuer": c.issuer, "isin": c.isin, "amount": f,
+        legs.append({"issuer": c.issuer, "isin": c.isin,
+                     "kind": "Top-up" if c.isin in pk.held_isins else "New",
+                     "ledger": "Yes" if c.isin in known else "Add Security first",
+                     "rating": c.grade or "—", "amount": f,
                      "units": (f"{units:,.0f}" if units is not None and abs(units - round(units)) < 1e-6
                                else (f"{units:,.2f} — not whole" if units is not None else "—")),
-                     "ledger": "Yes" if c.isin in known else "Add Security first",
-                     "kind": "Top-up" if c.isin in pk.held_isins else "New",
-                     "rating": c.grade or "—", "price": c.price, "yield": c.yld, "coupon": c.coupon, "ely": c.ely,
-                     "cost": f * c.price / 100, "stock": c.stock,
+                     "cost": f * c.price / 100, "coupon": c.coupon, "price": c.price, "yield": c.yld, "ely": c.ely,
+                     "stock": c.stock,
                      "substitute": f"{sub.issuer} · {sub.isin}" if sub else "—"})
     cost = sum(x["cost"] for x in legs)
     render_kpi_strip([

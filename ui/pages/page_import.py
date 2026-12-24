@@ -35,8 +35,8 @@ _STATUS = {"to confirm": ("Coupon to confirm", 1), "confirmed": ("Coupon already
 
 _COLS = (
     ("date", "Date", lambda v: f"{v:%d %b %Y}"),
-    ("isin", "ISIN", None),
     ("issuer", "Issuer", None),
+    ("isin", "ISIN", None),
     ("kind", "Payment", lambda v: "Interest" if v == "interest" else "Principal"),
     ("amount", "Amount", fmt_inr),
     ("label", "Status", None),

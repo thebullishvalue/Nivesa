@@ -52,6 +52,30 @@ def render_no_securities(page: str) -> None:
         "The securities master is empty, so there is nothing to pick here.",
         eyebrow=page,
         action_label="Add one under Operations → Add Security.",
+        go=(("add-security", "Add Security"),),
+    )
+
+
+def render_no_positions(page: str) -> None:
+    """The book holds nothing yet — one message on every reading page (3.14.0), with the way in."""
+    render_empty_state(
+        "No positions yet",
+        "The ledger holds no live position, so there is nothing to read here yet.",
+        eyebrow=page,
+        action_label="Add the bond from its ISIN, then record its purchase.",
+        go=(("add-security", "Add Security"), ("record-transaction", "Record Transaction")),
+    )
+
+
+def render_no_intel(page: str) -> None:
+    """intel.db has not arrived — one message on every page that reads it (3.14.0)."""
+    render_empty_state(
+        "Waiting for the first collection",
+        "This page reads what the collector gathers — SMEST offers and bond pages, issuer reports, the rating "
+        "agencies, NSDL. It runs twice a day (07:07 and 19:07 IST) in the data repository and has not delivered "
+        "<strong>intel.db</strong> to this server yet; the page fills after its next run. The ledger pages "
+        "work without it.",
+        eyebrow=page,
     )
 
 
@@ -61,6 +85,7 @@ def render_no_transactions(page: str) -> None:
         "The ledger is empty, so there is nothing to correct.",
         eyebrow=page,
         action_label="Record one under Operations → Record Transaction.",
+        go=(("record-transaction", "Record Transaction"),),
     )
 
 

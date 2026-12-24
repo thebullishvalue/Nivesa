@@ -837,6 +837,7 @@ def render_empty_state(
     *,
     eyebrow: str = "",
     action_label: str = "",
+    go: "tuple[tuple[str, str], ...]" = (),
 ) -> None:
     """Render a professional, icon-free empty/degraded state.
 
@@ -860,6 +861,10 @@ def render_empty_state(
         f'</div>',
         unsafe_allow_html=True,
     )
+    if go:  # real links to the pages the hint names (3.14.0)
+        from ui import nav
+        for url, label in go:
+            nav.link(url, label)
 
 
 def render_info_box(title: str, content: str, color: str = "cyan") -> None:
@@ -986,7 +991,7 @@ def _fmt_cell(value, precision: int) -> str:
     return _SIGNED.sub("\u2212", html_mod.escape(nice_dates(str(value))))
 
 
-_SIGNED = _re.compile(r"(?<![\w.])-(?=\d)")     # a hyphen-minus that signs a number
+_SIGNED = _re.compile(r"(?<![\w.])-(?=[\d₹])")     # a hyphen-minus that signs a number (or a ₹ amount)
 _NONZERO = _re.compile(r"[1-9]")                  # a figure with no other digit reads as zero
 
 
@@ -1172,7 +1177,7 @@ def render_data_table(
         text = _fmt_cell(val, p)
         if c in col_format and text != "—":
             # 3.9.1: the column's own text before the zero test: a zero rupee figure reads ₹0.00, not 0.00
-            text = html_mod.escape(str(col_format[c](val)))
+            text = _SIGNED.sub("\u2212", html_mod.escape(str(col_format[c](val))))   # 3.14.0: −₹45.00, not -₹45.00
         if c in sign_cols and text != "—" and not _NONZERO.search(text):
             # Zero on screen is zero: no sign and no colour, whatever the unrounded value was
             # (+0.004 shown as 0.00 took the gain colour, a row of "zeros" read as a split).

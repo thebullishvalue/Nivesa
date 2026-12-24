@@ -44,8 +44,17 @@ One set of rules, applied on every page, so a reader learns the app once:
 8. **Every input explains itself** — its unit, and what happens on save — in its help.
 9. **Account filters** sit in a strip directly above the table or chart they filter; the cards above
    count the whole book.
-10. **Numbers before prose in a table.** Name and identifier first, then the figures, then the long text
-    (why, what fails, notes) at the right, so a wide sentence never pushes the figures out of view.
+10. **Columns in one order (3.14.0).** What the row is first — Issuer · ISIN for a holding, the date for a
+    table ordered by time (ledger, cashflows, maturities, options, coupons) — then whose (Acct, Held in),
+    then what kind (rating, type, status), then size (positions, units, face, cost, weight), then return
+    (coupon, yield, income), then time (duration, maturity, days left), then the evidence behind a result
+    (price date, source), and long text (why, what fails, notes) last, so a wide sentence never pushes the
+    figures out of view. One name per field: Face, Cost, Yield to cost, Annual income, Days left, Acct
+    (one account) or Held in (several).
+11. **No dead ends (3.14.0).** An empty page says why and links to the page that fills it; a page that waits
+    for the collector says so in one sentence, the same everywhere; a save says, in words, what was saved and
+    links to where it now shows. A count reads "1 account", never "1 accounts".
+12. **A chart's unit fits its figures:** ₹ lakh for a book of lakhs, ₹ thousand below one lakh.
 
 ### The pages
 

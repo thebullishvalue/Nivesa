@@ -41,10 +41,10 @@ _COLS = (
     ("trade_date", "Date", None),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("account", "Account", None),
+    ("account", "Acct", None),
     ("transaction_type", "Type", lambda v: str(v).replace("_", " ")),
     ("units", "Units", lambda v: "—" if v == 0 else f"{v:+,.0f}".replace("-", "−")),
-    ("price", "Price / Unit", lambda v: "—" if v == 0 else fmt_inr(v)),
+    ("price", "Price per unit", lambda v: "—" if v == 0 else fmt_inr(v)),
     ("amount", "Amount", fmt_inr),
     ("notes", "Notes", None),
 )
@@ -99,8 +99,10 @@ def _answer(full: pd.DataFrame) -> str:
     kinds = [_n(int(counts[t]), *_KIND[t]) for t in TRANSACTION_TYPES if counts.get(t, 0)]
     kinds_s = kinds[0] if len(kinds) == 1 else ", ".join(kinds[:-1]) + " and " + kinds[-1]
     return (f"{_n(len(full), 'entry', 'entries')} across {_n(full['account'].nunique(), 'account', 'accounts')} "
-            f"and {_n(full['isin'].nunique(), 'security', 'securities')}, {dates.min():%d %b %Y} to "
-            f"{dates.max():%d %b %Y}: {kinds_s}. Units carry the sign the book stores — + bought, − sold; a "
+            f"and {_n(full['isin'].nunique(), 'security', 'securities')}, "
+            + (f"on {dates.min():%d %b %Y}" if dates.min() == dates.max()
+               else f"{dates.min():%d %b %Y} to {dates.max():%d %b %Y}")
+            + f": {kinds_s}. Units carry the sign the book stores — + bought, − sold; a "
             f"receipt or a repayment moves cash, not units, so its units read —.")
 
 
@@ -123,12 +125,13 @@ def render_ledger_page() -> None:
     """Operations · Ledger — the audit trail."""
     full = ledger_page()
     if full.empty:
-        render_section_header("The Ledger", "No transactions yet.", icon="database", accent="cyan")
+        render_section_header("Ledger — What Has Been Recorded?", "No transactions yet.", icon="database", accent="cyan")
         render_empty_state("No transactions yet", "The ledger is empty.", eyebrow="Ledger",
-                           action_label="Record one under Operations → Record Transaction.")
+                           action_label="Record one under Operations → Record Transaction.",
+                           go=(("record-transaction", "Record Transaction"), ("import", "Import Statement")))
         return
 
-    render_section_header("The Ledger", _answer(full), icon="database", accent="cyan")
+    render_section_header("Ledger — What Has Been Recorded?", _answer(full), icon="database", accent="cyan")
     acct, typ, search = _filters()
     filtered = bool(acct != 'All' or typ != 'All' or search)
     led = ledger_page(acct, typ, search)
@@ -190,6 +193,6 @@ def render_ledger_page() -> None:
                 on_click="ignore",
                 help="Every transaction for the Account filter (type and search do not apply), with its "
                      "security, ISIN and notes.")
-    render_note(f"Full ledger · {len(full):,} entries · CSV = the rows the filters select · Excel = every "
+    render_note(f"Full ledger · {len(full):,} {'entry' if len(full) == 1 else 'entries'} · CSV = the rows the filters select · Excel = every "
                 f"entry for {acct if acct != 'All' else 'every account'} · the window and the {CAP:,}-row cap "
                 f"apply to the screen, never to the exports.")

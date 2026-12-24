@@ -34,6 +34,15 @@ def render_record_transaction_page():
     """Operations · Record Transaction — a buy, sell or principal repayment."""
     render_section_header("Record Transaction", "Record a buy, sell or principal repayment against a security in the master. Every entry is checked against the bond's dates, the units held and the running balance of every account before it is saved.", icon="zap", accent="emerald")
 
+    if (done := st.session_state.pop("rec_done", None)):
+        from ui import nav
+        render_note(done)
+        c1, c2, _c = st.columns([1, 1, 3])
+        with c1:
+            nav.link("positions", "See it in Positions")
+        with c2:
+            nav.link("ledger", "See it in the Ledger")
+
     secs = db_query("SELECT bond_id, issuer, isin FROM securities")
     if secs.empty:
         render_no_securities("Record Transaction")
@@ -53,8 +62,12 @@ def render_record_transaction_page():
                                    help=f"{len(done)} matured bonds with nothing outstanding are hidden.")
         listed = secs if show_all else secs[~secs['bond_id'].isin(done)]
         opts = {f"{r['issuer']} — {r['isin']}": r['bond_id'] for _, r in listed.sort_values('issuer').iterrows()}
+        # 3.14.0: arriving from Add Security, the bond just added is already chosen.
+        pick = st.session_state.pop("rec_pick", None)
+        if pick:
+            st.session_state["rec_sec"] = next((o for o in opts if o.endswith(f"— {pick}")), None)
         with p1:
-            sel = st.selectbox("Select Security", opts.keys(), index=None, placeholder="Choose…")
+            sel = st.selectbox("Select Security", opts.keys(), index=None, placeholder="Choose…", key="rec_sec")
     if not sel:
         return
 
@@ -278,6 +291,10 @@ def render_record_transaction_page():
                                     "no account here held the bond." if stepped else ""), "success")
                 logger.info(f"Recorded {ttype} for {bid}")
                 st.session_state["rec_just"] = tid     # the page after the save does not call it a duplicate
+                # 3.14.0: what was saved, in words, and where it now shows.
+                st.session_state["rec_done"] = (
+                    f"{ttype.replace('_', ' ')} of {int(units):,} {sel.split(' — ')[0]} for {account} on "
+                    f"{tdate:%d %b %Y} at {fmt_inr(price)} per bond ({fmt_inr(units * price)}) is in the ledger.")
                 st.rerun()
             except sqlite3.Error as e:
                 form_error(f"Transaction failed: {e}")

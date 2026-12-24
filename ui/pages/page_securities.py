@@ -23,14 +23,14 @@ _COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("bond_type", "Type", None),
-    ("credit_rating", "Rating entered", None),
-    ("live_rating", "Rating in use", None),
-    ("coupon_rate", "Coupon", fmt_pct),
-    ("face_value", "Face Value", fmt_inr),
-    ("frequency", "Frequency", None),
-    ("maturity_date", "Maturity", None),
-    ("days", "Days to Maturity", lambda v: f"{int(v):,}d"),
     ("sector", "Sector", None),
+    ("live_rating", "Rating in use", None),
+    ("credit_rating", "Rating entered", None),
+    ("coupon_rate", "Coupon", fmt_pct),
+    ("frequency", "Frequency", None),
+    ("face_value", "Face per unit", fmt_inr),
+    ("maturity_date", "Maturity", None),
+    ("days", "Days left", lambda v: f"{int(v):,}d"),
 )
 
 #: The CSV export: the same rows and columns at full precision, the coupon in percent to match its label.
@@ -83,12 +83,13 @@ def render_securities_page() -> None:
     """Operations · Securities — the master registry."""
     secs = securities_master()
     if secs.empty:
-        render_section_header("Securities Master", "No securities registered.", icon="cube")
+        render_section_header("Securities — Which Bonds Are Registered?", "No securities registered.", icon="cube")
         render_empty_state("No securities yet", "The securities master is empty.", eyebrow="Securities",
-                           action_label="Add one under Operations → Add Security.")
+                           action_label="Add one under Operations → Add Security.",
+                           go=(("add-security", "Add Security"),))
         return
 
-    render_section_header("Securities Master", _answer(secs), icon="cube")
+    render_section_header("Securities — Which Bonds Are Registered?", _answer(secs), icon="cube")
     sm_type, sm_rating, sm_search = _filters(secs)
     filtered = securities_master(sm_type, sm_rating, sm_search)
     if filtered.empty:

@@ -9,7 +9,7 @@ Reading order (Tattva's house grammar): ANSWER → ANCHOR → EVIDENCE → DETAI
   3. Month by Month — the projected monthly cashflows, coupon (emerald) stacked under principal (cyan).
      The window control in the panel header is a FORWARD horizon (3M/6M/1Y/2Y/ALL counted from this
      month, ``core.views.in_forward_window``); it slices the projection's months, it never re-projects.
-  4. Nearterm Cashflows — every payment in the next twelve months (``nearterm_cashflows``).
+  4. Near-term Cashflows — every payment in the next twelve months (``nearterm_cashflows``).
 Every figure comes from ``core.views`` (``cashflow_projection``, ``cashflow_totals``,
 ``nearterm_cashflows``); nothing here computes.
 """
@@ -23,11 +23,12 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from core.formatting import fmt_inr, fmt_inr_short
+from core.formatting import fmt_inr, fmt_inr_short, chart_unit
 from core.views import cashflows_ics
 from core.views import (FORWARD_WINDOW_MONTHS, cashflow_projection, cashflow_totals, forward_window_end,
                         in_forward_window, is_empty_book, nearterm_cashflows, past_cashflows)
 from ui.book import load_book
+from ui.pages._forms import render_no_positions
 from ui.components import WINDOWS, panel, render_chart_panel, render_empty_state, render_kpi_strip
 from ui.components import render_section_header, render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
@@ -89,26 +90,38 @@ def _window() -> str:
 def _monthly_figure(mcf):
     """Coupon (emerald) stacked under principal (cyan), one bar per calendar month, in ₹ lakh."""
     x = mcf['mo'].dt.to_timestamp()
+    div, word = chart_unit((mcf["Coupon"] + mcf["Principal"]).max() if not mcf.empty else 0)
     fig = go.Figure()
     for col, name, hue in (("Coupon", "Coupon", "emerald"), ("Principal", "Principal", "cyan")):
         vals = mcf[col].tolist()
         fig.add_trace(go.Bar(
-            x=x, y=[v / 1e5 for v in vals], name=name, marker_color=chart_color(hue), marker_line_width=0,
+            x=x, y=[v / div for v in vals], name=name, marker_color=chart_color(hue), marker_line_width=0,
             customdata=[[fmt_inr(v)] for v in vals],
             hovertemplate=f"{name}: %{{customdata[0]}}<extra></extra>",
         ))
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_LARGE), barmode="stack", bargap=0.3,
                       legend_traceorder="normal")
-    style_axes(fig, y_title="₹ lakh per month")
-    fig.update_xaxes(type="date", hoverformat="%b %Y", tickformat="%b %Y")
+    style_axes(fig, y_title=f"₹ {word} per month")
+    # One tick per month under its bar (3.14.0: auto ticks fell mid-month and named a month twice).
+    fig.update_xaxes(type="date", hoverformat="%b %Y", tickformat="%b %Y", dtick="M1", ticklabelmode="period")
     return fig
 
 
-def _window_context(scope: str, tf: str, wm) -> str:
+def _window_bounds(wm, n_months):
+    """The window's first and last month: the window itself (this month on), not the first and last month that
+    happens to carry a payment (3.14.0: a 6M window read FEB → MAY in December)."""
+    if n_months:
+        first = pd.Timestamp.today().to_period("M")
+        return first, first + (n_months - 1)
+    return wm['mo'].iloc[0], wm['mo'].iloc[-1]
+
+
+def _window_context(scope: str, tf: str, wm, n_months=None) -> str:
     if wm.empty:
-        return f"{scope} · {tf} · ₹ lakh per month"
-    first, last = wm['mo'].iloc[0], wm['mo'].iloc[-1]
-    return f"{scope} · {tf} · {first.strftime('%b %Y')} → {last.strftime('%b %Y')} · ₹ lakh per month"
+        return f"{scope} · {tf}"
+    _d, word = chart_unit((wm["Coupon"] + wm["Principal"]).max())
+    first, last = _window_bounds(wm, n_months)
+    return f"{scope} · {tf} · {first.strftime('%b %Y')} → {last.strftime('%b %Y')} · ₹ {word} per month"
 
 
 def render_cashflows_page() -> None:
@@ -117,7 +130,7 @@ def render_cashflows_page() -> None:
     df, _totals = load_book()
     if is_empty_book(df):
         render_section_header(title, icon="activity", accent="emerald")
-        render_empty_state("No cashflows to project", "The ledger holds no live position.", eyebrow="Cashflows")
+        render_no_positions("Cashflows")
         return
 
     cdf_all, _mcf_all, _amort_all = cashflow_projection(df)
@@ -145,7 +158,7 @@ def render_cashflows_page() -> None:
         icon="bar-chart", accent="emerald")
     wm = in_forward_window(mcf, tf)
     wc = in_forward_window(cdf, tf)
-    ctx = _window_context(scope, tf, wm)
+    ctx = _window_context(scope, tf, wm, n_months)
     foot = ""
     if not wc.empty:
         w_cpn, w_prin, w_tot = cashflow_totals(wc)
@@ -161,19 +174,23 @@ def render_cashflows_page() -> None:
                                            f"widen the window."),
                                eyebrow="Cashflows")
     else:
-        render_chart_panel(_monthly_figure(wm), "cashflow-monthly", context=ctx, footer=html.escape(foot),
+        fig = _monthly_figure(wm)
+        if n_months:   # the whole window on the axis, a month without a payment included
+            lo, hi = _window_bounds(wm, n_months)
+            fig.update_xaxes(range=[(lo.to_timestamp() - pd.Timedelta(days=16)), (hi.to_timestamp() + pd.Timedelta(days=16))])
+        render_chart_panel(fig, "cashflow-monthly", context=ctx, footer=html.escape(foot),
                            window=True)
 
     n12 = nearterm_cashflows(cdf)
     past = past_cashflows(acct)
     if n12.empty and past.empty:
-        render_section_header("Nearterm Cashflows", "Nothing is due in the next twelve months.", icon="activity",
+        render_section_header("Near-term Cashflows", "Nothing is due in the next twelve months.", icon="activity",
                               accent="cyan")
         return
     n_cpn, n_prin, n_tot = cashflow_totals(n12) if not n12.empty else (0.0, 0.0, 0.0)
     p_tot = float(past["total"].sum()) if not past.empty else 0.0
     render_section_header(
-        "Nearterm Cashflows",
+        "Near-term Cashflows",
         f"Every payment due in the next twelve months, soonest first: {fmt_inr_short(n_tot)} — "
         f"{fmt_inr_short(n_cpn)} of coupons and {fmt_inr_short(n_prin)} of principal. Scroll up for the last "
         f"twelve months ({fmt_inr_short(p_tot)} received), dimmed above today.",

@@ -63,7 +63,7 @@ def positions_kpis(totals: dict, received: "float | None" = None) -> list[dict]:
     pnl = totals['Total Realized PnL']
     return [
         {"label": "Positions", "value": str(totals['Num Positions']),
-         "subtext": f"{totals['Num Issuers']} issuers · {totals['Num Accounts']} accounts",
+         "subtext": f"{plural(totals['Num Issuers'], 'issuer')} · {plural(totals['Num Accounts'], 'account')}",
          "color_class": "neutral", "tooltip": TOOLTIPS["positions"]},
         {"label": "Cost Basis", "value": fmt_inr_short(totals['Total Cost Basis']),
          "subtext": f"Repaid {fmt_inr_short(totals['Total Principal Repaid'])}",
@@ -90,8 +90,8 @@ def _answer(df, totals) -> str:
     wytc = totals['Weighted YTC']
     earns = f"yielding {fmt_pct(wytc)} to cost" if wytc > 0 else "with no solvable yield to cost"
     top = positions_table(df).iloc[0]
-    return (f"{plural(int(totals['Num Positions']), 'live position')} across {totals['Num Accounts']} accounts and "
-            f"{totals['Num Issuers']} issuers: {fmt_inr_short(totals['Total Cost Basis'])} at cost against "
+    return (f"{plural(int(totals['Num Positions']), 'live position')} across {plural(totals['Num Accounts'], 'account')} and "
+            f"{plural(totals['Num Issuers'], 'issuer')}: {fmt_inr_short(totals['Total Cost Basis'])} at cost against "
             f"{fmt_inr_short(totals['Total Face Value'])} of face, {earns}. The largest single holding is "
             f"{top['issuer']} in {top['account']}, {fmt_inr_short(top['cost_basis'])} at cost.")
 
@@ -102,16 +102,16 @@ def _answer(df, totals) -> str:
 _COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("credit_rating", "Rating", None),
     ("account", "Acct", None),
+    ("credit_rating", "Rating", None),
     ("current_units", "Units", lambda v: f"{int(v)}"),
-    ("cost_basis", "Cost", fmt_inr),
     ("position_face_value", "Face", fmt_inr),
+    ("cost_basis", "Cost", fmt_inr),
     ("nominal_yield", "Coupon", fmt_pct),
-    ("yield_to_cost", "YTC", lambda v: fmt_pct(v) if v > 0 else "—"),
+    ("yield_to_cost", "Yield to cost", lambda v: fmt_pct(v) if v > 0 else "—"),
+    ("annual_coupon_income", "Annual income", fmt_inr),
     ("macaulay_duration", "Duration", lambda v: f"{v:.2f}y" if v > 0 else "—"),
     ("maturity_date", "Maturity", None),
-    ("annual_coupon_income", "Annual Inc", fmt_inr),
 )
 _PNL = ("realized_pnl", "Realized P&L", _signed_inr)
 
@@ -121,8 +121,8 @@ def render_positions_page() -> None:
     df, totals = load_book()
     if is_empty_book(df):
         render_section_header("Positions — What Exactly Do We Hold?", icon="layers")
-        render_empty_state("No positions yet", "The ledger holds no live position.", eyebrow="Positions",
-                           action_label="Record a purchase under Operations → Record Transaction.")
+        from ui.pages._forms import render_no_positions
+        render_no_positions("Positions")
         return
     df = add_weight_columns(df)
 
@@ -133,7 +133,7 @@ def render_positions_page() -> None:
 
     render_section_header(
         "Position by Position",
-        "One row per security per account, largest cost first. Yield to cost and duration print — where "
+        "One row per security per account, largest cost first. Yield to cost and duration read — where "
         "no yield can be solved (nothing left to receive); realized P&L gets a column, signed, once a "
         "position in view has any. The export carries every row the table shows.",
         icon="database")

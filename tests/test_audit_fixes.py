@@ -647,8 +647,8 @@ def test_the_calendar_file(book):
 
 def test_the_new_sections_render(book, apptest):
     at = apptest().run()
-    for url, text in (("tax", "Tax Report — FY"), ("maturity", "Cash Coming Back"),
-                      ("cashflows", "Nearterm Cashflows")):
+    for url, text in (("tax", "Tax Report — What Is Taxable in FY"), ("maturity", "Cash Coming Back"),
+                      ("cashflows", "Near-term Cashflows")):
         _goto(at, url)
         assert not at.exception, (url, [e.message for e in at.exception])
         assert text in _md(at), url

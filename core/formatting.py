@@ -82,7 +82,7 @@ def nice_dates(text):
 
 
 #: A hyphen-minus that signs a number in prose ("loss of -11.59 Cr"), not one inside a word, range or date.
-_SIGN = _re.compile(r"(?<![\w.\-–])-(?=\d)")
+_SIGN = _re.compile(r"(?<![\w.\-–])-(?=[\d₹])")
 
 
 def fmt_points(value, decimals=2):
@@ -113,3 +113,13 @@ def fmt_years(value):
     except (TypeError, ValueError):
         return "—"
     return "—" if v != v else f"{v:.2f}y"
+
+
+def chart_unit(largest: float) -> "tuple[float, str]":
+    """The unit a chart's ₹ axis reads in (3.14.0): lakh for a book of lakhs, thousand below one lakh, so a
+    small book never reads 0.005 on its axis. Returns (divisor, word)."""
+    try:
+        big = abs(float(largest))
+    except (TypeError, ValueError):
+        big = 0.0
+    return (1e5, "lakh") if big >= 1e5 else (1e3, "thousand")

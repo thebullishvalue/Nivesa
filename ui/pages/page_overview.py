@@ -14,7 +14,7 @@ from __future__ import annotations
 import plotly.graph_objects as go
 
 from core.book import MATURITY_BUCKET_ORDER
-from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
+from core.formatting import chart_unit, fmt_inr, fmt_inr_short, fmt_pct
 from core.views import add_weight_columns, allocation_by_bucket, capital_allocation, is_empty_book
 from ui.book import load_book
 from ui.pages._analytics import plural
@@ -58,7 +58,7 @@ def overview_kpis(totals: dict) -> list[dict]:
          "subtext": f"Modified {totals['Weighted Mod Duration']:.2f}y", "color_class": "neutral",
          "tooltip": TOOLTIPS["duration"]},
         {"label": "Positions", "value": str(totals['Num Positions']),
-         "subtext": f"{totals['Num Issuers']} issuers · {totals['Num Accounts']} accounts",
+         "subtext": f"{plural(totals['Num Issuers'], 'issuer')} · {plural(totals['Num Accounts'], 'account')}",
          "color_class": "neutral", "tooltip": TOOLTIPS["positions"]},
     ]
 
@@ -66,14 +66,14 @@ def overview_kpis(totals: dict) -> list[dict]:
 #: Capital Allocation columns: (source column, header, formatter) — the 2.8.0 table's nine columns.
 _ALLOC_COLS = (
     ("account", "Account", None),
-    ("Cost", "Cost Basis", fmt_inr),
-    ("Face", "Face Value", fmt_inr),
-    ("Wt", "Weight", fmt_pct),
     ("Pos", "Positions", lambda v: f"{int(v)}"),
     ("Issuers", "Issuers", lambda v: f"{int(v)}"),
+    ("Face", "Face", fmt_inr),
+    ("Cost", "Cost", fmt_inr),
+    ("Wt", "Weight", fmt_pct),
     ("NY", "Coupon (WA)", fmt_pct),
-    ("YC", "Yield to Cost", fmt_pct),
-    ("Inc", "Annual Income", fmt_inr),
+    ("YC", "Yield to cost", fmt_pct),
+    ("Inc", "Annual income", fmt_inr),
 )
 
 
@@ -82,8 +82,8 @@ def _allocation_answer(acct, totals) -> str:
     top = acct.iloc[0]
     wytc = totals['Weighted YTC']
     earns = f"earning {fmt_pct(wytc)} to cost" if wytc > 0 else "with no solvable yield to cost"
-    return (f"{fmt_inr_short(totals['Total Cost Basis'])} at cost across {len(acct)} accounts and "
-            f"{totals['Num Issuers']} issuers, {earns} and paying {fmt_inr_short(totals['Total Annual Coupon'])} "
+    return (f"{fmt_inr_short(totals['Total Cost Basis'])} at cost across {plural(len(acct), 'account')} and "
+            f"{plural(totals['Num Issuers'], 'issuer')}, {earns} and paying {fmt_inr_short(totals['Total Annual Coupon'])} "
             f"a year in coupons. {top['account']} carries the most: {fmt_inr_short(top['Cost'])}, "
             f"{fmt_pct(top['Wt'])} of the book.")
 
@@ -98,19 +98,20 @@ def _bucket_hue(bucket: str, i: int, n: int) -> str:
 
 def _book_sits_figure(pv):
     fig = go.Figure()
+    div, word = chart_unit(pv.sum(axis=1).max() if not pv.empty else 0)
     live = [b for b in pv.columns if b != "Matured"]
     for b in pv.columns:
         i = live.index(b) if b in live else 0
         vals = pv[b].tolist()
         fig.add_trace(go.Bar(
-            x=list(pv.index), y=[v / 1e5 for v in vals], name=b, marker_color=_bucket_hue(b, i, len(live)),
+            x=list(pv.index), y=[v / div for v in vals], name=b, marker_color=_bucket_hue(b, i, len(live)),
             marker_line_width=0,
             customdata=[[fmt_inr_short(v)] for v in vals],
             hovertemplate=f"{b}: %{{customdata[0]}}<extra></extra>",
         ))
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_MEDIUM), barmode="stack", bargap=0.45,
                       legend_traceorder="normal")
-    style_axes(fig, y_title="cost basis (₹ lakh)")
+    style_axes(fig, y_title=f"cost basis (₹ {word})")
     return fig
 
 
@@ -135,7 +136,7 @@ def render_overview_page() -> None:
         view = acct[[c for c, _h, _f in _ALLOC_COLS]].reset_index(drop=True)
         render_table_panel(
             view, "overview-allocation",
-            context=f"ALL ACCOUNTS · {len(acct)} accounts · cost basis by account",
+            context=f"ALL ACCOUNTS · {plural(len(acct), 'account')} · cost basis by account",
             label_col="account",
             col_labels={c: h for c, h, _f in _ALLOC_COLS},
             col_format={c: f for c, _h, f in _ALLOC_COLS if f is not None},
@@ -150,7 +151,7 @@ def render_overview_page() -> None:
         total = float(pv.sum().sum())
         matured = float(pv["Matured"].sum()) if "Matured" in pv.columns else 0.0
         desc = (f"{fmt_pct(near_cost / total if total else 0)} of cost comes back within a year "
-                f"({fmt_inr_short(near_cost)})")
+                f"({fmt_inr_short(near_cost)})" if near_cost > 0.005 else "Nothing comes back within a year")
         desc += (f"; {fmt_inr_short(matured)} sits in positions already past maturity." if matured > 0
                  else "; nothing is past maturity.")
         render_section_header("Where the Book Sits", desc, icon="bar-chart")

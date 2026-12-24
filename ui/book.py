@@ -51,8 +51,8 @@ def _positions(sig: tuple):  # noqa: ARG001 — the cache key
     if len(df):
         from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
         console.summary("Book", {
-            "Positions": f"{totals['Num Positions']} · {totals['Num Issuers']} issuers · "
-                         f"{totals['Num Accounts']} accounts",
+            "Positions": f"{totals['Num Positions']} · {_n(totals['Num Issuers'], 'issuer')} · "
+                         f"{_n(totals['Num Accounts'], 'account')}",
             "Face value": f"{fmt_inr(totals['Total Face Value'])} ({fmt_inr_short(totals['Total Face Value'])})",
             "Cost basis": fmt_inr(totals["Total Cost Basis"]),
             "Annual coupon": fmt_inr(totals["Total Annual Coupon"]),
@@ -102,3 +102,7 @@ def shell_context() -> dict:
 
 def clear() -> None:
     st.cache_data.clear()
+
+
+def _n(n, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"

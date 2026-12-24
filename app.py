@@ -39,7 +39,7 @@ from core.schedule import schedule_init  # noqa: E402
 from core.extras import extras_init  # noqa: E402
 from ui import book, storage  # noqa: E402
 from ui.components import (  # noqa: E402
-    WINDOWS, render_header, render_kpi_strip, render_nav_brand, render_section_header,
+    WINDOWS, render_header, render_kpi_strip, render_nav_brand, render_note, render_section_header,
     render_outcome_grid, render_system_grid, render_ticker, render_top_bar, render_warning_box,
 )
 from ui.auth import open_notice, render_sign_out, require_login  # noqa: E402
@@ -178,14 +178,24 @@ _ENGINES = (
 )
 
 _SHOWS = (
-    ("The book", "What every account holds, at cost and at face value, with its yield and its "
-                 "coupon income."),
-    ("Yield and duration", "Each position's yield on its actual cashflows beside its coupon, and "
-                           "how long its money takes to come back."),
-    ("Cashflows", "Every coupon and repayment still to come, month by month, and the next twelve "
-                  "months line by line."),
-    ("The ledger", "Every buy, sale and repayment, checked against the bond's dates and "
-                   "each account's balance before it is saved."),
+    ("The book", "What every account holds, at cost and at face, with its yield, coupon income and "
+                 "duration; where it is concentrated; what it would fetch today; what is taxable."),
+    ("What comes back", "Every coupon and repayment still to come, month by month, and when capital "
+                        "returns — maturities, instalments, calls and puts."),
+    ("What needs watching", "Each bond's rating today from seven sources, its issuer's latest results, "
+                            "its terms against NSDL's record, and a list of what needs attention."),
+    ("What to buy", "Today's offers checked against the family's policy, and the bonds and amounts the "
+                    "policy picks for a sum of money and an account."),
+)
+
+#: The first three things a new book needs, each with the page that does it (3.14.0).
+_START = (
+    ("add-security", "1 · Add Security", "Type the bond's ISIN and press Fill: its terms, schedule and rating "
+                                         "come from SMEST. Check them against the term sheet, then add."),
+    ("record-transaction", "2 · Record Transaction", "Enter the purchase from the contract note: account, "
+                                                    "date, units and price. Accrued interest is worked out."),
+    ("coupons", "3 · Coupons", "Choose the day to start checking coupons from; a platform statement under "
+                               "Import Statement confirms them in one go."),
 )
 
 
@@ -196,11 +206,17 @@ def _render_landing_page() -> None:
         '<div class="lede">'
         '<div class="lede-claim">Nivesa keeps one ledger of every bond across the family\'s accounts, and '
         'reads it as a book — what it costs, what it yields, what it pays and when it comes back.</div>'
-        '<div class="lede-cta">Add a security under <strong>Operations</strong>, then record its '
-        'purchase.</div>'
         '</div>',
         unsafe_allow_html=True,
     )
+    from ui import nav
+    render_section_header("Start Here", "Three steps put the first bond in the book; every page fills from "
+                          "there.", icon="play")
+    cols = st.columns(len(_START), gap="medium")
+    for col, (url, label, what) in zip(cols, _START):
+        with col, st.container(border=True):
+            nav.link(url, label)
+            render_note(what)
     render_section_header(
         "Engines",
         "Three engines read every bond in the ledger: what it cost, what it earns, and what it will "
@@ -227,7 +243,7 @@ def _render_landing_page() -> None:
     )
     render_section_header(
         "What It Shows",
-        "Four things the book shows once a security and its purchase are recorded.",
+        "What the pages answer once the first bond is in.",
         icon="target",
     )
     render_outcome_grid(_SHOWS)
@@ -306,10 +322,12 @@ def _render_pages() -> None:
     if st.session_state.get("tf_selected") not in WINDOWS:
         st.session_state["tf_selected"] = "6M"
     sections: dict[str, list] = {}
+    from ui import nav
     for section, title, icon, url, render, windowed in PAGES:
-        sections.setdefault(section, []).append(
-            st.Page(_page_fn(title, url, render, windowed), title=title, icon=icon, url_path=url,
-                    default=(title == PAGES[0][1])))
+        page = st.Page(_page_fn(title, url, render, windowed), title=title, icon=icon, url_path=url,
+                       default=(title == PAGES[0][1]))
+        nav.register(url, page)
+        sections.setdefault(section, []).append(page)
     st.navigation(sections, position="sidebar", expanded=True).run()   # 3.9.0: every page in view
     _render_footer()
 
