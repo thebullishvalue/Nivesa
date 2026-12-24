@@ -86,7 +86,10 @@ def terms(doc: dict) -> "dict | None":
             "im": int(bool(d.get("isIMUploaded"))), "rationale": int(bool(d.get("isRationaleUploaded"))),
             "maturities": json.dumps(mats), "calls": json.dumps(calls), "puts": json.dumps(puts),
             "guarantee": d.get("guaranteeType"), "issue_size": d.get("issueSize"), "sector": d.get("sector"),
-            "mode": d.get("modeOfIssue")}
+            "mode": d.get("modeOfIssue"),
+            # 3.13.0: what the Add Security form can take from the page
+            "day_count": d.get("interestDays"), "listing": d.get("exchange"), "next_ip": d.get("nextIPDate"),
+            "guarantor": d.get("guaranteeDetails"), "security_name": d.get("securityName")}
 
 
 def put_terms(conn, t: dict) -> None:

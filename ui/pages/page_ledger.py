@@ -109,11 +109,13 @@ def _filters() -> tuple[str, str, str]:
     with st.container(key="filterbar"):
         f1, f2, f3 = st.columns(3, gap="small")
         with f1:
-            acct = st.selectbox("Account", ['All'] + ACCOUNTS, key="la")
+            acct = st.selectbox("Account", ['All'] + ACCOUNTS, key="la", help="One account's entries; All shows every account.")
         with f2:
-            typ = st.selectbox("Type", ['All'] + TRANSACTION_TYPES, key="lt", format_func=_type_label)
+            typ = st.selectbox("Type", ['All'] + TRANSACTION_TYPES, key="lt", format_func=_type_label,
+                               help="One kind of entry: buys, sales or repayments.")
         with f3:
-            search = st.text_input("Search", key="ls", placeholder="Filter by issuer name…")
+            search = st.text_input("Search", key="ls", placeholder="Filter by issuer name…",
+                                   help="Part of an issuer name.")
     return acct, typ, search
 
 

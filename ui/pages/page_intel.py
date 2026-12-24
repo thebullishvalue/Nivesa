@@ -27,17 +27,20 @@ from core import intel
 from core.config import CREDIT_RATINGS, logger
 from core.db import _connect, db_query
 from core.extras import rating_overrides, set_rating_override, setting
-from core.formatting import fmt_inr
+from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price
 from ui.book import load_book
 from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
+from ui.components import render_sub_header
 from ui.components import render_table_panel
 from ui.notices import form_error, set_notification
 from ui.pages._analytics import account_filter, plural, scope_of
 
 
-def _no_intel() -> bool:
+def _no_intel(title: str = "", icon: str = "chart", accent: str = "") -> bool:
     if intel.available():
         return False
+    if title:
+        render_section_header(title, icon=icon, accent=accent)
     render_empty_state("No intelligence yet",
                        "The scheduled collector has not delivered <strong>intel.db</strong> to this server yet. "
                        "It runs every morning in the data repository; the page fills on its next run.",
@@ -67,22 +70,34 @@ _WATCH_COLS = (
 def render_watch_page() -> None:
     """Watch · Watch List — what needs attention now, then what changed, then whether the sources answered."""
     from core.views import WATCH_COUPON_DAYS, WATCH_OVERDUE_DAYS, watch_list
+    title = "Watch List — What Needs Attention?"
     df, _ = load_book()
-    w = watch_list(df) if df is not None and len(df) else pd.DataFrame()
-    answer = (f"{plural(len(w), 'bond')} to watch, {fmt_inr(w['Cost'].sum())} of cost." if len(w)
-              else "Nothing to watch today.")
-    render_section_header("Watch List", answer, icon="alert-triangle", accent="rose")
+    if df is None or df.empty:
+        render_section_header(title, icon="alert-triangle", accent="rose")
+        render_empty_state("No positions yet", "The ledger holds no live position.", eyebrow="Watch")
+        return
+    w = watch_list(df)
     has = intel.available()
     run = intel.last_run() if has else None
     src = intel.sources() if has else pd.DataFrame()
     ev = intel.events(300) if has else pd.DataFrame()
     ok = int(src["last_error"].isna().sum()) if not src.empty else 0
     opts = intel.options_ahead(df, intel.OPTION_NOTICE_DAYS) if has else pd.DataFrame()
+    if len(w):
+        top = w.iloc[0]
+        answer = (f"{plural(len(w), 'bond')} to watch, {fmt_inr_short(w['Cost'].sum())} of cost; the heaviest is "
+                  f"{top['issuer']} ({fmt_inr_short(top['Cost'])}): {top['why'].split(';')[0]}.")
+    else:
+        answer = "Nothing to watch: no bond meets any watch reason today."
+    if has and len(src) and ok < len(src):
+        answer += f" {len(src) - ok} of {len(src)} sources failed on the last run."
+    render_section_header(title, answer, icon="alert-triangle", accent="rose")
     render_kpi_strip([
-        {"label": "To watch", "value": str(len(w)), "subtext": fmt_inr(w["Cost"].sum()) + " of cost" if len(w) else "nothing flagged",
+        {"label": "To watch", "value": str(len(w)),
+         "subtext": f"{fmt_inr_short(w['Cost'].sum())} of cost" if len(w) else "nothing flagged",
          "color_class": "warning" if len(w) else "success"},
         {"label": f"Calls and puts in {intel.OPTION_NOTICE_DAYS} days", "value": str(len(opts)),
-         "subtext": "the ledger counts to maturity", "color_class": "warning" if len(opts) else "neutral"},
+         "subtext": "listed on Maturity", "color_class": "warning" if len(opts) else "neutral"},
         {"label": "Changes logged", "value": str(len(ev)),
          "subtext": f"{int((ev['kind'] == 'rating').sum())} rating moves" if len(ev) else "nothing yet",
          "color_class": "neutral"},
@@ -90,11 +105,13 @@ def render_watch_page() -> None:
          "subtext": f"last run {_d(run['finished'])}" if run else "no collector run yet",
          "color_class": "success" if len(src) and ok == len(src) else "warning"},
     ], key="watch-kpis")
+    render_section_header("Bond by Bond", "Each bond held that meets a watch reason, heaviest first, with every "
+                          "reason it meets.", icon="list", accent="rose")
     if w.empty:
         render_note("No bond meets any watch reason.")
     else:
-        render_table_panel(w[[c for c, _h, _f in _WATCH_COLS]], "watch-list", "Watch list", label_col="issuer",
-                           context=f"{plural(len(w), 'bond')} · heaviest first",
+        render_table_panel(w[[c for c, _h, _f in _WATCH_COLS]], "watch-list", label_col="issuer",
+                           context=f"WATCH LIST · {plural(len(w), 'bond')} · heaviest first",
                            col_labels={c: h for c, h, _f in _WATCH_COLS},
                            col_format={c: f for c, _h, f in _WATCH_COLS if f is not None})
     render_note(f"From the book: a rating of BB+ or lower; an adverse rating status entered with the rating; a "
@@ -105,60 +122,79 @@ def render_watch_page() -> None:
     if not has:
         return
     if len(ev):
+        latest = _d(ev["seen"].max())
+        render_section_header("What Changed", f"{plural(len(ev), 'change')} logged, the newest on {latest}: "
+                              f"{int((ev['kind'] == 'rating').sum())} rating moves, "
+                              f"{int((ev['kind'] == 'action').sum())} agency actions, "
+                              f"{int((ev['kind'] == 'default').sum())} default flags.", icon="activity")
         t = ev.assign(seen=[_d(x) for x in ev["seen"]], kind=[_KIND.get(k, k) for k in ev["kind"]])
         render_table_panel(t[["seen", "kind", "issuer", "isin", "detail", "source"]], "intel-events",
-                           "What changed", context=plural(len(t), "entry", "entries"), label_col="issuer",
+                           context=f"CHANGE LOG · {plural(len(t), 'entry', 'entries')} · newest first",
+                           label_col="issuer",
                            col_labels={"seen": "Seen", "kind": "Kind", "issuer": "Issuer", "isin": "ISIN",
                                        "detail": "What", "source": "Source"})
     if not src.empty:
+        render_section_header("Sources", (f"All {len(src)} sources answered on the last run." if ok == len(src)
+                                          else f"{len(src) - ok} of {len(src)} sources failed on the last run; "
+                                               "what they hold is as of their last good read."), icon="database")
         s = src.assign(state=["OK" if pd.isna(e) else "Failed" for e in src["last_error"]],
                        last_ok=[_d(x) for x in src["last_ok"]], last_try=[_d(x) for x in src["last_try"]],
-                       last_error=src["last_error"].fillna(""))
+                       last_error=src["last_error"].fillna("—"))
         render_table_panel(s[["source", "state", "last_ok", "last_try", "last_error"]], "intel-sources",
-                           "Sources", context="each source's last good read", label_col="source",
+                           context=f"SOURCES · {plural(len(s), 'source')} · each one's last good read",
+                           label_col="source",
                            col_labels={"source": "Source", "state": "Last run", "last_ok": "Last good read",
                                        "last_try": "Last tried", "last_error": "Error"})
-    render_note("Sources: SMEST (every agency's rating and date, prices, offers, issuer reports), NSDL's debt list "
-                "(terms, default flag, recorded ratings, put and call dates), GoldenPi (price, rating), CRISIL's "
-                "rating actions, ICRA's company pages, Infomerics' press releases. Each daily feed is re-read ten "
-                "days back, so a late filing is still caught.")
+        render_note("SMEST (every agency's rating and date, prices, offers, issuer reports), NSDL's debt list (terms, "
+                    "default flag, recorded ratings, put and call dates), GoldenPi (price, rating), CRISIL's rating "
+                    "actions, ICRA's company pages, Infomerics' press releases. Each daily feed is re-read ten days "
+                    "back, so a late filing is still caught.")
 
 
 # ── Ratings ──────────────────────────────────────────────────────────────────
 def render_ratings_page() -> None:
-    render_section_header("Ratings", "Each bond's rating today: per agency the newest wins, a withdrawn agency drops "
-                          "out, and the lowest agency counts. This is the rating every page of the book uses.",
-                          icon="shield", accent="violet")
-    if _no_intel():
+    title = "Ratings — What Is Each Bond Rated Today?"
+    if _no_intel(title, "shield", "violet"):
         return
     df, _ = load_book()
     if df is None or df.empty:
+        render_section_header(title, icon="shield", accent="violet")
+        render_empty_state("No positions yet", "The ledger holds no live position.", eyebrow="Ratings")
         return
     t = intel.rating_table(df)
     live = int(t["live"].notna().sum())
     diff = int(t["differs"].sum())
     over = int((t["basis"] == "Override").sum())
     newer = int((t["newer_action"] != "").sum())
+    wd = int((t["withdrawn"] != "").sum())
+    render_section_header(title, f"{live} of {plural(len(t), 'bond')} carry a live rating from the sources; "
+                          f"{diff} differ from the rating entered with the bond, {newer} {'has' if newer == 1 else 'have'} an "
+                          f"agency action newer than the rating on file and {wd} an agency's withdrawal. This is the rating every page "
+                          "of the book uses.", icon="shield", accent="violet")
     render_kpi_strip([
         {"label": "Rated from sources", "value": f"{live} of {len(t)}", "subtext": "bonds with a live rating",
          "color_class": "info"},
-        {"label": "Differ from entered", "value": str(diff), "subtext": "live rating ≠ the ledger's",
+        {"label": "Differ from entered", "value": str(diff), "subtext": "live rating ≠ the one entered",
          "color_class": "warning" if diff else "success"},
         {"label": "Agency action newer", "value": str(newer), "subtext": "published after the rating on file",
          "color_class": "warning" if newer else "success"},
         {"label": "Overrides", "value": str(over), "subtext": "fixed by hand", "color_class": "neutral"},
     ], key="rating-kpis")
-    view = t.assign(rated_on=[_d(x) for x in t["rated_on"]], since=[_d(x) for x in t["since"]],
-                    differs=["Yes" if x else "" for x in t["differs"]])
-    cols = ["issuer", "isin", "in_use", "basis", "live", "outlook", "agency", "rated_on", "since", "entered",
-            "differs", "agencies", "withdrawn", "newer_action"]
-    render_table_panel(view[cols], "rating-table", "Ratings in use", label_col="issuer",
-                       context=f"{plural(len(view), 'bond')} · differences first",
-                       col_labels={"issuer": "Issuer", "isin": "ISIN", "in_use": "In use", "basis": "Basis",
-                                   "live": "Live", "outlook": "Outlook", "agency": "Lowest agency",
-                                   "rated_on": "Rated on", "since": "Since", "entered": "Entered",
-                                   "differs": "Differs", "agencies": "Every agency", "withdrawn": "Withdrawn",
-                                   "newer_action": "Newer agency action"})
+    render_section_header("Bond by Bond", "The rating in use and where it comes from, what was entered, and every "
+                          "agency's rating with its date; differences first.", icon="list", accent="violet")
+    notes = [" · ".join(x for x in (f"withdrawn: {w}" if w else "", f"newer action: {n}" if n else "") if x)
+             for w, n in zip(t["withdrawn"], t["newer_action"])]
+    view = t.assign(rated_on=[_d(x) for x in t["rated_on"]], differs=["Yes" if x else "" for x in t["differs"]],
+                    source=[("Override" if b == "Override" else (a or "Entered")) for b, a in zip(t["basis"], t["agency"])],
+                    notes=notes)
+    cols = ["issuer", "isin", "in_use", "source", "outlook", "rated_on", "entered", "differs", "agencies", "notes"]
+    render_table_panel(view[cols], "rating-table", label_col="issuer",
+                       context=f"RATINGS · {plural(len(view), 'bond')} · differences first",
+                       col_labels={"issuer": "Issuer", "isin": "ISIN", "in_use": "In use", "source": "From",
+                                   "outlook": "Outlook", "rated_on": "Rated on", "entered": "Entered",
+                                   "differs": "Differs", "agencies": "Every agency", "notes": "Notes"})
+    render_note("Per agency the newest rating wins; an agency that withdrew drops out; the lowest agency counts. "
+                "From names the agency whose rating is in use. A rating fixed by hand below wins over all of them.")
     _override_form(t)
 
 
@@ -167,15 +203,18 @@ def _override_form(t: pd.DataFrame) -> None:
                           "example a rating action not yet on any page). Clear it to go back to the live rating.",
                           icon="scale")
     ov = rating_overrides()
-    labels = {f"{r.issuer} · {r.isin}": r.bond_id for r in t.itertuples()}
+    labels = {f"{r.issuer} — {r.isin}": r.bond_id for r in t.itertuples()}
     with st.form("rating-override"):
-        pick = st.selectbox("Bond", list(labels))
+        pick = st.selectbox("Select Security", list(labels), key="ovr-bond",
+                            help="Every bond held, differences from the entered rating first.")
         bid = labels[pick]
         cur = ov.get(bid)
-        grade = st.selectbox("Rating", ["(live rating)"] + list(CREDIT_RATINGS),
+        grade = st.selectbox("Rating", ["(live rating)"] + list(CREDIT_RATINGS), key="ovr-grade",
                              index=(list(CREDIT_RATINGS).index(cur["grade"]) + 1)
-                             if cur and cur["grade"] in CREDIT_RATINGS else 0)
-        note = st.text_input("Why", value=(cur or {}).get("note") or "")
+                             if cur and cur["grade"] in CREDIT_RATINGS else 0,
+                             help="“(live rating)” clears an override, so the sources' rating applies again.")
+        note = st.text_input("Why", value=(cur or {}).get("note") or "", key="ovr-why",
+                             help="Required with an override: the source you relied on, so it can be reviewed.")
         if st.form_submit_button("Save", type="primary"):
             g = None if grade == "(live rating)" else grade
             if g and not note.strip():
@@ -195,10 +234,8 @@ def _override_form(t: pd.DataFrame) -> None:
 
 # ── Terms Check ──────────────────────────────────────────────────────────────
 def render_terms_page() -> None:
-    render_section_header("Terms Check", "The ledger's terms for each bond against NSDL's record of the ISIN: "
-                          "coupon, maturity, interest frequency and the defaulted flag.",
-                          icon="crosshair", accent="amber")
-    if _no_intel():
+    title = "Terms Check — Does the Ledger Match NSDL?"
+    if _no_intel(title, "crosshair", "amber"):
         return
     secs = db_query("SELECT s.bond_id, s.issuer, s.isin, s.coupon_rate, s.maturity_date, s.frequency, "
                     "m.call_date, m.put_date FROM securities s LEFT JOIN security_metadata m USING (bond_id) "
@@ -206,10 +243,15 @@ def render_terms_page() -> None:
     chk = intel.terms_check(secs)
     ins = intel.instruments()
     found = int(secs["isin"].isin(ins["isin"]).sum()) if not ins.empty else 0
+    bonds = chk["isin"].nunique() if len(chk) else 0
+    render_section_header(title, (f"{found} of {len(secs)} live securities are on NSDL's record; "
+                                  + (f"{plural(len(chk), 'difference')} on {plural(bonds, 'bond')} to review."
+                                     if len(chk) else "every one agrees with it.")),
+                          icon="crosshair", accent="amber")
     render_kpi_strip([
         {"label": "Found at NSDL", "value": f"{found} of {len(secs)}", "subtext": "live securities",
          "color_class": "info"},
-        {"label": "Differences", "value": str(len(chk)), "subtext": "to review",
+        {"label": "Differences", "value": str(len(chk)), "subtext": f"on {plural(bonds, 'bond')}",
          "color_class": "warning" if len(chk) else "success"},
         {"label": "NSDL file", "value": _d(ins["file_date"].max()) if not ins.empty else "—",
          "subtext": "checked every run; imported when new", "color_class": "neutral"},
@@ -217,64 +259,80 @@ def render_terms_page() -> None:
     if chk.empty:
         render_note("Every live security agrees with NSDL's record.")
         return
-    render_table_panel(chk, "terms-check", "Differences", label_col="issuer", context=plural(len(chk), "difference"),
+    render_section_header("Differences", "Coupon, maturity, interest frequency and the defaulted flag, where the "
+                          "ledger and NSDL disagree.", icon="list", accent="amber")
+    render_table_panel(chk.assign(file=[_d(x) for x in chk["file"]]), "terms-check", label_col="issuer",
+                       context=f"TERMS CHECK · {plural(len(chk), 'difference')}",
                        col_labels={"issuer": "Issuer", "isin": "ISIN", "field": "Field", "ledger": "Ledger",
                                    "nsdl": "NSDL", "file": "NSDL file"})
-    render_note("A difference is for review, never applied by itself: correct the ledger under Edit Security when "
-                "NSDL is right. Put and call dates the issuer filed are listed on the Maturity page under Options "
-                "ahead.")
+    render_note("A difference is for review, never applied by itself: correct the ledger under Records · Edit "
+                "Security when NSDL is right (it shows SMEST's terms beside NSDL's). Put and call dates are listed "
+                "on Maturity under Options Ahead.")
 
 
 # ── Market Value ─────────────────────────────────────────────────────────────
 def render_value_page() -> None:
-    render_section_header("Market Value", "What the positions would fetch at the newest price a platform shows "
-                          "(SMEST or GoldenPi), against what they cost. Prices are per cent of face, clean.",
-                          icon="trending", accent="emerald")
-    if _no_intel():
+    title = "Market Value — What Would the Book Fetch?"
+    if _no_intel(title, "trending", "emerald"):
         return
     df, _ = load_book()
     if df is None or df.empty:
+        render_section_header(title, icon="trending", accent="emerald")
+        render_empty_state("No positions yet", "The ledger holds no live position.", eyebrow="Market Value")
         return
-    acct = account_filter(df, "value-account")
-    d = df if acct == "All" else df[df["account"] == acct]
     try:
         max_age = int(setting("price_max_age_days", str(intel.PRICE_MAX_AGE_DAYS)) or intel.PRICE_MAX_AGE_DAYS)
     except ValueError:
         max_age = intel.PRICE_MAX_AGE_DAYS
-    priced, unpriced = intel.market_value(d, max_age=max_age)
+    priced, unpriced = intel.market_value(df, max_age=max_age)          # the cards: the whole book
     mv = priced["market_value"].sum() if len(priced) else 0.0
     cost = priced["cost_basis"].sum() if len(priced) else 0.0
+    render_section_header(title, f"At the newest platform price, the {plural(len(priced), 'position')} priced would "
+                          f"fetch {fmt_inr_short(mv)} against {fmt_inr_short(cost)} of cost, "
+                          f"{'a gain' if mv >= cost else 'a loss'} of {fmt_inr_short(abs(mv - cost))} before accrued "
+                          f"interest; {plural(len(unpriced), 'position')} had no price in {max_age} days.",
+                          icon="trending", accent="emerald")
     render_kpi_strip([
-        {"label": "Market value", "value": fmt_inr(mv), "subtext": f"{plural(len(priced), 'position')} priced",
+        {"label": "Market value", "value": fmt_inr_short(mv), "subtext": f"{plural(len(priced), 'position')} priced",
          "color_class": "info"},
-        {"label": "Cost of those", "value": fmt_inr(cost), "subtext": "cost basis", "color_class": "neutral"},
-        {"label": "Unrealized", "value": fmt_inr(mv - cost), "subtext": "before accrued interest",
+        {"label": "Cost of those", "value": fmt_inr_short(cost), "subtext": "cost basis", "color_class": "neutral"},
+        {"label": "Unrealized", "value": fmt_inr_short(mv - cost), "subtext": "before accrued interest",
          "color_class": "success" if mv >= cost else "danger"},
         {"label": "Not priced", "value": str(len(unpriced)), "subtext": f"no price in {max_age} days",
          "color_class": "warning" if len(unpriced) else "success"},
     ], key="value-kpis")
+    render_section_header("Position by Position", "Each position priced, at the clean price per 100 of face and "
+                          "the yield the platform quotes, largest value first.", icon="list", accent="emerald")
+    acct = account_filter(df, "value-account", help="Which account's positions the tables below show; the cards "
+                                                     "above count the whole book.")
+    if acct != "All":
+        priced, unpriced = intel.market_value(df[df["account"] == acct], max_age=max_age)
     if len(priced):
-        v = priced.assign(as_of=[_d(x) for x in priced["as_of"]])
+        v = priced.assign(as_of=[_d(x) for x in priced["as_of"]]).sort_values("market_value", ascending=False).reset_index(drop=True)
         render_table_panel(v[["issuer", "isin", "account", "face", "price", "ytm", "as_of", "source", "market_value",
-                              "cost_basis", "unrealized", "accrued_interest"]], "market-value", "Priced positions",
-                           label_col="issuer", context=f"{scope_of(acct)} · {plural(len(v), 'position')}",
+                              "cost_basis", "unrealized", "accrued_interest"]], "market-value",
+                           label_col="issuer",
+                           context=f"{scope_of(acct)} · {plural(len(v), 'position')} priced · largest value first",
                            col_labels={"issuer": "Issuer", "isin": "ISIN", "account": "Acct", "face": "Face",
-                                       "price": "Price %", "ytm": "Yield %", "as_of": "As of", "source": "Source",
+                                       "price": "Price", "ytm": "Yield", "as_of": "As of", "source": "Source",
                                        "market_value": "Market value", "cost_basis": "Cost", "unrealized": "Unrealized",
                                        "accrued_interest": "Accrued"},
                            col_format={"face": fmt_inr, "market_value": fmt_inr, "cost_basis": fmt_inr,
-                                       "unrealized": fmt_inr, "accrued_interest": fmt_inr},
+                                       "unrealized": fmt_inr, "accrued_interest": fmt_inr, "price": fmt_price,
+                                       "ytm": fmt_points},
                            sign_color_cols={"unrealized"},
-                           footer=f"Market value {fmt_inr(mv)} against cost {fmt_inr(cost)}: unrealized "
-                                  f"{fmt_inr(mv - cost)}, before accrued interest of "
-                                  f"{fmt_inr(priced['accrued_interest'].sum())}.")
+                           footer=f"In this view: market value {fmt_inr(v['market_value'].sum())} against cost "
+                                  f"{fmt_inr(v['cost_basis'].sum())}, unrealized {fmt_inr(v['unrealized'].sum())}, "
+                                  f"before accrued interest of {fmt_inr(v['accrued_interest'].sum())}.")
     if len(unpriced):
+        render_sub_header("Not priced")
         u = unpriced.assign(last_priced=[_d(x) for x in unpriced["last_priced"]])
         render_table_panel(u[["issuer", "isin", "account", "face", "cost_basis", "last_price", "last_priced"]],
-                           "unpriced", "Not priced", label_col="issuer",
-                           context=f"no platform price in the last {max_age} days",
+                           "unpriced", label_col="issuer",
+                           context=f"{scope_of(acct)} · {plural(len(u), 'position')} · no platform price in the last "
+                                   f"{max_age} days",
                            col_labels={"issuer": "Issuer", "isin": "ISIN", "account": "Acct", "face": "Face",
-                                       "cost_basis": "Cost", "last_price": "Last price %", "last_priced": "Last priced"},
-                           col_format={"face": fmt_inr, "cost_basis": fmt_inr})
+                                       "cost_basis": "Cost", "last_price": "Last price", "last_priced": "Last priced"},
+                           col_format={"face": fmt_inr, "cost_basis": fmt_inr, "last_price": fmt_price})
     render_note("A platform's price is its offer price to buy, which is above what a sale would fetch; read the value "
                 "as an indication, not a bid. Nothing here changes the ledger or its yields.")

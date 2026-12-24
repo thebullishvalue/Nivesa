@@ -253,9 +253,9 @@ def _render_credit(df) -> None:
     rm = rating_mix(df)
     accts = [c for c in rm.columns if c != "All"]
     per = " · ".join(f"{a} {fmt_pct(below_investment_grade_share(df, a))}" for a in accts)
-    _share_table(rm, "rating-mix", "share of each account's cost · by rating band", "Rating",
+    _share_table(rm, "rating-mix", "ALL ACCOUNTS · share of each account's cost · by rating band", "Rating",
                  footer=html.escape(f"BBB band or lower, or unrated, by account: {per}."))
-    _share_table(sector_mix(df), "sector-mix", "share of each account's cost · by sector", "Sector")
+    _share_table(sector_mix(df), "sector-mix", "ALL ACCOUNTS · share of each account's cost · by sector", "Sector")
 
 
 _WATCH_COLS = (

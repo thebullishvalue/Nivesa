@@ -518,28 +518,33 @@ def watch_reasons(df: pd.DataFrame, today: "date | None" = None) -> "dict[str, l
 
 
 def lookup_isin(isin: str, live_fetch: bool = True) -> "dict | None":
-    """Terms of an ISIN for the Add Security form: from intel.db (bonds the book holds or SMEST offers),
-    else read live from SMEST's public bond page (only the ISIN is sent). ``{issuer, coupon, frequency,
-    face, issue_date, maturity, schedule [(date, ₹ per bond)], rating, calls, puts, listing, source}``."""
+    """Terms of an ISIN for the Add Security form, data first: SMEST's public bond page read now (only the
+    ISIN is sent), else the collector's copy in intel.db. ``{issuer, coupon, frequency, face, issue_date,
+    maturity, schedule [(date, ₹ per bond)], rating, rating_status, day_count, listing, interest_day, sector,
+    notes, calls, puts, source}``; a field the page does not give is None and stays for the hand."""
+    import calendar
     isin = (isin or "").strip().upper()
     if not isin:
         return None
-    row = (_rows("SELECT * FROM bond WHERE isin = ?", (isin,)) or [None])[0]
-    src = "SMEST (collected)"
-    if row is None and live_fetch:
+    row, src = None, ""
+    if live_fetch:
         try:
             from intel.net import Fetcher
             from intel.sources import smest
             row = smest.terms(Fetcher().json(smest.URL.format(isin=isin)))
-            src = "SMEST (read now)"
+            src = "SMEST, read now"
         except Exception as e:  # noqa: BLE001 — not found, or the site unreachable
             logger.info(f"ISIN lookup {isin}: {e}")
             row = None
+    if not row:
+        row = (_rows("SELECT * FROM bond WHERE isin = ?", (isin,)) or [None])[0]
+        src = f"SMEST, as collected on {row.get('updated')}" if row else ""
     if not row:
         return None
     mats = [(d, float(a)) for d, a in json.loads(row.get("maturities") or "[]") if d and a]
     face = row.get("face")
     sched = [(d, face * a / 100) for d, a in mats] if face and len(mats) > 1 else []
+    maturity = max((d for d, _ in mats), default=None)
     lv = live_ratings().get(isin)
     freq = {"monthly": "Monthly", "quarterly": "Quarterly", "half yearly": "Semi-Annual", "yearly": "Annual",
             "annual": "Annual"}.get(str(row.get("frequency") or "").strip().lower())
@@ -548,11 +553,68 @@ def lookup_isin(isin: str, live_fetch: bool = True) -> "dict | None":
         if issuer.endswith(suffix):
             issuer = issuer[: -len(suffix)]
             break
+    # The ledger's own spelling when the issuer is already in it, so one issuer is never two (3.13.0).
+    try:
+        from core.db import db_query
+        from intel.names import same
+        for known in db_query("SELECT DISTINCT issuer FROM securities")["issuer"]:
+            if same(known, issuer):
+                issuer = known
+                break
+    except Exception:  # noqa: BLE001 — a lookup without a ledger still fills the form
+        pass
+    # The day of the month the coupon falls on: the next interest date's, unless it is the maturity date's
+    # day (the form's default) or the month's last day.
+    iday = None
+    try:
+        nxt = date.fromisoformat(str(row.get("next_ip") or "")[:10])
+        last = calendar.monthrange(nxt.year, nxt.month)[1]
+        if maturity and nxt.day == date.fromisoformat(maturity).day:
+            iday = None
+        elif nxt.day == last and nxt.day >= 28:
+            iday = 31
+        else:
+            iday = nxt.day
+    except ValueError:
+        iday = None
+    status = None
+    if lv:
+        r = (lv.get("agencies") or {}).get(lv.get("agency")) or {}
+        if r.get("watch"):
+            status = "On watch (negative)" if "neg" in str(r["watch"]).lower() else None
+        elif (r.get("outlook") or "").capitalize() in ("Stable", "Positive", "Negative"):
+            status = r["outlook"].capitalize()
+    listing = {"BSE": "BSE", "NSE": "NSE", "BOTH": "Both"}.get(str(row.get("listing") or "").strip().upper())
+    dc = {"actual/actual": "Actual/Actual", "actual/365": "Actual/365", "actual/360": "Actual/360",
+          "30/360": "30/360"}.get(str(row.get("day_count") or "").strip().lower())
+    notes = "; ".join(x for x in (
+        row.get("secured"),
+        (f"{row['guarantee']}" + (f" by {row['guarantor']}" if row.get("guarantor") else ""))
+        if row.get("guarantee") and not str(row["guarantee"]).lower().startswith(("none", "non", "not")) else "",
+        f"rated {lv['agency']} {lv['grade']}" if lv else "",
+        f"issue size {row['issue_size']}" if row.get("issue_size") else "",
+        row.get("mode")) if x)
     return {"isin": isin, "issuer": issuer, "coupon": row.get("coupon"), "frequency": freq, "face": face,
-            "issue_date": row.get("issue_date"), "maturity": max((d for d, _ in mats), default=None),
-            "schedule": sched, "rating": lv["grade"] if lv else None,
+            "issue_date": row.get("issue_date"), "maturity": maturity, "schedule": sched,
+            "rating": lv["grade"] if lv else None, "rating_status": status, "day_count": dc, "listing": listing,
+            "interest_day": iday, "sector": row.get("sector"), "notes": notes,
             "calls": json.loads(row.get("calls") or "[]"), "puts": json.loads(row.get("puts") or "[]"),
-            "sector": row.get("sector"), "source": src}
+            "source": src, "conflicts": _nsdl_conflicts(isin, maturity, row.get("coupon"))}
+
+
+def _nsdl_conflicts(isin: str, maturity: "str | None", coupon) -> "list[str]":
+    """Where NSDL's record of the ISIN disagrees with what SMEST gave the form."""
+    n = (_rows("SELECT maturity, coupon, put_call FROM instrument WHERE isin = ?", (isin,)) or [None])[0]
+    if not n:
+        return []
+    out = []
+    if maturity and n.get("maturity") and n["maturity"] != maturity:
+        opt = maturity in option_dates(str(n.get("put_call") or ""))
+        out.append(f"NSDL's record gives maturity {n['maturity']}"
+                   + ("; SMEST's date is a put or call date" if opt else ""))
+    if coupon is not None and n.get("coupon") is not None and abs(float(n["coupon"]) - float(coupon)) > 1e-6:
+        out.append(f"NSDL's record gives coupon {float(n['coupon']):g}%")
+    return out
 
 
 def source_terms(sec: dict) -> pd.DataFrame:
@@ -595,13 +657,14 @@ def source_terms(sec: dict) -> pd.DataFrame:
     return t
 
 
-def market_note(isin: str) -> "str | None":
+def market_note(isin: str, face: float = 0.0) -> "str | None":
     """Today's SMEST offer for an ISIN, for Record Transaction: price, yield, stock, as of the quote."""
     q = (_rows("SELECT price_date, clean_price, ytm, stock FROM price_obs WHERE isin = ? AND source = 'SMEST' AND "
                "kind = 'quote' ORDER BY price_date DESC LIMIT 1", (isin,)) or [None])[0]
     if not q:
         return None
     from core.formatting import fmt_inr
-    return (f"SMEST offer on {q['price_date']}: clean price {q['clean_price']:.4f} per 100 of face, yield "
+    per = f" (₹{face * q['clean_price'] / 100:,.2f} per bond)" if face else ""
+    return (f"SMEST offer on {q['price_date']}: clean price {q['clean_price']:.4f} per 100 of face{per}, yield "
             f"{q['ytm']:.2f}% (effective annual)" + (f", {fmt_inr(q['stock'])} face in stock" if q.get("stock") else "")
             + ". For reference only: record the price on the deal sheet.")

@@ -58,3 +58,58 @@ def fmt_pct(value, decimals=2):
         return s
     except (ValueError, TypeError):
         return "0.00%"
+
+
+import re as _re
+from datetime import date as _date
+
+#: An ISO date inside text (2026-12-24), not part of a longer number or an identifier.
+_ISO = _re.compile(r"(?<![\w-])(\d{4})-(\d{2})-(\d{2})(?![\w-])")
+
+
+def nice_dates(text):
+    """3.13.0: every date the app shows reads one way — 24 Dec 2026 — prose and table text included, so
+    a date carried through from a source (an agency's 2026-12-14, NSDL's file date) reads like the rest."""
+    if not isinstance(text, str) or "-" not in text:
+        return text
+
+    def one(m):
+        try:
+            return _date(int(m.group(1)), int(m.group(2)), int(m.group(3))).strftime("%d %b %Y")
+        except ValueError:
+            return m.group(0)
+    return _SIGN.sub(MINUS, _ISO.sub(one, text))
+
+
+#: A hyphen-minus that signs a number in prose ("loss of -11.59 Cr"), not one inside a word, range or date.
+_SIGN = _re.compile(r"(?<![\w.\-–])-(?=\d)")
+
+
+def fmt_points(value, decimals=2):
+    """A figure already in per cent (11.94, as yields and shares are kept by the policy and the sources):
+    11.94%, the typographic minus, "—" when missing. ``fmt_pct`` is for fractions."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    if v != v:
+        return "—"
+    s = f"{v:.{decimals}f}%"
+    return (MINUS + s[1:]) if s.startswith("-") and any(c in "123456789" for c in s) else s.lstrip("-")
+
+
+def fmt_price(value):
+    """A clean price per 100 of face: 98.81."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    return "—" if v != v else f"{v:.2f}"
+
+
+def fmt_years(value):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    return "—" if v != v else f"{v:.2f}y"

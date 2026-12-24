@@ -64,15 +64,16 @@ def render_no_transactions(page: str) -> None:
     )
 
 
-def rating_status_field(cur) -> "str | None":
+def rating_status_field(cur, key: "str | None" = None) -> "str | None":
     """The rating's status, as the agency states it beside the grade (3.8.2). An adverse one (negative,
     on watch, issuer not cooperating, withdrawn) puts the bond on the Issuers watch list."""
     from core.config import RATING_STATUSES
     opts = ["Not stated"] + RATING_STATUSES
     cur = cur if isinstance(cur, str) and cur in RATING_STATUSES else "Not stated"
-    v = st.selectbox("Rating Status", opts, index=opts.index(cur),
+    kw = {"key": key} if key and key in st.session_state else {"key": key, "index": opts.index(cur)}
+    v = st.selectbox("Rating Status", opts, **kw,
                      help="From the rating rationale: the outlook, a rating watch, \"issuer not cooperating\" "
-                          "(INC), or withdrawn. An adverse status puts the bond on the Issuers watch list.")
+                          "(INC), or withdrawn. An adverse status puts the bond on the Watch List.")
     return None if v == "Not stated" else v
 
 

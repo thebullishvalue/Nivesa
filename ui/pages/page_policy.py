@@ -20,10 +20,10 @@ import streamlit as st
 
 from core import intel, policy
 from core.extras import issuer_groups, set_setting, setting
-from core.formatting import fmt_inr
+from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price, fmt_years
 from ui.book import load_book
 from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
-from ui.components import render_table_panel
+from ui.components import render_sub_header, render_table_panel
 from ui.notices import form_error, set_notification
 from ui.pages._analytics import plural
 
@@ -40,9 +40,11 @@ def _ctx():
     return p, df, live, groups, book
 
 
-def _no_market() -> bool:
+def _no_market(title: str = "", icon: str = "chart", accent: str = "") -> bool:
     if intel.available() and intel.market()["day"]:
         return False
+    if title:
+        render_section_header(title, icon=icon, accent=accent)
     render_empty_state("No market data yet",
                        "The scheduled collector has not delivered today's SMEST offers, bond pages and issuer "
                        "reports (<strong>intel.db</strong>) to this server yet. The page fills on its next run.",
@@ -50,8 +52,10 @@ def _no_market() -> bool:
     return True
 
 
-def _pct(x) -> str:
-    return "—" if x is None else f"{x:.2f}%"
+def _day(d) -> str:
+    """The market's day (ISO) as every date reads: 24 Dec 2026."""
+    from core.formatting import nice_dates
+    return nice_dates(str(d)) if d else "—"
 
 
 def _cands(p, df, live, groups):
@@ -64,12 +68,15 @@ def _cands(p, df, live, groups):
 
 
 # ── Policy Monitor ───────────────────────────────────────────────────────────
+def _pts(x) -> str:
+    return fmt_points(x)
+
+
 def render_monitor_page() -> None:
-    render_section_header("Policy Monitor", "The book held to the policy every day: returns, issuer mix and maturity "
-                          "spread for the family and each account, the purchase floor, and the policy's numbers.",
-                          icon="shield", accent="violet")
+    title = "Policy Monitor — Is the Book Within Policy?"
     p, df, live, groups, book = _ctx()
     if not book:
+        render_section_header(title, icon="shield", accent="violet")
         render_empty_state("No positions", "The monitor needs a book to measure.", eyebrow="Policy")
         return
     mon = policy.monitor(book, p, groups)
@@ -77,26 +84,37 @@ def render_monitor_page() -> None:
     rows = policy.findings(mon, p)
     broken = [r for r in rows if r["status"] == "Broken"]
     missed = [r for r in rows if r["status"] == "Missed"]
+    ok_ret = min(f["coupon"], f["yield"]) >= p["family_floor"]
+    render_section_header(title, f"The family earns {f['coupon']:.2f}% coupon and {f['yield']:.2f}% yield against the "
+                          f"floor of {p['family_floor']:g}% ({'met' if ok_ret else 'not met'}); "
+                          f"{plural(len(broken), 'limit')} broken today or within {p['forward_days']} days and "
+                          f"{plural(len(missed), 'target')} missed. A new purchase must earn at least "
+                          f"{fl['coupon']:.2f}% coupon and {fl['yield']:.2f}% yield.", icon="shield", accent="violet")
     render_kpi_strip([
         {"label": "Family coupon · yield", "value": f"{f['coupon']:.2f}% · {f['yield']:.2f}%",
-         "subtext": f"floor {p['family_floor']}%, cushion {p['family_cushion']}%",
-         "color_class": "success" if min(f["coupon"], f["yield"]) >= p["family_cushion"] else "warning"},
-        {"label": "Expected-loss yield", "value": _pct(f["ely"]), "subtext": f"target {p['ely_target']}%",
+         "subtext": f"floor {p['family_floor']:g}%, cushion {p['family_cushion']:g}%",
+         "color_class": "success" if min(f["coupon"], f["yield"]) >= p["family_cushion"]
+         else ("warning" if ok_ret else "danger")},
+        {"label": "Expected-loss yield", "value": _pts(f["ely"]), "subtext": f"target {p['ely_target']:g}%",
          "color_class": "success" if f["ely"] >= p["ely_target"] else "warning"},
         {"label": "Purchase floor", "value": f"{fl['coupon']:.2f}% · {fl['yield']:.2f}%",
-         "subtext": f"coupon · yield; ₹{fl['due'] / LAKH:,.1f} lakh due in {p['floor_months']} months",
+         "subtext": f"coupon · yield; {fmt_inr_short(fl['due'])} due in {p['floor_months']} months",
          "color_class": "info"},
-        {"label": "Rules broken", "value": str(len(broken)), "subtext": "limits over today or in 90 days",
+        {"label": "Rules broken", "value": str(len(broken)), "subtext": f"over today or in {p['forward_days']} days",
          "color_class": "danger" if broken else "success"},
         {"label": "Targets missed", "value": str(len(missed)), "subtext": "may bend, in the policy's order",
          "color_class": "warning" if missed else "success"},
-    ], key="policy-kpis")
+    ], max_cols=5, key="policy-kpis")
     t = pd.DataFrame(rows)
     order = {"Broken": 0, "Missed": 1, "Met": 2}
-    t = t.assign(o=t["status"].map(order)).sort_values(["o", "scope", "section"]).drop(columns=["o"])
+    t = t.assign(o=t["status"].map(order)).sort_values(["o", "scope", "section"]).drop(columns=["o"]).reset_index(drop=True)
+    render_section_header("Limits and Targets", f"Every rule and target of the policy for the family and each account: "
+                          f"{len(broken)} broken, {len(missed)} missed, {len(t) - len(broken) - len(missed)} met. A "
+                          "limit already broken is not a reason to sell: the pick puts no money into it and "
+                          "maturities bring it down.", icon="list", accent="violet")
     render_table_panel(t[["status", "scope", "section", "item", "value", "limit", "kind"]], "policy-findings",
-                       "Limits and targets", label_col="item",
-                       context=f"{len(broken)} broken · {len(missed)} missed · {plural(len(t), 'check')}",
+                       label_col="item",
+                       context=f"POLICY · {plural(len(t), 'check')} · broken first",
                        col_labels={"status": "Status", "scope": "Scope", "section": "Section", "item": "Item",
                                    "value": "Now", "limit": "Policy", "kind": "Kind"})
     acc = []
@@ -105,41 +123,149 @@ def render_monitor_page() -> None:
                     "anchor": m["anchor"], "low": m["low"], **{f"b{i}": s for i, s in enumerate(m["buckets"])},
                     "life": m["life"], "back12": m["back12_share"]})
     a = pd.DataFrame(acc)
-    labels = {"scope": "Scope", "face": "Face", "coupon": "Coupon %", "yield": "Yield %", "ely": "ELY %",
-              "anchor": "A- or better %", "low": f"{p['min_rating']} and below %", "life": "Avg life (yrs)",
-              "back12": "Back in 12 months %"}
+    labels = {"scope": "Scope", "face": "Face", "coupon": "Coupon", "yield": "Yield", "ely": "ELY",
+              "anchor": "A- or better", "low": f"{p['min_rating']} and below", "life": "Avg life",
+              "back12": "Back in 12 months"}
+    fmts = {"face": fmt_inr, "life": fmt_years, **{k: fmt_points for k in ("coupon", "yield", "ely", "anchor", "low",
+                                                                           "back12")}}
     for i, (lo, hi) in enumerate(p["buckets"]):
-        labels[f"b{i}"] = f"{lo}–{hi} m %"
-    render_table_panel(a, "policy-scopes", "Family and accounts", label_col="scope", context="after repaid-soon principal",
-                       col_labels=labels, col_format={"face": fmt_inr})
+        labels[f"b{i}"] = f"{lo}–{hi} months"
+        fmts[f"b{i}"] = fmt_points
+    render_section_header("Family and Accounts", "Returns, credit mix and maturity spread for the family and each "
+                          "account, the figures the limits and targets above are read from.", icon="layers")
+    render_table_panel(a, "policy-scopes", label_col="scope",
+                       context=f"FAMILY AND ACCOUNTS · {plural(len(a) - 1, 'account')} · principal due within "
+                               f"{p['repaid_soon_days']} days counted as repaid",
+                       col_labels=labels, col_format=fmts)
     render_note(f"Shares are of face outstanding, with principal due within {p['repaid_soon_days']} days counted as "
                 f"repaid. Maturity buckets are shares of the principal due from {p['buckets'][0][0]} months on, as it "
                 "is actually repaid. The family issuer limit follows the issuer's lowest rating; a rating from "
-                "Acuité or Infomerics alone counts one notch lower. A limit already broken is not a reason to sell: "
-                "the pick puts no money into it and maturities bring it down.")
+                "Acuité or Infomerics alone counts one notch lower. ELY is the yield less the rating's expected-loss "
+                "haircut.")
     _settings(p)
 
 
+#: The policy's single numbers, by POLICY.md section, as the form shows them: (key, label, unit, help).
+_NUMBERS = (
+    ("§1 Returns", (
+        ("family_floor", "Family floor", "%", "The family's coupon and yield may not fall below this."),
+        ("family_cushion", "Family cushion", "%", "The level the family aims to stay above."),
+        ("account_return", "Account return target", "%", "Each account's coupon and yield target."),
+        ("ely_target", "Expected-loss yield target", "%", "The family's yield less rating haircuts."),
+        ("floor_outlook", "Purchase floor outlook", "%", "Where the purchase floor starts from."),
+        ("floor_min", "Purchase floor, lowest", "%", ""),
+        ("floor_max", "Purchase floor, highest", "%", ""),
+        ("floor_months", "Floor looks ahead", "months", "Principal due in this window raises the floor."),
+        ("discount_price", "Discount below price", "per 100", ""),
+        ("premium_price", "Premium above price", "per 100", ""),
+        ("premium_min_yield", "Least yield at a premium", "%", ""))),
+    ("§2 The bond and issuer", (
+        ("price_min", "Lowest price", "per 100", "An offer below this is left out."),
+        ("price_max", "Highest price", "per 100", "An offer above this is left out."),
+        ("no_option_months", "No call or put within", "months", ""),
+        ("term_min_months", "Shortest term", "months", ""),
+        ("term_max_months", "Longest term", "months", ""),
+        ("spread_points", "Spread over the day's median", "points", "A yield this far above its rating's median "
+                                                                    "is left out as a warning sign."),
+        ("revenue_keep", "Revenue kept, at least", "× last year", "0.8 = revenue may not fall below 80% of the "
+                                                                  "year before."))),
+    ("§3 Issuer mix", (
+        ("family_group", "Family group limit", "%", "All issuers of one group, of family face."),
+        ("low_rated_max", "Low-rated share, at most", "%", "BBB- and below, of family face."),
+        ("anchor_min", "A- or better, at least", "%", ""),
+        ("forward_days", "Limits looked at ahead", "days", "A limit broken within this window counts as broken."))),
+    ("§4 Position mix", (
+        ("new_position_aim", "New position, aim", "₹ lakh", ""),
+        ("new_position_min", "New position, least", "₹ lakh", ""),
+        ("small_account", "Small account below", "₹ lakh", ""),
+        ("max_bonds", "Bonds in one pick, at most", "", ""),
+        ("step", "Amount step", "₹ lakh", ""))),
+    ("§5 Maturity spread", (
+        ("bucket_low", "Bucket share, low", "%", ""),
+        ("bucket_high", "Bucket share, high", "%", ""),
+        ("crowded", "Crowded bucket", "%", ""),
+        ("bucket_cap", "Bucket cap", "%", ""),
+        ("avg_life_min", "Average life, least", "years", ""),
+        ("account_ladder_min", "Account ladder, least", "%", ""),
+        ("repaid_soon_days", "Counted as repaid within", "days", ""))),
+    ("§6 Choosing", (
+        ("bend_tie", "Bend tie", "points", ""),
+        ("health_tie", "Health tie", "", ""),
+        ("ely_tie", "ELY tie", "points", ""),
+        ("account_weight", "Account weight", "", ""),
+        ("search_budget", "Sets tried, at most", "", "The shortlist shrinks to stay under it."))),
+)
+_IN_FORM = {k for _s, items in _NUMBERS for k, *_ in items}
+
+
 def _settings(p: dict) -> None:
-    render_section_header("Policy numbers", "Every number the policy uses. Change one here and every page — the "
-                          "monitor, candidates and pick — uses it from the next run. Clear the box to go back to "
-                          "POLICY.md's numbers.", icon="scale")
-    cur = setting("policy") or ""
-    with st.form("policy-settings"):
-        st.text_area("Changes from POLICY.md (JSON: only the numbers you change)", value=cur, height=120,
-                     placeholder='{"family_floor": 11.5, "issuer_limit": {"BBB-": 3}}', key="policy-settings-text")
-        if st.form_submit_button("Save", type="primary"):
-            err = save_policy_numbers(st.session_state.get("policy-settings-text") or "")
-            if err:
-                form_error(f"Not saved — {err}")
-                st.stop()
-            set_notification("Policy numbers saved.", "success")
-            st.rerun()
-    shown = pd.DataFrame([{"name": k, "value": json.dumps(v) if isinstance(v, (dict, list)) else str(v),
+    render_section_header("Policy Numbers", "Every number the policy uses, by POLICY.md section. Change one and "
+                          "every page — the monitor, candidates and pick — uses it from the next run; a number "
+                          "left at POLICY.md's value is not stored.", icon="scale")
+    saved = policy.params(setting("policy") or "{}")
+    with st.form("policy-numbers"):
+        for sec, items in _NUMBERS:
+            render_sub_header(sec)
+            cols = st.columns(4, gap="small")
+            for i, (k, label, unit, hlp) in enumerate(items):
+                dv = policy.DEFAULTS[k]
+                with cols[i % 4]:
+                    st.number_input(f"{label}" + (f" ({unit})" if unit else ""), value=float(saved[k]),
+                                    step=1.0 if isinstance(dv, int) else 0.05, key=f"pol-{k}",
+                                    format="%g" if isinstance(dv, int) else "%.2f",
+                                    help=(hlp + " " if hlp else "") + f"POLICY.md: {dv:g}.")
+        render_sub_header("Tables (JSON)")
+        st.text_area("Rating limits, haircuts, buckets, weights — only the ones you change", height=100,
+                     value=json.dumps({k: v for k, v in json.loads(setting("policy") or "{}").items()
+                                       if k not in _IN_FORM}) if setting("policy") else "",
+                     placeholder='{"issuer_limit": {"BBB-": 3}}', key="policy-settings-text",
+                     help="The policy's tables (issuer_limit, haircut, account_issuer, account_group, buckets, "
+                          "weights, agencies) as JSON. The table below lists every one in use.")
+        c1, c2 = st.columns([1, 4])
+        with c1:
+            go = st.form_submit_button("Save", type="primary")
+        with c2:
+            reset = st.form_submit_button("Back to POLICY.md")
+    if reset:
+        set_setting("policy", None)
+        for _s, items in _NUMBERS:
+            for k, *_ in items:
+                st.session_state.pop(f"pol-{k}", None)
+        st.session_state.pop("policy-settings-text", None)
+        set_notification("Policy numbers back to POLICY.md.", "success")
+        st.rerun()
+    if go:
+        try:
+            changes = json.loads(st.session_state.get("policy-settings-text") or "{}") or {}
+        except ValueError as e:
+            form_error(f"Not saved — the tables are not JSON: {e}")
+            st.stop()
+        if not isinstance(changes, dict):
+            form_error("Not saved — the tables must be an object of name: value.")
+            st.stop()
+        for _s, items in _NUMBERS:
+            for k, *_ in items:
+                v = st.session_state.get(f"pol-{k}")
+                dv = policy.DEFAULTS[k]
+                v = int(round(v)) if isinstance(dv, int) else float(v)
+                if v != dv:
+                    changes[k] = v
+        err = save_policy_numbers(json.dumps(changes) if changes else "")
+        if err:
+            form_error(f"Not saved — {err}")
+            st.stop()
+        set_notification(f"Policy numbers saved: {len(changes)} differ from POLICY.md." if changes
+                         else "Policy numbers saved: all as POLICY.md.", "success")
+        st.rerun()
+    shown = pd.DataFrame([{"name": k, "value": json.dumps(v) if isinstance(v, (dict, list)) else f"{v:g}"
+                           if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v),
                            "default": json.dumps(policy.DEFAULTS[k]) if isinstance(policy.DEFAULTS[k], (dict, list))
-                           else str(policy.DEFAULTS[k])} for k, v in p.items()])
+                           else (f"{policy.DEFAULTS[k]:g}" if isinstance(policy.DEFAULTS[k], (int, float))
+                                 else str(policy.DEFAULTS[k]))} for k, v in p.items()])
     shown["changed"] = ["Yes" if a != b else "" for a, b in zip(shown["value"], shown["default"])]
-    render_table_panel(shown, "policy-params", "In use", label_col="name", context=plural(len(shown), "number"),
+    shown = shown.sort_values("changed", ascending=False, kind="stable").reset_index(drop=True)
+    render_table_panel(shown, "policy-params", label_col="name",
+                       context=f"POLICY NUMBERS · {plural(len(shown), 'number')} · changed first",
                        col_labels={"name": "Name", "value": "In use", "default": "POLICY.md", "changed": "Changed"})
 
 
@@ -169,29 +295,40 @@ def save_policy_numbers(text: str) -> "str | None":
 
 # ── Issuer Health ────────────────────────────────────────────────────────────
 def render_health_page() -> None:
-    render_section_header("Issuer Health", "Each held issuer's report on SMEST: payment record, revenue and profit "
-                          "(₹ crore) for the last three years shown, and the policy's issuer checks.",
-                          icon="activity", accent="emerald")
-    if _no_market():
+    title = "Issuer Health — Are the Issuers Still Sound?"
+    if _no_market(title, "activity", "emerald"):
         return
     p, df, live, groups, book = _ctx()
     h = intel.issuer_health(df, p)
     if h.empty:
+        render_section_header(title, icon="activity", accent="emerald")
         render_note("No held issuer has a report on SMEST yet.")
         return
-    fails = int((h["checks"] == "Fail").sum())
+    bad = h[h["checks"] == "Fail"]
+    nrep = int((~h["fails"].str.contains("not on SMEST", na=False)).sum())
+    render_section_header(title, f"{nrep} of {plural(len(h), 'held issuer')} have a report on SMEST; "
+                          + (f"{len(bad)} fail a check, {fmt_inr_short(bad['face'].sum())} of face: "
+                             f"{', '.join(bad['issuer'].head(3))}{' and others' if len(bad) > 3 else ''}."
+                             if len(bad) else "every one passes the policy's issuer checks."),
+                          icon="activity", accent="emerald")
     render_kpi_strip([
-        {"label": "Held issuers", "value": str(len(h)), "subtext": "with positions", "color_class": "info"},
-        {"label": "Fail a check", "value": str(fails), "subtext": "profit, size or payment record",
-         "color_class": "warning" if fails else "success"},
-        {"label": "Reports read", "value": intel.market()["day"] or "—", "subtext": "SMEST market, newest",
+        {"label": "Held issuers", "value": str(len(h)), "subtext": f"{nrep} with a SMEST report", "color_class": "info"},
+        {"label": "Fail a check", "value": str(len(bad)),
+         "subtext": f"{fmt_inr_short(bad['face'].sum())} of face" if len(bad) else "profit, size, payment record",
+         "color_class": "warning" if len(bad) else "success"},
+        {"label": "Reports as of", "value": _day(intel.market()["day"]), "subtext": "newest SMEST read",
          "color_class": "neutral"},
     ], key="health-kpis")
-    render_table_panel(h[["issuer", "checks", "fails", "years", "revenue", "pat", "payment", "pros", "cons", "face"]],
-                       "issuer-health", "Held issuers", label_col="issuer", context="failing first",
+    render_section_header("Issuer by Issuer", "Payment record, revenue and profit after tax (₹ crore) for the last "
+                          "three years SMEST shows, and the checks; failing first.", icon="list", accent="emerald")
+    v = h.assign(pat=[str(x).replace("-", "−") for x in h["pat"]])
+    render_table_panel(v[["issuer", "checks", "years", "revenue", "pat", "face", "fails", "payment", "pros", "cons"]],
+                       "issuer-health", label_col="issuer",
+                       context=f"ISSUER HEALTH · {plural(len(h), 'issuer')} · failing first",
                        col_labels={"issuer": "Issuer", "checks": "Checks", "fails": "What fails", "years": "Years",
                                    "revenue": "Revenue (₹ Cr)", "pat": "Profit after tax (₹ Cr)",
-                                   "payment": "Payment record", "pros": "Strengths", "cons": "Concerns", "face": "Face"},
+                                   "payment": "Payment record", "face": "Face held", "pros": "Strengths",
+                                   "cons": "Concerns"},
                        col_format={"face": fmt_inr})
     render_note("A held issuer that fails its checks is not sold: the policy stops buying it, and stops buying any "
                 "other issuer in its group. The figures are SMEST's, as the issuer report shows them; a lender's loan "
@@ -200,9 +337,8 @@ def render_health_page() -> None:
 
 # ── Candidates ───────────────────────────────────────────────────────────────
 def render_candidates_page() -> None:
-    render_section_header("Candidates", "Today's monthly SMEST offers with every bond and issuer check of the policy. "
-                          "Those that pass are what the Pick page chooses from.", icon="target", accent="cyan")
-    if _no_market():
+    title = "Candidates — What Could We Buy Today?"
+    if _no_market(title, "target", "cyan"):
         return
     p, df, live, groups, book = _ctx()
     m, cands = _cands(p, df, live, groups)
@@ -213,44 +349,63 @@ def render_candidates_page() -> None:
              "note": "; ".join(c.notes), "price": c.price, "yield": c.yld, "ely": c.ely, "coupon": c.coupon,
              "years": ((c.final - pd.Timestamp.today().date()).days / 365.25) if c.final else None,
              "stock": c.stock, "held": "Held" if c.isin in held else ""} for c in cands]
-    t = pd.DataFrame(rows).sort_values(["result", "ely"], ascending=[False, False])
+    t = pd.DataFrame(rows).sort_values(["result", "ely"], ascending=[False, False]).reset_index(drop=True)
+    best = max(good, key=lambda c: c.ely) if good else None
+    fails = pd.Series([k for c in cands for k, _w in c.fails]).value_counts()
+    render_section_header(title, f"{len(good)} of SMEST's {len(cands)} monthly-interest offers on {_day(m['day'])} pass "
+                          "every bond and issuer check"
+                          + (f"; the best expected-loss yield is {best.ely:.2f}%, {best.issuer}" if best else "")
+                          + (f". The check that rules out most is {fails.index[0]} ({fails.iloc[0]})." if len(fails)
+                             else "."), icon="target", accent="cyan")
     render_kpi_strip([
-        {"label": "Monthly offers", "value": str(len(cands)), "subtext": f"of {len(m['offers'])} on SMEST, {m['day']}",
+        {"label": "Monthly offers", "value": str(len(cands)), "subtext": f"of {len(m['offers'])} on SMEST",
          "color_class": "info"},
-        {"label": "Pass every check", "value": str(len(good)), "subtext": "eligible to pick",
+        {"label": "Pass every check", "value": str(len(good)), "subtext": "what Pick chooses from",
          "color_class": "success" if good else "warning"},
-        {"label": "Best ELY passing", "value": _pct(max((c.ely for c in good), default=None)),
+        {"label": "Best ELY passing", "value": fmt_points(best.ely if best else None),
          "subtext": "yield less the rating's haircut", "color_class": "neutral"},
+        {"label": "Offers as of", "value": _day(m["day"]), "subtext": "SMEST, newest read", "color_class": "neutral"},
     ], key="cand-kpis")
-    render_table_panel(t, "candidates", "Offers", label_col="issuer", context="passing first, by ELY",
+    render_section_header("Offer by Offer", "Each offer with the policy's rating, price, yields and term; passing "
+                          "first by expected-loss yield, then what fails for the rest.", icon="list", accent="cyan")
+    t = t[["issuer", "isin", "result", "rating", "price", "yield", "ely", "coupon", "years", "stock", "held", "fails",
+           "note"]]
+    render_table_panel(t, "candidates", label_col="issuer",
+                       context=f"OFFERS · {plural(len(t), 'offer')} · {len(good)} passing first, by ELY",
                        col_labels={"issuer": "Issuer", "isin": "ISIN", "result": "Checks", "fails": "What fails",
-                                   "rating": "Rating (policy)", "note": "Note", "price": "Price %", "yield": "Yield %",
-                                   "ely": "ELY %", "coupon": "Coupon %", "years": "Years", "stock": "Stock (face)",
+                                   "rating": "Rating (policy)", "note": "Note", "price": "Price", "yield": "Yield",
+                                   "ely": "ELY", "coupon": "Coupon", "years": "Term", "stock": "Stock (face)",
                                    "held": "Book"},
-                       col_format={"stock": fmt_inr})
-    render_note("Yields are on the app's basis (SMEST quotes effective annual; the app's is nominal, compounded "
-                "monthly) and run to the date SMEST quotes, a call date when the bond has one. The spread check leaves "
-                f"out a bond yielding more than {p['spread_points']:g} points over the day's median for its rating.")
+                       col_format={"stock": fmt_inr, "price": fmt_price, "yield": fmt_points, "ely": fmt_points,
+                                   "coupon": fmt_points, "years": fmt_years})
+    render_note("Price is clean, per 100 of face. Yields are on the app's basis (SMEST quotes effective annual; the "
+                "app's is nominal, compounded monthly) and run to the date SMEST quotes, a call date when the bond has "
+                f"one. ELY is the yield less the rating's expected-loss haircut. The spread check leaves out a bond "
+                f"yielding more than {p['spread_points']:g} points over the day's median for its rating.")
 
 
 # ── Pick ─────────────────────────────────────────────────────────────────────
 def render_pick_page() -> None:
-    render_section_header("Pick", "Give an amount for one or more accounts. The policy tests every set of today's "
-                          "passing offers and chooses, by its own order: every rule, the fewest bends, health, then "
-                          "return.", icon="crosshair", accent="amber")
-    if _no_market():
+    title = "Pick"
+    if _no_market(title, "crosshair", "amber"):
         return
     p, df, live, groups, book = _ctx()
     if not book:
+        render_section_header(title, icon="crosshair", accent="amber")
         render_empty_state("No positions", "The pick is made against the book.", eyebrow="Policy")
         return
+    render_section_header(title, "Give an amount for one or more accounts. The policy tests every set of today's "
+                          "passing offers and chooses, in its own order: every rule kept, the fewest bends, the "
+                          "book's health, then return.", icon="crosshair", accent="amber")
     accounts = sorted(df["account"].unique())
     with st.form("pick-form"):
         cols = st.columns(len(accounts))
         for col, a in zip(cols, accounts):
             with col:
                 st.number_input(f"{a} (₹ lakh)", min_value=0.0, max_value=500.0, step=float(p["step"]), value=0.0,
-                                key=f"pick-amt-{a}")
+                                key=f"pick-amt-{a}",
+                                help=f"Face value to buy for {a}, in steps of ₹{p['step']:g} lakh; 0 leaves the "
+                                     "account out.")
         go = st.form_submit_button("Pick", type="primary")
     asks = [(a, float(st.session_state.get(f"pick-amt-{a}") or 0) * LAKH) for a in accounts]
     asks = [(a, x) for a, x in asks if x > 0]
@@ -265,24 +420,35 @@ def render_pick_page() -> None:
         st.session_state["pick-result"] = (key, res, m["day"])
     saved = st.session_state.get("pick-result")
     if not saved or saved[0] != key:
-        render_note("Amounts are face value in ₹ lakh steps. Several accounts are picked one after another, the "
-                    "largest first, so they never take the same stock twice.")
+        render_note("Amounts are face value. With several accounts, every order of picking them is tried and the "
+                    "one that places the most, with the fewest bends, is kept — so they never take the same stock "
+                    "twice.")
         return
     _, res, day = saved
     for r in res:
         _render_result(r, p, day)
+    render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
+                "from the ISIN), then each buy is recorded under Operations · Record Transaction once it settles.")
+    if res:
+        _ruled(res[-1])
 
 
 def _render_result(r: "policy.PickResult", p: dict, day: str) -> None:
     pk = r.picker
-    render_section_header(f"{r.account} — ₹{r.amount / LAKH:g} lakh", f"Offers of {day}; {r.tried:,} sets tested from "
-                          f"{plural(len(r.shortlist), 'passing offer')}.", icon="target")
+    e = r.chosen
+    if not e:
+        render_section_header(f"{r.account} — ₹{r.amount / LAKH:g} lakh", f"Nothing placed from the offers of "
+                              f"{_day(day)}: {r.note or 'no set keeps every rule.'}", icon="target")
+        return
+    floor_ok = e.coupon >= pk.floor["coupon"] and e.yld >= pk.floor["yield"]
+    nb = sum(len(v) for v in e.bends.values())
+    render_section_header(f"{r.account} — ₹{r.amount / LAKH:g} lakh",
+                          f"{plural(len(e.legs), 'bond')} at {e.coupon:.2f}% coupon and {e.yld:.2f}% yield "
+                          f"({'above' if floor_ok else 'below'} the {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}% "
+                          f"purchase floor), {plural(nb, 'target')} bent; chosen from {r.tried:,} sets of "
+                          f"{plural(len(r.shortlist), 'passing offer')} on {_day(day)}.", icon="target")
     if r.note:
         render_note(r.note)
-    if not r.chosen:
-        _ruled(r)
-        return
-    e = r.chosen
     from core.db import db_query
     known = set(db_query("SELECT isin FROM securities")["isin"])
     legs = []
@@ -297,58 +463,66 @@ def _render_result(r: "policy.PickResult", p: dict, day: str) -> None:
                      "rating": c.grade or "—", "price": c.price, "yield": c.yld, "coupon": c.coupon, "ely": c.ely,
                      "cost": f * c.price / 100, "stock": c.stock,
                      "substitute": f"{sub.issuer} · {sub.isin}" if sub else "—"})
+    cost = sum(x["cost"] for x in legs)
     render_kpi_strip([
         {"label": "Pick coupon · yield", "value": f"{e.coupon:.2f}% · {e.yld:.2f}%",
-         "subtext": f"floor {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}%", "color_class": "success"},
-        {"label": "Pick ELY", "value": _pct(e.ely), "subtext": "yield less rating haircut", "color_class": "info"},
-        {"label": "Cost", "value": fmt_inr(sum(x["cost"] for x in legs)), "subtext": "clean, before accrued",
+         "subtext": f"floor {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}%",
+         "color_class": "success" if floor_ok else "danger"},
+        {"label": "Pick ELY", "value": fmt_points(e.ely), "subtext": "yield less rating haircut", "color_class": "info"},
+        {"label": "Cost", "value": fmt_inr_short(cost), "subtext": f"{fmt_inr(cost)} clean, before accrued",
          "color_class": "neutral"},
-        {"label": "Bends", "value": str(sum(len(v) for v in e.bends.values())), "subtext": "targets missed by more",
-         "color_class": "warning" if any(e.bends.values()) else "success"},
+        {"label": "Bends", "value": str(nb), "subtext": "targets missed by more than their band",
+         "color_class": "warning" if nb else "success"},
     ], key=f"pick-kpis-{r.account}")
-    render_table_panel(pd.DataFrame(legs), f"pick-legs-{r.account}", "Buy", label_col="issuer",
-                       context=plural(len(legs), "bond"),
+    render_sub_header("Buy")
+    render_table_panel(pd.DataFrame(legs), f"pick-legs-{r.account}", label_col="issuer",
+                       context=f"{r.account} · {plural(len(legs), 'bond')} · {fmt_inr(r.amount)} of face",
                        col_labels={"issuer": "Issuer", "isin": "ISIN", "amount": "Face", "units": "Units",
-                                   "ledger": "In ledger", "kind": "Kind",
-                                   "rating": "Rating", "price": "Price %", "yield": "Yield %", "coupon": "Coupon %",
-                                   "ely": "ELY %", "cost": "Cost", "stock": "Stock", "substitute": "Substitute"},
-                       col_format={"amount": fmt_inr, "cost": fmt_inr, "stock": fmt_inr})
+                                   "ledger": "In ledger", "kind": "Kind", "rating": "Rating", "price": "Price",
+                                   "yield": "Yield", "coupon": "Coupon", "ely": "ELY", "cost": "Cost",
+                                   "stock": "Stock", "substitute": "Substitute"},
+                       col_format={"amount": fmt_inr, "cost": fmt_inr, "stock": fmt_inr, "price": fmt_price,
+                                   "yield": fmt_points, "coupon": fmt_points, "ely": fmt_points})
     full_f = pk._full(pk.before, e.after)
     full_a = pk._full(pk.acc_before, e.acc_after)
     rows = []
-    for label, get in (("Coupon %", lambda m: m["coupon"]), ("Yield %", lambda m: m["yield"]), ("ELY %", lambda m: m["ely"]),
-                       ("A- or better %", lambda m: m["anchor"]), (f"{p['min_rating']} and below %", lambda m: m["low"]),
-                       ("Average life (yrs)", lambda m: m["life"])):
-        rows.append({"metric": label, "fam_before": get(pk.before), "fam_after": get(full_f),
-                     "acc_before": get(pk.acc_before), "acc_after": get(full_a)})
+    for label, get, fm in (("Coupon", lambda m: m["coupon"], fmt_points), ("Yield", lambda m: m["yield"], fmt_points),
+                           ("ELY", lambda m: m["ely"], fmt_points), ("A- or better", lambda m: m["anchor"], fmt_points),
+                           (f"{p['min_rating']} and below", lambda m: m["low"], fmt_points),
+                           ("Average life", lambda m: m["life"], fmt_years)):
+        rows.append({"metric": label, **{k: fm(get(m)) for k, m in (("fam_before", pk.before), ("fam_after", full_f),
+                                                                     ("acc_before", pk.acc_before),
+                                                                     ("acc_after", full_a))}})
     for i, (lo, hi) in enumerate(p["buckets"]):
-        rows.append({"metric": f"{lo}–{hi} months %", "fam_before": pk.before["buckets"][i],
-                     "fam_after": full_f["buckets"][i], "acc_before": pk.acc_before["buckets"][i],
-                     "acc_after": full_a["buckets"][i]})
+        rows.append({"metric": f"{lo}–{hi} months", **{k: fmt_points(m["buckets"][i]) for k, m in
+                                                       (("fam_before", pk.before), ("fam_after", full_f),
+                                                        ("acc_before", pk.acc_before), ("acc_after", full_a))}})
     for c, _ in e.legs:
-        rows.append({"metric": f"{c.issuer} %", "fam_before": pk.before["issuer"].get(c.issuer, 0.0),
-                     "fam_after": full_f["issuer"].get(c.issuer, 0.0),
-                     "acc_before": pk.acc_before["issuer"].get(c.issuer, 0.0),
-                     "acc_after": full_a["issuer"].get(c.issuer, 0.0)})
-    render_table_panel(pd.DataFrame(rows), f"pick-ba-{r.account}", "Before and after", label_col="metric",
-                       context="family · account",
-                       col_labels={"metric": "Metric", "fam_before": "Family before", "fam_after": "Family after",
+        rows.append({"metric": c.issuer, **{k: fmt_points(m["issuer"].get(c.issuer, 0.0)) for k, m in
+                                            (("fam_before", pk.before), ("fam_after", full_f),
+                                             ("acc_before", pk.acc_before), ("acc_after", full_a))}})
+    render_sub_header("Before and after")
+    render_table_panel(pd.DataFrame(rows), f"pick-ba-{r.account}", label_col="metric",
+                       context=f"FAMILY · {r.account} · shares of face; issuers last",
+                       col_labels={"metric": "Measure", "fam_before": "Family before", "fam_after": "Family after",
                                    "acc_before": f"{r.account} before", "acc_after": f"{r.account} after"})
     bends = [{"order": o, "target": n, "bend": b} for o, bs in sorted(e.bends.items()) for n, b in bs]
     if bends:
-        render_table_panel(pd.DataFrame(bends), f"pick-bends-{r.account}", "Bends", label_col="target",
-                           context="miss over the target's band; order 1 bends first",
-                           col_labels={"order": "Order", "target": "Target", "bend": "Bend"})
-    render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
-                "from the ISIN), then each buy is recorded under Operations · Record Transaction once it settles.")
-    _ruled(r)
+        render_sub_header("Bends")
+        render_table_panel(pd.DataFrame(bends), f"pick-bends-{r.account}", label_col="target",
+                           context=f"{r.account} · {plural(len(bends), 'target')} · order 1 bends first",
+                           col_labels={"order": "Order", "target": "Target", "bend": "Missed by"},
+                           col_format={"bend": lambda v: f"{v:.2f} pts"})
 
 
 def _ruled(r: "policy.PickResult") -> None:
     if not r.ruled_out:
         return
     t = pd.DataFrame([{"issuer": c.issuer, "isin": c.isin, "yield": c.yld, "why": why} for c, why in r.ruled_out])
-    t = t.sort_values("yield", ascending=False)
-    render_table_panel(t, f"pick-ruled-{r.account}", "Left out", label_col="issuer",
-                       context=f"{plural(len(t), 'offer')} failing a bond or issuer check",
-                       col_labels={"issuer": "Issuer", "isin": "ISIN", "yield": "Yield %", "why": "Why"})
+    t = t.sort_values("yield", ascending=False).reset_index(drop=True)
+    render_section_header("Left Out", f"{plural(len(t), 'offer')} failed a bond or issuer check, so no pick could "
+                          "use them; highest yield first.", icon="list")
+    render_table_panel(t, "pick-ruled", label_col="issuer",
+                       context=f"LEFT OUT · {plural(len(t), 'offer')} · highest yield first",
+                       col_labels={"issuer": "Issuer", "isin": "ISIN", "yield": "Yield", "why": "Why"},
+                       col_format={"yield": fmt_points})

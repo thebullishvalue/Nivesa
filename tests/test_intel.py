@@ -339,3 +339,38 @@ def test_options_ahead_and_watch_reasons(intel_db):
     assert o["date"].astype(str).tolist() == [soon, later] and o["source"].tolist() == ["NSDL", "NSDL · SMEST"]
     assert any("call date" in r for r in intel.watch_reasons(df)["b1"])
     assert any("call" in n["title"] for n in intel.notices(df))
+
+
+def test_lookup_fills_the_form_from_the_collected_page_and_flags_nsdl(intel_db):
+    """3.13.0: data first — every field SMEST's page gives is mapped to the form's own options; where NSDL's
+    record disagrees, the lookup says so."""
+    from core import intel
+    intel_db.execute("INSERT INTO bond (isin, legal, coupon, frequency, secured, face, issue_date, maturities, calls, "
+                     "puts, guarantee, issue_size, sector, mode, day_count, listing, next_ip, updated) "
+                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                     ("INE000X07011", "Sample Finvest Limited", 11.5, "Monthly", "Senior Secured", 1000.0,
+                      "2025-06-21", json.dumps([["2027-06-21", 50.0], ["2028-06-21", 50.0]]), "[]",
+                      json.dumps(["2027-06-21"]), "Non-Guaranteed", "25 Crs.", "NBFC", "Private Placement",
+                      "Actual/Actual", "BSE", "2027-01-31", TODAY))
+    intel_db.execute("INSERT INTO instrument (isin, company, coupon, frequency, maturity, put_call, defaulted, file_date, "
+                     "last_seen) VALUES (?,?,?,?,?,?,?,?,?)",
+                     ("INE000X07011", "SAMPLE", 11.5, "Monthly", "2029-06-21", "Put: 21/06/2028; Call: NA", 0,
+                      "2026-12-23", TODAY))
+    intel_db.commit()
+    got = intel.lookup_isin("ine000x07011", live_fetch=False)
+    assert got["issuer"] == "SAMPLE FINVEST" and got["frequency"] == "Monthly" and got["face"] == 1000.0
+    assert got["maturity"] == "2028-06-21" and got["schedule"] == [("2027-06-21", 500.0), ("2028-06-21", 500.0)]
+    assert got["day_count"] == "Actual/Actual" and got["listing"] == "BSE" and got["interest_day"] == 31
+    assert got["notes"] == "Senior Secured; issue size 25 Crs.; Private Placement"     # no "Non-Guaranteed by"
+    assert got["source"].startswith("SMEST, as collected")
+    assert got["conflicts"] == ["NSDL's record gives maturity 2029-06-21; SMEST's date is a put or call date"]
+    assert intel.lookup_isin("INE999Z07011", live_fetch=False) is None
+
+
+def test_every_date_reads_one_way():
+    from core.formatting import fmt_points, fmt_price, fmt_years, nice_dates
+    assert nice_dates("Infomerics, 2026-12-14: loss of -11.59 Cr; FY 2024-2025") == \
+        "Infomerics, 14 Dec 2026: loss of −11.59 Cr; FY 2024-2025"
+    assert nice_dates("INE0IID07744 · 2026-13-40") == "INE0IID07744 · 2026-13-40"
+    assert fmt_points(11.937) == "11.94%" and fmt_points(-0.001) == "0.00%" and fmt_points(None) == "—"
+    assert fmt_price(98.8095) == "98.81" and fmt_years(2.245) == "2.25y"

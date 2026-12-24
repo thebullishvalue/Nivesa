@@ -32,7 +32,7 @@ def _tracking_form(since) -> None:
     with st.form("coupon_tracking"):
         c1, c2 = st.columns([2, 1], gap="small", vertical_alignment="bottom")   # 3.9.1: the button on the field's line
         with c1:
-            d = st.date_input("Track Coupons From", value=since or date.today().replace(day=1),
+            d = st.date_input("Track Coupons From", format="DD/MM/YYYY", value=since or date.today().replace(day=1),
                               max_value=date.today() + timedelta(days=366),
                               help="Coupons dated from this day on are expected to be confirmed; earlier ones "
                                    "are left alone. Pick the date your statements are checked up to, or a "
@@ -102,7 +102,14 @@ def render_coupons_page() -> None:
     late = cs[cs["status"] == "late"] if not cs.empty else cs
     due = cs[cs["status"] == "due"] if not cs.empty else cs
     done = cs[cs["status"] == "received"] if not cs.empty else cs
-    answer = (f"Since {since:%d %b %Y} the book projects {plural(len(cs), 'coupon')} · "
+    from datetime import date as _date
+    if since > _date.today():
+        answer = (f"Tracking starts on {since:%d %b %Y}: from then each projected coupon waits here for your "
+                  f"confirmation, and one unconfirmed {GRACE_DAYS} days after its date is flagged as late. Nothing "
+                  "to confirm before then; move the date below to start sooner.")
+    else:
+        answer = None
+    answer = answer or (f"Since {since:%d %b %Y} the book projects {plural(len(cs), 'coupon')} · "
               f"{fmt_inr(cs['amount'].sum() if not cs.empty else 0)}: {len(done)} confirmed, "
               f"{len(late)} late, {len(due)} inside the {GRACE_DAYS}-day grace.")
     render_section_header(title, answer, icon="check-circle", accent="emerald")
@@ -139,7 +146,7 @@ def render_coupons_page() -> None:
             pick = st.multiselect("Coupons to Confirm", list(opts), placeholder="Choose the coupons that arrived…")
             c1, c2 = st.columns([1, 2], gap="small")
             with c1:
-                got = st.date_input("Received On", value=None, max_value=date.today(),
+                got = st.date_input("Received On", format="DD/MM/YYYY", value=None, max_value=date.today(),
                                     help="Leave empty to record each on its own date.")
             with c2:
                 every_late = st.checkbox(f"Confirm every late coupon ({len(late)}) at its projected amount")
@@ -159,7 +166,7 @@ def render_coupons_page() -> None:
             with c2:
                 amt = st.number_input("Amount Received", min_value=0.0, format="%.2f", value=None)
             with c3:
-                when = st.date_input("Received", value=None, max_value=date.today())
+                when = st.date_input("Received", format="DD/MM/YYYY", value=None, max_value=date.today())
             if st.form_submit_button("Confirm with this amount"):
                 if one is None or amt is None:
                     form_error("Choose the coupon and enter the amount received.")

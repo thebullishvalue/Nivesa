@@ -54,7 +54,8 @@ def render_import_page() -> None:
     with st.container(key="filterbar"):
         c1, c2 = st.columns([1, 3], gap="small")
         with c1:
-            acct = st.selectbox("Statement Account", ACCOUNTS, index=None, placeholder="Whose statement?")
+            acct = st.selectbox("Account", ACCOUNTS, index=None, placeholder="Whose statement?", key="imp_acct",
+                                help="The account the platform statement belongs to.")
         with c2:
             up = st.file_uploader("Statement File", type=["xlsx", "xls", "csv"],
                                   help="The platform's Cashflow View All export, or a GoldenPi cashflow CSV.")

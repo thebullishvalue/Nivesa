@@ -213,3 +213,11 @@ def test_findings_flag_a_broken_limit():
     book = _book() + [H("A", "BIG", 8e5, 12, 12, "BBB", 3.0)]
     rows = policy.findings(policy.monitor(book, P, {}, TODAY), P)
     assert any(r["item"] == "BIG" and r["status"] == "Broken" and r["scope"] == "Family" for r in rows)
+
+
+def test_policy_numbers_form_covers_every_single_number():
+    """3.13.0: every number of the policy that is a single figure has a labelled field; only the tables stay
+    JSON."""
+    from ui.pages import page_policy
+    scalars = {k for k, v in policy.DEFAULTS.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    assert page_policy._IN_FORM == scalars

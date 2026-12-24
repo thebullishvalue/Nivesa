@@ -134,7 +134,7 @@ def test_every_page_renders_under_the_shell(apptest):
         assert "premium-header" not in md, title           # masthead only on cold start
     _goto(at, "overview")
     md = _md(at)
-    for label in ("Total Invested (Cost)", "Portfolio Yield (WA)", "Annual Coupon Income", "Weighted Duration",
+    for label in ("Total Invested (Cost)", "Yield to Cost (WA)", "Annual Coupon Income", "Weighted Duration",
                   "Positions"):
         assert f">{label}<" in md, label
     from core.config import VERSION

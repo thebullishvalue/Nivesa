@@ -69,12 +69,13 @@ def _filters(secs: pd.DataFrame) -> tuple[str, str, str]:
         f1, f2, f3 = st.columns(3, gap="small")
         with f1:
             type_opts = ['All'] + sorted(secs['bond_type'].dropna().unique().tolist())
-            sm_type = st.selectbox("Bond Type", type_opts, key="sm_type")
+            sm_type = st.selectbox("Bond Type", type_opts, key="sm_type", help="One bond type; All shows every one.")
         with f2:
             rating_opts = ['All'] + sorted(secs['credit_rating'].dropna().unique().tolist())
-            sm_rating = st.selectbox("Credit Rating", rating_opts, key="sm_rating")
+            sm_rating = st.selectbox("Credit Rating", rating_opts, key="sm_rating", help="The rating as entered with the bond.")
         with f3:
-            sm_search = st.text_input("Search", key="sm_search", placeholder="Filter by issuer name…")
+            sm_search = st.text_input("Search", key="sm_search", placeholder="Filter by issuer name…",
+                                      help="Part of an issuer name.")
     return sm_type, sm_rating, sm_search
 
 

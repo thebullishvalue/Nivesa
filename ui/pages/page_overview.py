@@ -47,7 +47,7 @@ def overview_kpis(totals: dict) -> list[dict]:
         {"label": "Total Invested (Cost)", "value": fmt_inr_short(totals['Total Cost Basis']),
          "subtext": f"Face value {fmt_inr_short(totals['Total Face Value'])}", "color_class": "neutral",
          "tooltip": TOOLTIPS["cost"]},
-        {"label": "Portfolio Yield (WA)", "value": fmt_pct(wytc) if wytc > 0 else "—",
+        {"label": "Yield to Cost (WA)", "value": fmt_pct(wytc) if wytc > 0 else "—",
          "subtext": f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])}" if wytc > 0
          else f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])} · no solvable yield",
          "color_class": "accent", "tooltip": TOOLTIPS["yield"]},

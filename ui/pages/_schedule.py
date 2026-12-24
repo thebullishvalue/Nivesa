@@ -92,7 +92,8 @@ INTEREST_DAYS = ["Maturity date's day"] + [f"{d}{'st' if d in (1, 21) else 'nd' 
 def interest_day_field(key: str, current: "int | None" = None) -> "int | None":
     """The bond's interest day, drawn inside the caller's form; None = the maturity date's day."""
     idx = 0 if current is None else (31 if int(current) >= 31 else int(current))
-    pick = st.selectbox("Interest paid on", INTEREST_DAYS, index=idx, key=f"{key}_day",
+    pick = st.selectbox("Interest paid on", INTEREST_DAYS, key=f"{key}_day",
+                        **({} if f"{key}_day" in st.session_state else {"index": idx}),
                         help="The day of the month the bond pays its interest. Many NCDs pay on the 1st or at "
                              "month-end and make a last, shorter payment at maturity; most pay on the maturity "
                              "date's day. Interest is counted by actual days, on the bond's day count.")
@@ -114,7 +115,7 @@ def schedule_fields(key: str, *, lines: str = "", source: str = "") -> dict:
     with q1:
         quick = st.checkbox("Fill equal instalments instead", key=f"{key}_quick")
     with q2:
-        first = st.date_input("First instalment", value=None, key=f"{key}_first")
+        first = st.date_input("First instalment", format="DD/MM/YYYY", value=None, key=f"{key}_first")
     with q3:
         every = st.selectbox("Every", list(_EVERY), index=1, key=f"{key}_every")
     with q4:

@@ -14,25 +14,66 @@ into a drop-down: messages and caveats appear in the notice rail under the comma
 **The shell, on every page:** a tape of the next projected coupon and principal payments → the
 command bar (the book, its cost, weighted yield to cost, duration, positions, as-of, and a chip:
 CURRENT, or how many bonds have matured without their redemption recorded) → the notice rail
-(form results, positions maturing within 30 days, matured-but-unredeemed bonds) → the page.
-**The rail** holds the pages and the controls: Session (Refresh, and Sign out when a password is set) →
-Appearance, pinned to the rail's foot on a desktop at least 1000px tall and the rail's last item elsewhere
-(twelve pages and the Session block stand about 925px). The book itself is on every page's command bar.
+(form results, positions maturing within 30 days, matured-but-unredeemed bonds, calls and puts within
+30 days, a collector that has not run) → the page. **The rail** holds the pages and the controls:
+Session (Refresh, and Sign out when a password is set) → Appearance.
+
+### How every page reads (3.13.0)
+
+One set of rules, applied on every page, so a reader learns the app once:
+
+1. **Question, then answer.** A page that reads the book is titled by its question (*Maturity — When
+   Does Capital Come Back?*); a page that changes it is titled by its action (*Record Transaction*). The
+   line under the title is the answer, in the book's own figures, not a description of the page.
+2. **Glance, then evidence.** The cards give the few numbers to take away; each section below has a
+   header with its own answer, then its table or chart. A panel never repeats the header above it: its
+   context line reads SCOPE · count · order (`ALL ACCOUNTS · 84 positions · largest cost first`).
+3. **Rules and sources last.** How a figure is worked out, and which source it came from, is the note
+   at the foot of the section — never in the way of the answer.
+4. **One way to write a number.** Rupees in full in tables and wherever they are checked against a
+   document (tax, coupons, a contract note); short (₹3.08 Cr, ₹82.45 L) on cards and in sentences.
+   A percentage carries its % in the cell, never in the header; a price is per 100 of face (98.81);
+   years read 2.10y; a missing figure reads —; a negative figure carries the typographic minus.
+5. **One way to write a date.** 24 Dec 2026 — in tables, cards, sentences and notices alike, a date
+   carried through from a source included.
+6. **Colour carries meaning.** Green is good or income, amber is caution, red is broken or a loss,
+   blue is the system's voice; nothing is coloured for decoration.
+7. **Data first, the hand second.** A field a source publishes is filled from it and named with its
+   source; the hand corrects it and enters what no source gives. A source never changes the ledger by
+   itself: Terms Check and What the Sources Hold show the differences, and the user decides.
+8. **Every input explains itself** — its unit, and what happens on save — in its help.
+9. **Account filters** sit in a strip directly above the table or chart they filter; the cards above
+   count the whole book.
+10. **Numbers before prose in a table.** Name and identifier first, then the figures, then the long text
+    (why, what fails, notes) at the right, so a wide sentence never pushes the figures out of view.
+
+### The pages
 
 | Section | Page | What it answers |
 |---|---|---|
-| — | **Overview** | What do we hold, and what does it earn? Cost, yield, coupon income, duration and composition; capital allocation by account; where the book sits by maturity. |
+| — | **Overview** | What do we hold, and what does it earn? Cost, yield, income, duration; what needs attention; capital by account; where the book sits by maturity. |
 | Analytics | **Positions** | What exactly do we hold? Every position, with export. |
-| | **Cashflows** | What comes in, and when? Future coupons and principal, month by month (the window looks forward), and every payment in the next twelve months — with the last twelve months above it, dimmed, one scroll up. |
-| | **Maturity** | When does capital come back? Principal by when it is repaid (instalments on their own dates), average life against final maturity, and every bond by final maturity. |
-| | **Issuers** | Where is the book concentrated? Issuer weights (amber at 5% of cost, red at 10%) and issuer detail. |
-| Operations | **Record Transaction** | Buy, Sell, Interest Receipt, Principal Repayment. |
-| | **Ledger** | Every transaction, filtered and windowed, with CSV and Excel export. |
-| | **Securities** | The securities master, with export. |
-| | **Add Security** · **Edit Security** · **Edit Transaction** | Maintain the master and correct the ledger. Both security forms take the bond's **repayment schedule**. |
-| | **Audit Trail** | Who changed what? Every add, edit and delete, newest first, with CSV export. |
-
-Account filters sit in a strip directly above the table or chart they filter.
+| | **Cashflows** | What comes in, and when? Coupons and principal month by month, and every payment in the next twelve months. |
+| | **Maturity** | When does capital come back? The ladder, every bond by final maturity, call and put dates ahead, and the cash each account gets back. |
+| | **Issuers** | Where is the book concentrated? Issuer and group weights, credit quality and sectors. |
+| | **Market Value** | What would the book fetch? Each position at the newest platform price. |
+| | **Tax Report** | Interest, TDS and gains by financial year. |
+| Watch | **Watch List** | What needs attention? Every bond meeting a watch reason — from the book and from the sources — what changed, and whether each source answered. |
+| | **Ratings** | What is each bond rated today? The rating in use, where it comes from, and an override. |
+| | **Issuer Health** | Are the issuers still sound? Each held issuer's SMEST report against the policy's checks. |
+| | **Terms Check** | Does the ledger match NSDL? Each difference, for review. |
+| Invest | **Pick** | With ₹X for an account, what to buy under the policy, and the book before and after. |
+| | **Candidates** | What could we buy today? Every monthly SMEST offer against every check. |
+| | **Policy Monitor** | Is the book within policy? Every limit and target, and the policy's numbers. |
+| Operations | **Record Transaction** | A buy, sale or principal repayment, with the day's SMEST offer for reference. |
+| | **Add Security** | A new bond, filled from its ISIN (SMEST) and checked by hand. |
+| | **Import Statement** | A platform's cashflow statement, checked against the book before it is applied. |
+| | **Coupons** | Which coupons arrived, and which are late. |
+| Records | **Ledger** | Every transaction, filtered, with CSV and Excel export. |
+| | **Edit Transaction** | Correct or delete one entry. |
+| | **Securities** | The master, with the rating entered and the rating in use. |
+| | **Edit Security** | Correct a bond's terms, beside what SMEST and NSDL hold. |
+| | **Audit Trail** | Who changed what, newest first. |
 
 ## Database Schema
 

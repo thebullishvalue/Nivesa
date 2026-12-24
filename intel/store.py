@@ -61,7 +61,8 @@ _TABLES = (
     """CREATE TABLE IF NOT EXISTS bond (
         isin TEXT PRIMARY KEY, legal TEXT, issuer_uuid TEXT, coupon REAL, frequency TEXT, secured TEXT,
         face REAL, issue_date TEXT, im INTEGER, rationale INTEGER, maturities TEXT, calls TEXT, puts TEXT,
-        guarantee TEXT, issue_size TEXT, sector TEXT, mode TEXT, updated TEXT)""",
+        guarantee TEXT, issue_size TEXT, sector TEXT, mode TEXT, updated TEXT,
+        day_count TEXT, listing TEXT, next_ip TEXT, guarantor TEXT, security_name TEXT)""",
     """CREATE TABLE IF NOT EXISTS issuer_report (
         uuid TEXT PRIMARY KEY, legal TEXT, payment_score TEXT, payment_text TEXT, pros TEXT, cons TEXT,
         about TEXT, holders TEXT, fetched TEXT)""",
@@ -98,6 +99,11 @@ def connect(path: str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     for t in _TABLES:
         conn.execute(t)
+    # 3.13.0: columns added to a table an older run created
+    have = {r[1] for r in conn.execute("PRAGMA table_info(bond)")}
+    for col in ("day_count", "listing", "next_ip", "guarantor", "security_name"):
+        if col not in have:
+            conn.execute(f"ALTER TABLE bond ADD COLUMN {col} TEXT")
     conn.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('schema', ?)", (str(SCHEMA),))
     conn.commit()
     return conn

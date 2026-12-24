@@ -556,6 +556,9 @@ def test_write_path_matches_the_original(case, tmp_path, monkeypatch):
         runs[which] = steps
     for i, ((o_out, o_db), (n_out, n_db)) in enumerate(zip(runs["original"], runs["new"])):
         where = f"{case.name} · step {i + 1}"
+        # 3.13.0: every date the app shows reads 14 Jan 2026; the original's ISO dates are read the same way
+        from core.formatting import nice_dates
+        o_out = {k: [nice_dates(m) for m in v] for k, v in o_out.items()}
         assert n_out == o_out, (where, "what the user is told differs", o_out, n_out)
         assert n_db.keys() == o_db.keys(), (where, sorted(n_db.keys() ^ o_db.keys()))
         for t in o_db:

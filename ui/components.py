@@ -45,6 +45,11 @@ from streamlit.components.v1 import html as _components_html
 #  ESCAPING + NUMBER FORMATTING
 # ═══════════════════════════════════════════════════════════════════════
 
+def _nice(text: str) -> str:
+    from core.formatting import nice_dates
+    return nice_dates(text)
+
+
 def esc(x) -> str:
     """HTML-escape ANY data/user string before it reaches ``unsafe_allow_html``."""
     return html_mod.escape("" if x is None else str(x), quote=True)
@@ -249,7 +254,8 @@ def render_section_header(
     # could not be placed and fell back to flowing under the title with its
     # own margin. That is the gap that made the subtitle read as a detached
     # paragraph.
-    desc_html = f'<div class="desc">{html_mod.escape(description)}</div>' if description else ""
+    from core.formatting import nice_dates
+    desc_html = f'<div class="desc">{html_mod.escape(nice_dates(description))}</div>' if description else ""
     st.markdown(
         f'<div class="{hdr_class}">'
         f'<div class="{icon_class}">{svg}</div>'
@@ -299,8 +305,9 @@ def render_note(text: str) -> None:
 
     Escapes its text (Tattva 2.8.0 did not; Nivesa notes carry data).
     """
+    from core.formatting import nice_dates
     st.markdown(
-        f'<div class="control-hint">{html_mod.escape(str(text))}</div>',
+        f'<div class="control-hint">{html_mod.escape(nice_dates(str(text)))}</div>',
         unsafe_allow_html=True,
     )
 
@@ -339,7 +346,8 @@ def render_panel_header(
     if title:
         left += f'<span class="ph-title">{html_mod.escape(title)}</span>'
     if context:
-        left += f'<span class="ph-context">{html_mod.escape(context)}</span>'
+        from core.formatting import nice_dates
+        left += f'<span class="ph-context">{html_mod.escape(nice_dates(context))}</span>'
     right = ""
     if meta:
         right += f'<span>{html_mod.escape(meta)}</span>'
@@ -388,7 +396,8 @@ def panel(
             render_panel_header(title, context=context, meta=meta, chip=chip)
         yield
         if footer:
-            st.markdown(f'<div class="panel-foot">{footer}</div>', unsafe_allow_html=True)
+            from core.formatting import nice_dates
+            st.markdown(f'<div class="panel-foot">{nice_dates(footer)}</div>', unsafe_allow_html=True)
 
 
 def default_chart_context(units: str = "", windowed: bool = True) -> str:
@@ -613,10 +622,11 @@ def render_kpi_strip(items: list[dict], *, max_cols: int = 5, key: str = "kpi-st
             cols = st.columns(len(row), gap="small")
             for c, item in zip(cols, row):
                 with c:
+                    from core.formatting import nice_dates
                     render_metric_card(
                         label=item.get("label", ""),
-                        value=item.get("value", ""),
-                        subtext=item.get("subtext", ""),
+                        value=nice_dates(item.get("value", "")),
+                        subtext=nice_dates(item.get("subtext", "")),
                         color_class=item.get("color_class", "neutral"),
                         tooltip=item.get("tooltip", ""),
                         icon=item.get("icon", ""),
@@ -758,7 +768,7 @@ def render_notice_rail(notices: "list[dict] | None") -> None:
     rows = "".join(
         f'<div class="notice {html_mod.escape(n.get("kind", "info"))}">'
         f'<div class="n-title">{html_mod.escape(n.get("title", ""))}</div>'
-        f'<div class="n-body">{html_mod.escape(str(n.get("body", "")))}</div>'
+        f'<div class="n-body">{html_mod.escape(_nice(str(n.get("body", ""))))}</div>'
         f'</div>'
         for n in notices
     )
@@ -972,7 +982,8 @@ def _fmt_cell(value, precision: int) -> str:
             return "—"
     except (TypeError, ValueError):
         pass
-    return _SIGNED.sub("\u2212", html_mod.escape(str(value)))
+    from core.formatting import nice_dates
+    return _SIGNED.sub("\u2212", html_mod.escape(nice_dates(str(value))))
 
 
 _SIGNED = _re.compile(r"(?<![\w.])-(?=\d)")     # a hyphen-minus that signs a number

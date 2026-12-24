@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.13.0] — 2026-12-24
+
+UX audit: every table, chart, card and form checked against one set of rules, now written down in
+docs/GUIDE.md ("How every page reads"), and applied.
+
+### Changed
+- **One way to write a date:** 24 Dec 2026 in tables, cards, sentences, panel contexts and notices,
+  including dates carried through from a source (an agency's action date, NSDL's file date). Date pickers
+  read day first.
+- **One way to write a number:** percentages carry their % in the cell (Candidates, Pick, Policy Monitor,
+  Market Value printed bare floats under "Yield %" headers); prices per 100 of face to two places; years
+  as 2.10y; the typographic minus in prose too; short rupees on cards (Market Value, Watch List, Pick).
+- **Watch, Invest and Market Value pages read like the analytics pages:** the page's question as its
+  title, an answer in the book's figures under it, then sections with their own answers; panels carry
+  SCOPE · count · order and no repeated title.
+- **Ratings table** from 14 columns to 10: the rating in use and the agency it comes from, what was
+  entered, every agency with its date, withdrawals and newer actions in one Notes column.
+- **Pick:** the stale "largest first" note replaced (every order of accounts is tried); the before-and-
+  after table formatted per row (% and years); bends in points; the left-out offers listed once, not per
+  account; the floor colour follows the floor.
+- **Policy numbers** are a labelled form by POLICY.md section, with POLICY.md's value in each field's
+  help; only the tables (rating limits, haircuts, buckets, weights) stay JSON; "Back to POLICY.md".
+- **Long text columns last** in Candidates and Issuer Health, so the figures stay in view.
+- Overview's yield card is "Yield to Cost (WA)", as on Positions; Maturity's bucket column is "Bucket".
+- Coupons says when tracking has not started yet, instead of "projects 0 coupons".
+- Edit Transaction no longer shows the entry's internal id.
+
+### Added
+- **Add Security fills from SMEST first** (read now; the collector's copy when SMEST cannot be reached):
+  also day count, listing, interest day, rating status and notes (security, guarantee, issue size). The
+  issuer takes the ledger's spelling when already held. A note lists every field filled and its source;
+  a warning names any field where NSDL's record disagrees (a maturity that is really a put date).
+- Record Transaction's SMEST reference shows the price per bond as well as per 100.
+- Help on every input that had none (filters, Pick amounts, Units, Price, override form).
+- The collector keeps SMEST's day count, exchange, next interest date, guarantor and security name.
+
+---
+
 ## [3.12.0] — 2026-12-24
 
 System audit. The data layer reaches the operations pages; the rail follows the work.

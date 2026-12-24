@@ -78,7 +78,7 @@ def render_edit_security_page():
         c1, c2 = st.columns(2, gap="small")
         with c1:
             issuer = st.text_input("Issuer", value=sec['issuer'])
-            mat = st.date_input("Maturity", value=pd.to_datetime(sec['maturity_date']).date())
+            mat = st.date_input("Maturity", format="DD/MM/YYYY", value=pd.to_datetime(sec['maturity_date']).date())
             freq = st.selectbox("Frequency", FREQUENCIES, index=FREQUENCIES.index(sec['frequency']))
         with c2:
             cpn = st.number_input("Coupon (%)", 0.0, 100.0, step=0.01, format="%.2f", value=sec['coupon_rate'] * 100)
@@ -112,7 +112,7 @@ def render_edit_security_page():
                 index=_safe_index(listing_opts, meta['listing'] if meta is not None else None),
             )
             meta_idate = pd.to_datetime(meta['issue_date']).date() if meta is not None and pd.notna(meta['issue_date']) else None
-            idate = st.date_input("Issue Date", value=meta_idate)
+            idate = st.date_input("Issue Date", format="DD/MM/YYYY", value=meta_idate)
             dc = st.selectbox(
                 "Day Count", DAY_COUNT_CONVENTIONS,
                 index=_safe_index(DAY_COUNT_CONVENTIONS, meta['day_count'] if meta is not None else None),

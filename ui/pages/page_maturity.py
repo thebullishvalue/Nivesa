@@ -140,7 +140,7 @@ def _ladder_figure(buckets):
 
 #: The ladder table: 2.8.0's seven columns.
 _COLS = (
-    ("mb", "Final maturity", None),
+    ("mb", "Bucket", None),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("account", "Acct", None),

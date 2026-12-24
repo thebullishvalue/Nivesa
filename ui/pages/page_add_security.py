@@ -28,7 +28,7 @@ from ui.pages._schedule import interest_day_field, schedule_fields, schedule_row
 
 def render_add_security_page():
     """Operations · Add Security — register a bond in the master before it can be transacted."""
-    render_section_header("Add Security", "Register a bond in the securities master before recording a transaction against it. Coupon is entered in percent; face value is per bond, as issued.", icon="cube", accent="cyan")
+    render_section_header("Add Security", "Register a bond in the securities master before recording a transaction against it. Start from its ISIN: the terms SMEST publishes fill the form, and you check them against the term sheet; anything a source does not give is entered by hand.", icon="cube", accent="cyan")
 
     dflt = _book_defaults()
     _fill_from_isin()
@@ -37,7 +37,7 @@ def render_add_security_page():
         with c1:
             issuer = st.text_input("Issuer Name", **_kw("add_issuer"))
             isin = st.text_input("ISIN", **_kw("add_isin"))
-            mat = st.date_input("Maturity Date", **_kw("add_mat"))
+            mat = st.date_input("Maturity Date", format="DD/MM/YYYY", **_kw("add_mat"))
             freq = st.selectbox("Coupon Frequency", FREQUENCIES,
                                 **_kw("add_freq", index=_at(FREQUENCIES, dflt.get("frequency"))))
         with c2:
@@ -48,21 +48,22 @@ def render_add_security_page():
                                       "repaid. Instalments in the schedule below that have already fallen due "
                                       "are taken off it when the bond is added.")
             btype = st.selectbox("Bond Type", BOND_TYPES, index=_at(BOND_TYPES, dflt.get("bond_type")))
-            cr = st.selectbox("Credit Rating", CREDIT_RATINGS, **_kw("add_cr"),
+            cr = st.selectbox("Credit Rating", CREDIT_RATINGS,
+                              **_kw("add_cr", index=_at(CREDIT_RATINGS, "Unrated")),
                               help="Kept as the fallback: once the collector sees the bond, the rating in use is "
                                    "the live one (Watch · Ratings).")
 
         c3, c4 = st.columns(2, gap="small")
         with c3:
-            status = rating_status_field(None)
+            status = rating_status_field(None, key="add_status")
             sector = st.text_input("Sector", **_kw("add_sector", value=dflt.get("sector") or "Financials"))
-            listing = st.selectbox("Listing", LISTINGS, index=_at(LISTINGS, dflt.get("listing")))
+            listing = st.selectbox("Listing", LISTINGS, **_kw("add_listing", index=_at(LISTINGS, dflt.get("listing"))))
         with c4:
-            idate = st.date_input("Issue Date", **_kw("add_idate", value=None))
+            idate = st.date_input("Issue Date", format="DD/MM/YYYY", **_kw("add_idate", value=None))
             dc = st.selectbox("Day Count", DAY_COUNT_CONVENTIONS,
-                              index=_at(DAY_COUNT_CONVENTIONS, dflt.get("day_count") or "Actual/Actual"))
+                              **_kw("add_dc", index=_at(DAY_COUNT_CONVENTIONS, dflt.get("day_count") or "Actual/Actual")))
 
-        notes = st.text_area("Notes")
+        notes = st.text_area("Notes", **_kw("add_notes"))
 
         render_sub_header("Payment terms")
         cday = interest_day_field("add_sched")
@@ -125,7 +126,7 @@ LISTINGS = ["Unlisted", "NSE", "BSE", "Both"]
 
 #: The form's fields a lookup fills (3.12.0).
 _FILLED = ("add_issuer", "add_isin", "add_mat", "add_freq", "add_cpn", "add_fv", "add_cr", "add_idate", "add_sector",
-           "add_sched_lines", "add_sched_source")
+           "add_sched_lines", "add_sched_source", "add_status", "add_listing", "add_dc", "add_notes", "add_sched_day")
 
 
 def _kw(key: str, **default) -> dict:
@@ -139,7 +140,7 @@ def _fill_from_isin() -> None:
     from core import intel
     from core.validate import isin_problem, normalise_isin
     with st.container(key="filterbar"):
-        a, b = st.columns([3, 1], gap="small")
+        a, b = st.columns([3, 1], gap="small", vertical_alignment="bottom")
         with a:
             look = st.text_input("Fill from ISIN", key="add_lookup", placeholder="INE…",
                                  help="Reads the bond's terms from SMEST (only the ISIN is sent): issuer, coupon, "
@@ -147,6 +148,14 @@ def _fill_from_isin() -> None:
                                       "live rating. Check them against the term sheet before adding.")
         with b:
             go = st.button("Fill", key="add_lookup_go", width="stretch")
+    filled = st.session_state.get("add_filled")
+    if filled and not go:
+        from ui.components import render_note
+        render_note(f"Filled from {filled[0]} for {filled[1]}: {', '.join(filled[2])}. Check each against the term "
+                    "sheet before adding; a field not listed is yours to enter.")
+        if len(filled) > 3 and filled[3]:
+            from ui.notices import form_warning
+            form_warning("Sources disagree — " + "; ".join(filled[3]) + ". Use the term sheet's date.")
     if not go:
         return
     isin = normalise_isin(look or "")
@@ -155,7 +164,8 @@ def _fill_from_isin() -> None:
         return
     got = intel.lookup_isin(isin)
     if not got:
-        form_error(f"SMEST has no page for **{isin}**; enter its terms by hand.")
+        st.session_state.pop("add_filled", None)
+        form_error(f"SMEST has no page for **{isin}** (or could not be reached); enter its terms by hand.")
         return
     for k in _FILLED:
         st.session_state.pop(k, None)
@@ -179,14 +189,29 @@ def _fill_from_isin() -> None:
             pass
     if got.get("sector"):
         ss["add_sector"] = got["sector"]
+    from core.config import RATING_STATUSES
+    if got.get("rating_status") in RATING_STATUSES:
+        ss["add_status"] = got["rating_status"]
+    if got.get("listing") in LISTINGS:
+        ss["add_listing"] = got["listing"]
+    if got.get("day_count") in DAY_COUNT_CONVENTIONS:
+        ss["add_dc"] = got["day_count"]
+    if got.get("notes"):
+        ss["add_notes"] = got["notes"]
+    from ui.pages._schedule import INTEREST_DAYS
+    ss["add_sched_day"] = INTEREST_DAYS[got["interest_day"] or 0]
     if got.get("schedule"):
         ss["add_sched_lines"] = "\n".join(f"{d}, {a:g}" for d, a in got["schedule"])
         ss["add_sched_source"] = "SMEST repayment schedule"
+    names = {"add_issuer": "issuer", "add_mat": "maturity", "add_freq": "frequency", "add_cpn": "coupon",
+             "add_fv": "face", "add_cr": "rating", "add_idate": "issue date", "add_sector": "sector",
+             "add_sched_lines": "repayment schedule", "add_status": "rating status", "add_listing": "listing",
+             "add_dc": "day count", "add_notes": "notes", "add_sched_day": "interest day"}
+    ss["add_filled"] = (got["source"], isin, [n for k, n in names.items() if k in ss], got.get("conflicts") or [])
     opts = [f"call {d}" for d in got.get("calls") or []] + [f"put {d}" for d in got.get("puts") or []]
-    set_notification(f"Filled from {got['source']}: **{got['issuer']}** ({isin})."
-                     + (f" {len(got['schedule'])} instalments in the schedule." if got.get("schedule") else "")
-                     + (f" Options filed: {', '.join(opts)} (kept by the sources, not the ledger)." if opts else "")
-                     + " Check against the term sheet, then add.", "info")
+    if opts:
+        set_notification(f"**{got['issuer']}** ({isin}) has options filed: {', '.join(opts)}. The ledger counts it "
+                         "to maturity; the dates are listed on Maturity under Options Ahead once it is held.", "info")
     st.rerun()
 
 

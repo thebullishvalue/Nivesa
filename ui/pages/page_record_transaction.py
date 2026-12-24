@@ -72,7 +72,7 @@ def render_record_transaction_page():
         render_terms(security_terms(si))
         from core.intel import market_note
         isin = secs.loc[secs["bond_id"] == bid, "isin"].iloc[0]
-        if (note := market_note(isin)):
+        if (note := market_note(isin, float(si["face_value"] or 0))):
             render_note(note)
 
     # Account and date outside the form so changes trigger immediate rerun
@@ -86,7 +86,7 @@ def render_record_transaction_page():
         with sel_c2:
             account = st.selectbox("Account", ACCOUNTS, key="rec_acct")
         with sel_c3:
-            tdate = st.date_input("Date", max_value=date.today(), key="rec_date",
+            tdate = st.date_input("Date", format="DD/MM/YYYY", max_value=date.today(), key="rec_date",
                                   help="The settlement date: the day the bonds and the money changed hands "
                                        "(on a contract note, its settlement date, not the trade date).")
 
@@ -95,9 +95,12 @@ def render_record_transaction_page():
     if ttype in ["Buy", "Sell"]:
         u1, u2 = st.columns(2, gap="small")
         with u1:
-            units = st.number_input("Units", min_value=1, step=1, key="rec_units")
+            units = st.number_input("Units", min_value=1, step=1, key="rec_units",
+                                    help="The number of bonds, as on the contract note.")
         with u2:
-            price = st.number_input("Price", min_value=0.0, format="%.4f", key="rec_price")
+            price = st.number_input("Price", min_value=0.0, format="%.4f", key="rec_price",
+                                    help="Rupees per bond, clean (without accrued interest), as on the contract "
+                                         "note: a price of 100.73 per 100 of face on a ₹10,000 bond is ₹10,073.00.")
         amount = units * price
         render_note(f"Amount {fmt_inr(amount)}")
         # The same deal entered twice (a double click, a re-run of the same contract note) is caught here.
