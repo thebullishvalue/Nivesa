@@ -825,10 +825,11 @@ def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candid
                 fails[e.why] = fails.get(e.why, 0) + 1
             result = (evs, fails, short)
     evs, fails, short = result or ([], {}, [])
-    why = "; ".join(f"{w} ({n} sets)" for w, n in sorted(fails.items(), key=lambda x: -x[1])[:5])
+    tot = sum(fails.values())
+    why = "; ".join(f"{w} ({n:,} of {tot:,} sets)" for w, n in sorted(fails.items(), key=lambda x: -x[1])[:5])
     return PickResult(account, 0.0, None, [], pk, short, ruled, len(evs), {},
-                      "No set of bonds passes every rule" + (f": {why}." if why else
-                                                             ": no offer passes the bond and issuer checks."))
+                      (f"No set of bonds passes every rule. The reasons sets fail, most common first: {why}." if why
+                       else "No set of bonds passes every rule: no offer passes the bond and issuer checks."))
 
 
 def apply_pick(book: "list[Holding]", res: PickResult) -> "list[Holding]":

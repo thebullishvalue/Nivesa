@@ -404,7 +404,7 @@ def issuer_health(book: pd.DataFrame, p: dict) -> pd.DataFrame:
                      "payment": (rep or {}).get("payment_text") or "—",
                      "pros": ", ".join(json.loads((rep or {}).get("pros") or "[]")[:3]),
                      "cons": ", ".join(json.loads((rep or {}).get("cons") or "[]")[:3]),
-                     "checks": "Pass" if not fails else "Fail", "fails": "; ".join(f"{k}: {w}" for k, w in fails),
+                     "checks": ("No report" if not uuid else "Pass" if not fails else "Fail"), "fails": "; ".join(f"{k}: {w}" for k, w in fails),
                      "report_date": (rep or {}).get("fetched")})
     return pd.DataFrame(rows).sort_values(["checks", "face"], ascending=[True, False]).reset_index(drop=True)
 

@@ -144,7 +144,7 @@ def _ladder_figure(buckets):
 _COLS = (
     ("mb", "Bucket", None),
     ("maturity_date", "Maturity", None),
-    ("days_to_maturity", "Days left", lambda v: f"{int(v)}d"),
+    ("days_to_maturity", "Days left", lambda v: f"{int(v)}d" if v > 0 else "Due"),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("account", "Acct", None),

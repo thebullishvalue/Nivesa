@@ -304,11 +304,15 @@ def render_health_page() -> None:
         render_note("No held issuer has a report on SMEST yet.")
         return
     bad = h[h["checks"] == "Fail"]
-    nrep = int((~h["fails"].str.contains("not on SMEST", na=False)).sum())
+    nrep = int((h["checks"] != "No report").sum())
+    # 3.15.0: an issuer with no report cannot be checked — it is not counted as failing
+    unknown = f" {plural(len(h) - nrep, 'issuer')} without one cannot be checked." if nrep < len(h) else ""
     render_section_header(title, f"{nrep} of {plural(len(h), 'held issuer')} have a report on SMEST; "
                           + (f"{len(bad)} fail a check, {fmt_inr_short(bad['face'].sum())} of face: "
                              f"{', '.join(bad['issuer'].head(3))}{' and others' if len(bad) > 3 else ''}."
-                             if len(bad) else "every one passes the policy's issuer checks."),
+                             if len(bad) else ("every one with a report passes the policy's issuer checks."
+                                               if nrep else "none can be checked."))
+                          + unknown,
                           icon="activity", accent="emerald")
     render_kpi_strip([
         {"label": "Held issuers", "value": str(len(h)), "subtext": f"{nrep} with a SMEST report", "color_class": "info"},
@@ -424,19 +428,22 @@ def render_pick_page() -> None:
                     "twice.")
         return
     _, res, day = saved
+    asked = dict(saved[0][0])
     for r in res:
-        _render_result(r, p, day)
+        _render_result(r, p, day, asked.get(r.account, r.amount))
     render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
                 "from the ISIN), then each buy is recorded under Operations · Record Transaction once it settles.")
     if res:
         _ruled(res[-1])
 
 
-def _render_result(r: "policy.PickResult", p: dict, day: str) -> None:
+def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | None" = None) -> None:
     pk = r.picker
     e = r.chosen
     if not e:
-        render_section_header(f"{r.account} — ₹{r.amount / LAKH:g} lakh", f"Nothing placed from the offers of "
+        # 3.15.0: the amount asked, not the ₹0 placed
+        render_section_header(f"{r.account} — ₹{(asked or r.amount) / LAKH:g} lakh asked, nothing placed",
+                              f"Nothing placed from the offers of "
                               f"{_day(day)}: {r.note or 'no set keeps every rule.'}", icon="target")
         return
     floor_ok = e.coupon >= pk.floor["coupon"] and e.yld >= pk.floor["yield"]

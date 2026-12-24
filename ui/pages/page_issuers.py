@@ -80,8 +80,9 @@ def _answer(ir, groups=None) -> str:
     n_line, n_danger = _counts(ir)
     lines = (f"{plural(n_line, 'issuer')} sit{'s' if n_line == 1 else ''} at or above the {CAUTION_PCT} caution "
              f"line, {n_danger} at or above {DANGER_PCT}") if n_line else f"no issuer reaches {CAUTION_PCT}"
-    out = (f"{plural(len(ir), 'issuer')}; the largest, {top['issuer']}, is {fmt_pct(top['Wt'])} of cost and the five "
-           f"largest together {fmt_pct(top_share(ir, 5))}. Across the book {lines}.")
+    five = (f" and the five largest together {fmt_pct(top_share(ir, 5))}" if len(ir) > 5 else "")   # 3.15.0
+    out = (f"{plural(len(ir), 'issuer')}; the largest, {top['issuer']}, is {fmt_pct(top['Wt'])} of cost{five}. "
+           f"Across the book {lines}.")
     if groups is not None and not groups.empty:
         g = groups.iloc[0]
         out += f" Counted by group, {g['group']} ({g['members']}) is {fmt_pct(g['Wt'])}."

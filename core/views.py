@@ -852,7 +852,17 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
     for bid, texts in intel_reasons(df, today).items():
         for t in texts:
             add(bid, t)
-    return why
+    # 3.15.0: the most serious reason first — the Watch List's sentence quotes a bond's first reason, and a
+    # missed repayment or a default flag outranks a low rating.
+    def rank(t: str) -> int:
+        s = t.lower()
+        for i, keys in enumerate((("default",), ("repayment due",), ("not confirmed",), ("withdr",),
+                                  ("negative", "watch", "not cooperating"), ("issuer check", "fails"),
+                                  ("below investment grade",))):
+            if any(k in s for k in keys):
+                return i
+        return 9
+    return {b: sorted(ts, key=rank) for b, ts in why.items()}
 
 
 def watch_list(df, today: "date | None" = None) -> pd.DataFrame:

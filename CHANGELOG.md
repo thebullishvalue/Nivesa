@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.15.0] — 2026-12-24
+
+A logic audit: a scratch book of four invented bonds (monthly, quarterly with an instalment schedule, annual
+and matured unredeemed, semi-annual), nine trades across four accounts, every page driven, and each figure
+checked against an independent calculation. Positions, realized P&L, accrued interest, money-weighted
+yield to cost, coupon amounts (leap years included), face step-downs, the FY interest and gains and every
+validation (oversell, buy before issue, repayment above face, edits and deletes that would leave a negative
+holding) agreed. These did not:
+
+### Fixed
+- **A matured bond still earned a coupon.** A bond past its maturity with the repayment not yet recorded
+  counted its full coupon in Annual coupon income and the weighted coupon. It now earns nothing; it stays
+  in the book (and on the Watch List) until the repayment is recorded.
+- **Tax: a purchase inside the record window.** Accrued interest paid on a buy settled within 15 days of
+  the next coupon was computed as a positive accrual from the last coupon. Such a buy is ex-interest — the
+  seller keeps that coupon, as the Cashflows and the interest rows already had it — so the buyer is paid
+  the interest to the coupon date: the accrued is now negative, marked "computed, ex-interest".
+- **Watch List: the most serious reason first.** A bond's reasons are ordered default, missed repayment,
+  unconfirmed coupon, withdrawal, adverse outlook, failed issuer check, low rating; the answer sentence
+  quotes the first, so a missed repayment is no longer hidden behind "rated BB+".
+- **Import Statement: a short coupon was called a match.** A statement coupon within 0.5% of the projection
+  read "matches the projection" (₹17.81 short on ₹5,917.81 passed). The tolerance is now a rupee.
+- **Issuer Health: no report is not a failure.** An issuer SMEST has no report for was counted as failing a
+  check. It now reads "No report", is not counted in "Fail a check", and the answer says how many cannot be
+  checked.
+
+### Changed
+- **Cashflows** names principal already due with no repayment recorded, which the forward projection leaves
+  out, so the totals are not read as everything the book is owed.
+- **Pick** with nothing placed shows the amount asked ("₹5 lakh asked, nothing placed", not "₹0 lakh") and
+  gives each reason as a share of the sets tried.
+- **Maturity** shows "Due" for a bond at or past its date, not "0d" or a negative day count.
+- **Issuers** quotes "the five largest together" only when the book has more than five issuers.
+
+---
+
 ## [3.14.0] — 2026-12-24
 
 A first-use audit: the app started on an empty data folder and used as a new user would — the first

@@ -93,7 +93,7 @@ def interest_rows(start: int, df: "pd.DataFrame | None" = None) -> pd.DataFrame:
 def accrued_paid_rows(start: int) -> pd.DataFrame:
     """The interest paid to sellers on the year's purchases: the contract note's figure where recorded,
     else the accrual the yield engine computes for that buy."""
-    from core.bonds import accrued_at
+    from core.bonds import RECORD_DAYS, accrued_at, coupon_fraction
     from core.extras import trade_details
     from core.schedule import coupon_days
     lo, hi = fy_bounds(start)
@@ -125,9 +125,29 @@ def accrued_paid_rows(start: int) -> pd.DataFrame:
             acc = accrued_at(abs(b["units"]) * face, b["coupon_rate"], b["frequency"], b["maturity_date"], d,
                              b["day_count"] or "Actual/365", cdays.get(b["bond_id"]), issue)
             basis = "computed"
+            # 3.15.0: settled within the record window of the next coupon, the bond is bought ex-interest — the
+            # seller keeps that coupon (the Cashflows and interest rows already leave it out) and the buyer is
+            # paid the interest from settlement to the coupon date: a negative accrued, as on a contract note.
+            nxt = _next_coupon(b, d, cdays.get(b["bond_id"]), issue)
+            if nxt is not None and (nxt - d).days < RECORD_DAYS:
+                acc = -abs(b["units"]) * face * float(b["coupon_rate"]) * coupon_fraction(
+                    d, nxt, b["day_count"] or "Actual/365")
+                basis = "computed, ex-interest"
         rows.append({"date": d, "account": b["account"], "issuer": b["issuer"], "isin": b["isin"],
                      "accrued": round(float(acc), 2), "basis": basis})
     return pd.DataFrame(rows, columns=cols)
+
+
+def _next_coupon(b, d, coupon_day, issue):
+    """The bond's first coupon date after ``d`` (its maturity-anchored grid)."""
+    from core.bonds import _coupon_periods
+    from core.config import FREQ_MAP
+    try:
+        months = 12 // FREQ_MAP.get(b["frequency"], 1)
+        per = _coupon_periods(pd.to_datetime(b["maturity_date"]).date(), months, d, coupon_day, issue)
+        return per[0][1] if per else None
+    except (ValueError, TypeError, KeyError):
+        return None
 
 
 # ── realized gains ───────────────────────────────────────────────────────────

@@ -82,6 +82,22 @@ def _answer(cdf_all) -> str:
             f"{fmt_inr_short(n_tot)} of it lands in the next twelve months.")
 
 
+def _past_due() -> str:
+    """3.15.0: principal already due with nothing recorded is not in the projection (it looks forward); say so,
+    so the totals are not read as everything the book is owed."""
+    try:
+        from core.schedule import due_unrecorded
+        d = due_unrecorded()
+    except Exception:  # noqa: BLE001
+        return ""
+    if d.empty:
+        return ""
+    names = ", ".join(f"{r['issuer']} ({r['due_date']:%d %b %Y})" for _, r in
+                      d.sort_values("due_date").drop_duplicates("bond_id").head(3).iterrows())
+    return (f" Not in these figures: {fmt_inr_short(d['amount'].sum())} of principal already due with no repayment "
+            f"recorded — {names}.")
+
+
 def _window() -> str:
     tf = st.session_state.get("tf_selected")
     return tf if tf in WINDOWS else "6M"
@@ -134,9 +150,9 @@ def render_cashflows_page() -> None:
         return
 
     cdf_all, _mcf_all, _amort_all = cashflow_projection(df)
-    render_section_header(title, _answer(cdf_all), icon="activity", accent="emerald")
+    render_section_header(title, _answer(cdf_all) + _past_due(), icon="activity", accent="emerald")
     acct = account_filter(df, "cf_acct",
-                          help="Which account's cashflows the cards, the chart and the nearterm table show.")
+                          help="Which account's cashflows the cards, the chart and the near-term table show.")
     scope = scope_of(acct)
     cdf, mcf, has_amort = cdf_all, _mcf_all, _amort_all
     if acct != "All":

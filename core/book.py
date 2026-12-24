@@ -171,7 +171,8 @@ def get_positions_dataframe():
         _p = [(cf['date'], cf['principal']) for cf in proj if cf['principal'] > 0]
         _pt = sum(a for _d, a in _p)
         avg_life = (sum(a * (d - date.today()).days for d, a in _p) / _pt / 365.25) if _pt > 0 else 0.0
-        ann_cpn = face * si['coupon_rate']
+        # 3.15.0: a bond past its maturity pays no further coupon, whatever face is still unredeemed
+        ann_cpn = face * si['coupon_rate'] if pd.to_datetime(si['maturity_date']).date() > date.today() else 0.0
 
         # Compute real last coupon date
         mat_date = pd.to_datetime(si['maturity_date']).date()
@@ -248,7 +249,7 @@ def get_positions_dataframe():
         'Num Positions':          len(df),
         'Num Issuers':            df['issuer'].nunique(),
         'Num Accounts':           df['account'].nunique(),
-        'Weighted Nominal Yield': w('nominal_yield'),
+        'Weighted Nominal Yield': w('nominal_yield', df['days_to_maturity'] > 0),   # 3.15.0: live bonds only
         'Weighted YTC':           w('yield_to_cost', df['yield_to_cost'] > 0),
         'Weighted Mac Duration':  w('macaulay_duration', df['macaulay_duration'] > 0),
         'Weighted Mod Duration':  w('modified_duration', df['macaulay_duration'] > 0),

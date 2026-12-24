@@ -161,7 +161,8 @@ def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> 
                 else:
                     s = "to confirm"
                     diff = r["amount"] - pa
-                    n = "matches the projection" if abs(diff) <= max(1.0, 0.005 * pa) else \
+                    # 3.15.0: within a rupee (rounding); 0.5% let a ₹17.81 shortfall on a ₹5,917.81 coupon pass
+                    n = "matches the projection" if abs(diff) <= 1.0 else \
                         f"projection {pa:,.2f} — differs by {_signed(diff)}"
         elif r["date"] <= today:
             g = reps[(reps["bond_id"] == r["bond_id"])] if not reps.empty else reps
