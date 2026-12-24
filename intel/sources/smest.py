@@ -8,6 +8,7 @@ for any ISIN SMEST carries (on sale or not). Public, no sign-in.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from intel import grades, store
@@ -58,6 +59,56 @@ def parse(doc: dict, today: str) -> dict:
     return out
 
 
+def _dmy(s) -> "str | None":
+    return _date(s)
+
+
+def terms(doc: dict) -> "dict | None":
+    """The bond's terms from its page, for the ``bond`` table: coupon (%), frequency, security, face per
+    unit (₹), the information memorandum and rationale flags, the principal schedule ``[(date, % of
+    face)]``, call and put dates, the guarantee, and the issuer's SMEST id."""
+    d = doc.get("data", doc) if isinstance(doc, dict) else {}
+    if not d.get("isin"):
+        return None
+    iss = d.get("issuerOfSecurity") or {}
+    cps = sorted(d.get("coupons") or [], key=lambda c: _date(c.get("date")) or "")
+    try:
+        face = float(str(d.get("faceValue") or "").split()[0])
+    except (ValueError, IndexError):
+        face = None
+    mats = sorted(((_date(m.get("date")), _num(m.get("amount"))) for m in d.get("maturities") or []
+                   if _date(m.get("date"))), key=lambda x: x[0])
+    calls = sorted(x for x in (_date(c.get("date")) for c in d.get("callOptions") or []) if x)
+    puts = sorted(x for x in (_date(c.get("date")) for c in d.get("putOptions") or []) if x)
+    return {"isin": d["isin"], "legal": iss.get("issuerName"), "issuer_uuid": iss.get("uuid"),
+            "coupon": _num(cps[-1].get("rate")) if cps else None, "frequency": d.get("frequencyOfInterest"),
+            "secured": d.get("securedOrUnsecured"), "face": face, "issue_date": d.get("issueDate"),
+            "im": int(bool(d.get("isIMUploaded"))), "rationale": int(bool(d.get("isRationaleUploaded"))),
+            "maturities": json.dumps(mats), "calls": json.dumps(calls), "puts": json.dumps(puts),
+            "guarantee": d.get("guaranteeType"), "issue_size": d.get("issueSize"), "sector": d.get("sector"),
+            "mode": d.get("modeOfIssue")}
+
+
+def put_terms(conn, t: dict) -> None:
+    cols = list(t) + ["updated"]
+    conn.execute(f"INSERT OR REPLACE INTO bond ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                 (*t.values(), store.today()))
+
+
+def store_page(ctx, isin: str, doc: dict, today: str) -> int:
+    """Everything one bond page gives: ratings, prices, terms."""
+    n = 0
+    got = parse(doc, today)
+    for r in got["ratings"]:
+        n += store.put_rating(ctx.conn, isin=isin, source=NAME, **r)
+    for p in got["prices"]:
+        n += store.put_price(ctx.conn, isin=isin, source=NAME, **p)
+    t = terms(doc)
+    if t:
+        put_terms(ctx.conn, t)
+    return n
+
+
 def collect(ctx) -> int:
     n = 0
     today = store.today()
@@ -71,8 +122,5 @@ def collect(ctx) -> int:
         if got["legal"]:
             w["legal"] = w.get("legal") or got["legal"]
             ctx.conn.execute("UPDATE watch SET legal = COALESCE(legal, ?) WHERE isin = ?", (got["legal"], w["isin"]))
-        for r in got["ratings"]:
-            n += store.put_rating(ctx.conn, isin=w["isin"], source=NAME, **r)
-        for p in got["prices"]:
-            n += store.put_price(ctx.conn, isin=w["isin"], source=NAME, **p)
+        n += store_page(ctx, w["isin"], doc, today)
     return n

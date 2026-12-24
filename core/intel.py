@@ -351,3 +351,50 @@ def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
                 out.append({"kind": "warning", "title": f"{e['issuer']} — rating",
                             "body": f"{e['isin']}: {e['detail']}. See Intelligence · Ratings."})
     return out
+
+
+# ── the market (3.11.0): offers, bond terms, issuer reports ──────────────────
+def market() -> dict:
+    """What the policy reads: the newest day's SMEST offers, each bond's terms, its newest SMEST quote (stock
+    in ₹ face), and each issuer's report with its yearly figures oldest first."""
+    day = (_rows("SELECT MAX(day) AS d FROM offer") or [{"d": None}])[0]["d"]
+    if not day:
+        return {"day": None, "offers": [], "bonds": {}, "quotes": {}, "reports": {}, "fins": {}}
+    offers = _rows("SELECT * FROM offer WHERE day = ?", (day,))
+    bonds = {r["isin"]: r for r in _rows("SELECT * FROM bond")}
+    quotes = {}
+    for r in _rows("SELECT isin, price_date, clean_price, ytm, stock FROM price_obs WHERE source = 'SMEST' "
+                   "AND kind = 'quote' ORDER BY price_date"):
+        quotes[r["isin"]] = r
+    reports = {r["uuid"]: r for r in _rows("SELECT * FROM issuer_report")}
+    fins: dict = {}
+    for r in _rows("SELECT uuid, period, revenue, pat FROM issuer_fin ORDER BY uuid, period"):
+        fins.setdefault(r["uuid"], []).append(r)
+    return {"day": day, "offers": offers, "bonds": bonds, "quotes": quotes, "reports": reports, "fins": fins}
+
+
+def issuer_health(book: pd.DataFrame, p: dict) -> pd.DataFrame:
+    """Each held issuer's SMEST report: payment record, the last years' revenue and profit, and the §2
+    issuer checks (profit, size, payment record) with what fails."""
+    from core.policy import issuer_checks
+    if book is None or book.empty:
+        return pd.DataFrame()
+    m = market()
+    by_isin = m["bonds"]
+    rows = []
+    for issuer, g in book.groupby("issuer"):
+        uuid = next((by_isin[i]["issuer_uuid"] for i in g["isin"] if i in by_isin and by_isin[i].get("issuer_uuid")), None)
+        rep = m["reports"].get(uuid) if uuid else None
+        fins = m["fins"].get(uuid, []) if uuid else []
+        fails = issuer_checks(fins, rep, p) if uuid else [("Issuer report", "not on SMEST")]
+        last = fins[-3:]
+        rows.append({"issuer": issuer, "face": float(g["position_face_value"].sum()),
+                     "years": " · ".join(f["period"].replace("FY20", "FY") for f in last),
+                     "revenue": " · ".join("—" if f["revenue"] is None else f"{f['revenue']:,.0f}" for f in last),
+                     "pat": " · ".join("—" if f["pat"] is None else f"{f['pat']:,.1f}" for f in last),
+                     "payment": (rep or {}).get("payment_text") or "—",
+                     "pros": ", ".join(json.loads((rep or {}).get("pros") or "[]")[:3]),
+                     "cons": ", ".join(json.loads((rep or {}).get("cons") or "[]")[:3]),
+                     "checks": "Pass" if not fails else "Fail", "fails": "; ".join(f"{k}: {w}" for k, w in fails),
+                     "report_date": (rep or {}).get("fetched")})
+    return pd.DataFrame(rows).sort_values(["checks", "face"], ascending=[True, False]).reset_index(drop=True)

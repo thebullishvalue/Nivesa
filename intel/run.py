@@ -32,10 +32,10 @@ from datetime import date
 
 from intel import grades, derive, store
 from intel.net import Blocked, Fetcher
-from intel.sources import Ctx, crisil, goldenpi, icra, infomerics, nsdl, smest
+from intel.sources import Ctx, crisil, goldenpi, icra, infomerics, market, nsdl, smest
 
 #: Run order matters: SMEST and NSDL first, so ICRA knows which ISINs ICRA rates.
-SOURCES = (("SMEST", smest), ("NSDL", nsdl), ("GoldenPi", goldenpi), ("CRISIL", crisil), ("ICRA", icra),
+SOURCES = (("SMEST", smest), ("SMEST market", market), ("NSDL", nsdl), ("GoldenPi", goldenpi), ("CRISIL", crisil), ("ICRA", icra),
            ("IVR", infomerics))
 
 

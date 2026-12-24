@@ -32,7 +32,7 @@ class Fetcher:
         self._last: "dict[str, float]" = {}
         self.count = 0
 
-    def get(self, url: str, *, tries: int = 3, **kw) -> requests.Response:
+    def get(self, url: str, *, tries: int = 3, method: str = "GET", **kw) -> requests.Response:
         host = urlparse(url).netloc
         for attempt in range(tries):
             wait = self.pause - (time.time() - self._last.get(host, 0))
@@ -40,7 +40,7 @@ class Fetcher:
                 time.sleep(wait)
             self._last[host] = time.time()
             try:
-                r = self.s.get(url, timeout=_TIMEOUT, **kw)
+                r = self.s.request(method, url, timeout=_TIMEOUT, **kw)
             except requests.RequestException:
                 if attempt == tries - 1:
                     raise
@@ -57,6 +57,11 @@ class Fetcher:
 
     def json(self, url: str, **kw):
         r = self.get(url, **kw)
+        r.raise_for_status()
+        return r.json()
+
+    def post_json(self, url: str, body: dict, **kw):
+        r = self.get(url, method="POST", json=body, **kw)
         r.raise_for_status()
         return r.json()
 

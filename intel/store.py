@@ -54,6 +54,20 @@ _TABLES = (
         isin TEXT NOT NULL, source TEXT NOT NULL, price_date TEXT NOT NULL, kind TEXT NOT NULL,
         clean_price REAL NOT NULL, ytm REAL, stock REAL, first_seen TEXT NOT NULL,
         PRIMARY KEY (isin, source, price_date, kind))""",
+    # 3.11.0: the market — today's offers, each bond's terms, each issuer's report
+    """CREATE TABLE IF NOT EXISTS offer (
+        day TEXT NOT NULL, isin TEXT NOT NULL, name TEXT, price REAL, yield REAL, frequency TEXT, secured TEXT,
+        date_type TEXT, to_date TEXT, sector TEXT, ratings TEXT, PRIMARY KEY (day, isin))""",
+    """CREATE TABLE IF NOT EXISTS bond (
+        isin TEXT PRIMARY KEY, legal TEXT, issuer_uuid TEXT, coupon REAL, frequency TEXT, secured TEXT,
+        face REAL, issue_date TEXT, im INTEGER, rationale INTEGER, maturities TEXT, calls TEXT, puts TEXT,
+        guarantee TEXT, issue_size TEXT, sector TEXT, mode TEXT, updated TEXT)""",
+    """CREATE TABLE IF NOT EXISTS issuer_report (
+        uuid TEXT PRIMARY KEY, legal TEXT, payment_score TEXT, payment_text TEXT, pros TEXT, cons TEXT,
+        about TEXT, holders TEXT, fetched TEXT)""",
+    """CREATE TABLE IF NOT EXISTS issuer_fin (
+        uuid TEXT NOT NULL, period TEXT NOT NULL, serial INTEGER, revenue REAL, pat REAL,
+        PRIMARY KEY (uuid, period))""",
     """CREATE TABLE IF NOT EXISTS event (
         id INTEGER PRIMARY KEY AUTOINCREMENT, seen TEXT NOT NULL, kind TEXT NOT NULL,
         isin TEXT, issuer TEXT, detail TEXT NOT NULL, source TEXT, ref TEXT,

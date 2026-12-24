@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.11.0] — 2026-12-24
+### Added
+- **The investment policy runs in the app.** `core/policy.py` is POLICY.md as code: returns and the purchase
+  floor, the bond and issuer checks, issuer and group limits by rating (after the pick and 90 days ahead, a
+  limit already broken grandfathered), top-ups and new positions, the maturity buckets, and §6's order of
+  choice — every rule, then the fewest and mildest bends in the fixed order, then the health score, then the
+  highest expected-loss yield, then entry size. Every number is a default from POLICY.md that can be changed
+  on the Policy Monitor page.
+- **Four pages under Policy.** *Pick*: an amount for one or more accounts gives the bonds and amounts, the
+  family and the account before and after, the bends, a substitute for each bond, and every offer left out
+  with why; several accounts are picked so they never take the same stock, each order tried. *Candidates*:
+  today's monthly SMEST offers with every check passed or failed. *Policy Monitor*: the family and each
+  account against every limit and target, and the purchase floor. *Issuer Health*: each held issuer's
+  payment record, revenue and profit from its SMEST report, and its checks.
+- **The collector reads the market.** A new source, *SMEST market*, keeps the day's offer list, reads the
+  page of every monthly offer (rating, quote, stock, terms) and the report of every held or offered issuer
+  (payment record, yearly revenue and profit, strengths and concerns). A held issuer whose payment record stops
+  reading "timely" is posted to What Changed.
+
 ## [3.10.0] — 2026-12-24
 ### Added
 - **Intelligence: the book watched from public sources, every day.** A collector (`intel/`, run as
