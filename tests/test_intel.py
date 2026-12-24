@@ -282,8 +282,8 @@ def test_terms_check_against_nsdl(intel_db):
                           "maturity_date": "2027-06-21", "frequency": "Monthly", "put_date": None, "call_date": None}])
     chk = intel.terms_check(secs)
     fields = dict(zip(chk["field"], chk["nsdl"]))
-    assert set(fields) == {"Defaulted in redemption", "Maturity", "Put option"}
-    assert "put date" in fields["Maturity"] and "2027-06-21" in fields["Put option"]
+    assert set(fields) == {"Defaulted in redemption", "Maturity"}        # option dates: Maturity page (3.12.0)
+    assert "put date" in fields["Maturity"]
     assert intel.option_dates("May 01, 2027 , 21st June 2027; 16.03.2027") == ["2027-03-16", "2027-05-01", "2027-06-21"]
 
 
@@ -318,3 +318,24 @@ def test_notices_for_default_and_recent_downgrade(intel_db):
     df = pd.DataFrame({"isin": ["INE000X07011"]})
     kinds = [n["kind"] for n in intel.notices(df)]
     assert sorted(kinds) == ["danger", "warning"]
+
+
+def test_options_ahead_and_watch_reasons(intel_db):
+    """3.12.0: call and put dates from NSDL and SMEST, merged per bond and date; a close one joins the watch."""
+    from core import intel
+    soon = (date.today() + timedelta(days=10)).isoformat()
+    later = (date.today() + timedelta(days=200)).isoformat()
+    d = lambda iso: f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}"  # noqa: E731
+    intel_db.execute("INSERT INTO instrument (isin, company, coupon, frequency, maturity, put_call, defaulted, file_date, "
+                     "last_seen) VALUES (?,?,?,?,?,?,?,?,?)",
+                     ("INE000X07011", "SAMPLE", 11.5, "Monthly", "2029-06-21",
+                      f"Put: NA; Call: {d(soon)}, {d(later)}", 0, "2026-12-23", TODAY))
+    intel_db.execute("INSERT INTO bond (isin, legal, calls, puts, maturities) VALUES (?,?,?,?,?)",
+                     ("INE000X07011", "SAMPLE FINANCE LIMITED", json.dumps([later]), "[]", "[]"))
+    intel_db.commit()
+    df = pd.DataFrame({"bond_id": ["b1"], "issuer": ["SAMPLE FINANCE"], "isin": ["INE000X07011"], "account": ["X"],
+                       "position_face_value": [100000.0]})
+    o = intel.options_ahead(df)
+    assert o["date"].astype(str).tolist() == [soon, later] and o["source"].tolist() == ["NSDL", "NSDL · SMEST"]
+    assert any("call date" in r for r in intel.watch_reasons(df)["b1"])
+    assert any("call" in n["title"] for n in intel.notices(df))

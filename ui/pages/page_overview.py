@@ -17,6 +17,8 @@ from core.book import MATURITY_BUCKET_ORDER
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
 from core.views import add_weight_columns, allocation_by_bucket, capital_allocation, is_empty_book
 from ui.book import load_book
+from ui.pages._analytics import plural
+from ui.components import render_note
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_table_panel
 from ui.palette import UI_CHART_HEIGHT_MEDIUM
@@ -120,6 +122,7 @@ def render_overview_page() -> None:
         return
 
     render_kpi_strip(overview_kpis(totals), max_cols=5, key="overview-kpis")
+    _render_today(df)
 
     df = add_weight_columns(df)
     acct = capital_allocation(df)
@@ -157,3 +160,22 @@ def render_overview_page() -> None:
             footer=f"Each repayment's cost in the bucket of its own date — instalments as scheduled, the rest at "
                    f"maturity, as on the Maturity page: {' · '.join(b for b in MATURITY_BUCKET_ORDER)}.",
         )
+
+
+def _render_today(df) -> None:
+    """3.12.0: one line of what needs doing, each with the page that does it. Nothing when all is quiet."""
+    from core import intel
+    from core.views import watch_list
+    parts = []
+    w = watch_list(df)
+    if len(w):
+        parts.append(f"{plural(len(w), 'bond')} on the watch list (Watch · Watch List)")
+    if intel.available():
+        o = intel.options_ahead(df, intel.OPTION_NOTICE_DAYS)
+        if len(o):
+            parts.append(f"{plural(len(o), 'call or put date')} within {intel.OPTION_NOTICE_DAYS} days (Maturity)")
+        fr = intel.freshness()
+        if fr and fr["hours"] > intel.STALE_HOURS:
+            parts.append(f"sources last read {fr['hours']:.0f} hours ago (Watch · Watch List)")
+    if parts:
+        render_note("Needs attention: " + "; ".join(parts) + ".")

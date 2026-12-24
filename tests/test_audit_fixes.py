@@ -406,8 +406,9 @@ def test_the_watch_list_is_worked_out_from_the_book(book, apptest):
     next(s for s in at.selectbox if s.label == "Rating Status").select("Issuer not cooperating").run()
     next(b for b in at.button if b.label == "Update security").click().run()
     assert "rating: issuer not cooperating" in w()["Alder Finance"]
-    _goto(at, "issuers")
-    assert "Watch List" in _md(at) and "issuer not cooperating" in _md(at)
+    _goto(at, "watch")                                       # 3.12.0: its own page under Watch
+    assert not at.exception, [e.message for e in at.exception]
+    assert "Watch list" in _md(at) and "2 bonds to watch" in _md(at)
 
     con = sqlite3.connect(book)                              # a repayment due a month ago, not recorded
     con.execute("INSERT INTO redemption_schedule (bond_id, due_date, principal_per_unit, source) VALUES (?,?,?,?)",

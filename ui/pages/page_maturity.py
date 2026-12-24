@@ -201,6 +201,7 @@ def render_maturity_page() -> None:
         col_labels={c: h for c, h, _f in _COLS},
         col_format={c: f for c, _h, f in _COLS if f is not None},
     )
+    _render_options(df if acct == "All" else df[df["account"] == acct], scope)
     _render_redeploy(df if acct == "All" else df[df["account"] == acct], scope)
 
 
@@ -231,3 +232,21 @@ def _render_redeploy(df, scope) -> None:
                        footer=html.escape("Principal to reinvest: " + " · ".join(
                            f"{a} {fmt_inr(v)}" for a, v in per.items() if v > 0.005) + "."
                            if (per > 0.005).any() else "No principal comes back in these months."))
+
+
+def _render_options(df, scope) -> None:
+    """3.12.0: call and put dates the issuers filed (SMEST, NSDL), within a year. The ledger counts every
+    bond to its maturity date; a call can return the principal sooner, a put lets the holder ask for it."""
+    from core import intel
+    o = intel.options_ahead(df, 365)
+    if o.empty:
+        return
+    render_section_header("Options Ahead", f"{plural(len(o), 'call or put date')} filed for bonds held, within a "
+                          "year. The ladder above counts each bond to its maturity; a call can bring principal back "
+                          "early, a put lets the holder ask for it.", icon="alert-triangle", accent="amber")
+    render_table_panel(o[["date", "kind", "issuer", "isin", "face", "accounts", "days", "source"]].assign(
+                           date=pd.to_datetime(o["date"])), "options-ahead", label_col="issuer",
+                       context=f"{scope} · soonest first",
+                       col_labels={"date": "Date", "kind": "Option", "issuer": "Issuer", "isin": "ISIN", "face": "Face",
+                                   "accounts": "Held in", "days": "Days", "source": "Filed with"},
+                       col_format={"face": fmt_inr, "date": lambda v: f"{v:%d %b %Y}"})

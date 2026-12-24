@@ -31,30 +31,34 @@ def render_add_security_page():
     render_section_header("Add Security", "Register a bond in the securities master before recording a transaction against it. Coupon is entered in percent; face value is per bond, as issued.", icon="cube", accent="cyan")
 
     dflt = _book_defaults()
+    _fill_from_isin()
     with st.form("add_sec"):
         c1, c2 = st.columns(2, gap="small")
         with c1:
-            issuer = st.text_input("Issuer Name")
-            isin = st.text_input("ISIN")
-            mat = st.date_input("Maturity Date")
-            freq = st.selectbox("Coupon Frequency", FREQUENCIES, index=_at(FREQUENCIES, dflt.get("frequency")))
+            issuer = st.text_input("Issuer Name", **_kw("add_issuer"))
+            isin = st.text_input("ISIN", **_kw("add_isin"))
+            mat = st.date_input("Maturity Date", **_kw("add_mat"))
+            freq = st.selectbox("Coupon Frequency", FREQUENCIES,
+                                **_kw("add_freq", index=_at(FREQUENCIES, dflt.get("frequency"))))
         with c2:
-            cpn = st.number_input("Coupon Rate (%)", 0.0, 100.0, step=0.01, format="%.2f")
+            cpn = st.number_input("Coupon Rate (%)", 0.0, 100.0, step=0.01, format="%.2f", **_kw("add_cpn"))
             fv = st.number_input("Face Value at Issue (per bond)", min_value=0.0, step=100.0,
-                                 value=float(dflt.get("face_value") or 1000.0),
+                                 **_kw("add_fv", value=float(dflt.get("face_value") or 1000.0)),
                                  help="The face of one bond when it was issued, before any instalment was "
                                       "repaid. Instalments in the schedule below that have already fallen due "
                                       "are taken off it when the bond is added.")
             btype = st.selectbox("Bond Type", BOND_TYPES, index=_at(BOND_TYPES, dflt.get("bond_type")))
-            cr = st.selectbox("Credit Rating", CREDIT_RATINGS)
+            cr = st.selectbox("Credit Rating", CREDIT_RATINGS, **_kw("add_cr"),
+                              help="Kept as the fallback: once the collector sees the bond, the rating in use is "
+                                   "the live one (Watch · Ratings).")
 
         c3, c4 = st.columns(2, gap="small")
         with c3:
             status = rating_status_field(None)
-            sector = st.text_input("Sector", value=dflt.get("sector") or "Financials")
+            sector = st.text_input("Sector", **_kw("add_sector", value=dflt.get("sector") or "Financials"))
             listing = st.selectbox("Listing", LISTINGS, index=_at(LISTINGS, dflt.get("listing")))
         with c4:
-            idate = st.date_input("Issue Date", value=None)
+            idate = st.date_input("Issue Date", **_kw("add_idate", value=None))
             dc = st.selectbox("Day Count", DAY_COUNT_CONVENTIONS,
                               index=_at(DAY_COUNT_CONVENTIONS, dflt.get("day_count") or "Actual/Actual"))
 
@@ -118,6 +122,72 @@ def render_add_security_page():
 
 
 LISTINGS = ["Unlisted", "NSE", "BSE", "Both"]
+
+#: The form's fields a lookup fills (3.12.0).
+_FILLED = ("add_issuer", "add_isin", "add_mat", "add_freq", "add_cpn", "add_fv", "add_cr", "add_idate", "add_sector",
+           "add_sched_lines", "add_sched_source")
+
+
+def _kw(key: str, **default) -> dict:
+    """A widget's key, with its default only while the lookup has not set it (Streamlit refuses both)."""
+    return {"key": key} if key in st.session_state else {"key": key, **default}
+
+
+def _fill_from_isin() -> None:
+    """3.12.0: the bond's terms from its ISIN — the collector's copy of SMEST's page, or SMEST read now — put
+    into the form below for checking. Nothing is saved until Add security."""
+    from core import intel
+    from core.validate import isin_problem, normalise_isin
+    with st.container(key="filterbar"):
+        a, b = st.columns([3, 1], gap="small")
+        with a:
+            look = st.text_input("Fill from ISIN", key="add_lookup", placeholder="INE…",
+                                 help="Reads the bond's terms from SMEST (only the ISIN is sent): issuer, coupon, "
+                                      "frequency, face, issue and maturity dates, the repayment schedule, and the "
+                                      "live rating. Check them against the term sheet before adding.")
+        with b:
+            go = st.button("Fill", key="add_lookup_go", width="stretch")
+    if not go:
+        return
+    isin = normalise_isin(look or "")
+    if (bad := isin_problem(isin)) is not None:
+        form_error(f"ISIN **{isin}** is not valid: {bad}.")
+        return
+    got = intel.lookup_isin(isin)
+    if not got:
+        form_error(f"SMEST has no page for **{isin}**; enter its terms by hand.")
+        return
+    for k in _FILLED:
+        st.session_state.pop(k, None)
+    ss = st.session_state
+    ss["add_isin"] = isin
+    ss["add_issuer"] = got["issuer"]
+    if got.get("maturity"):
+        ss["add_mat"] = date.fromisoformat(got["maturity"])
+    if got.get("frequency") in FREQUENCIES:
+        ss["add_freq"] = got["frequency"]
+    if got.get("coupon") is not None:
+        ss["add_cpn"] = float(got["coupon"])
+    if got.get("face"):
+        ss["add_fv"] = float(got["face"])
+    if got.get("rating") in CREDIT_RATINGS:
+        ss["add_cr"] = got["rating"]
+    if got.get("issue_date"):
+        try:
+            ss["add_idate"] = date.fromisoformat(str(got["issue_date"])[:10])
+        except ValueError:
+            pass
+    if got.get("sector"):
+        ss["add_sector"] = got["sector"]
+    if got.get("schedule"):
+        ss["add_sched_lines"] = "\n".join(f"{d}, {a:g}" for d, a in got["schedule"])
+        ss["add_sched_source"] = "SMEST repayment schedule"
+    opts = [f"call {d}" for d in got.get("calls") or []] + [f"put {d}" for d in got.get("puts") or []]
+    set_notification(f"Filled from {got['source']}: **{got['issuer']}** ({isin})."
+                     + (f" {len(got['schedule'])} instalments in the schedule." if got.get("schedule") else "")
+                     + (f" Options filed: {', '.join(opts)} (kept by the sources, not the ledger)." if opts else "")
+                     + " Check against the term sheet, then add.", "info")
+    st.rerun()
 
 
 def _at(options, value) -> int:

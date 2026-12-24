@@ -234,8 +234,9 @@ def option_dates(text: "str | None") -> "list[str]":
 
 
 def terms_check(secs: pd.DataFrame) -> pd.DataFrame:
-    """Each security the ledger holds against NSDL's record: coupon, maturity, interest frequency, put
-    and call dates, the defaulted flag. One row per difference found; nothing when they agree."""
+    """Each security the ledger holds against NSDL's record: coupon, maturity, interest frequency, the
+    defaulted flag. One row per difference found; nothing when they agree. A ledger maturity that is one
+    of the bond's put or call dates is said so."""
     ins = instruments()
     if ins.empty or secs is None or secs.empty:
         return pd.DataFrame()
@@ -269,15 +270,8 @@ def terms_check(secs: pd.DataFrame) -> pd.DataFrame:
         nf, lf = _freq(n["frequency"]), _norm_freq(s.get("frequency"))
         if nf and lf and nf != lf:
             add("Interest frequency", lf, n["frequency"])
-        today = date.today().isoformat()
-        for kind, dates, entered, txt in (("Put", puts, s.get("put_date"), put_txt),
-                                          ("Call", calls, s.get("call_date"), call_txt)):
-            if not txt.strip(" ;NA") or entered:
-                continue
-            ahead = [d for d in dates if d >= today]
-            filed = (", ".join(ahead[:4]) + (" …" if len(ahead) > 4 else "")) if ahead else \
-                (txt.strip(" ;")[:140] + ("…" if len(txt.strip(" ;")) > 140 else ""))
-            add(f"{kind} option", "none entered", f"{kind} dates filed: {filed}")
+        # 3.12.0: call and put dates are not asked of the ledger (it has no field for them): they are listed
+        # on the Maturity page under "Options ahead" and named in the rail when close.
     return pd.DataFrame(out)
 
 
@@ -328,20 +322,19 @@ NOTICE_DAYS = 14
 
 
 def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
-    """Rail notices for the bonds held: an NSDL default flag (always), and a downgrade or a move onto
-    negative watch seen in the last NOTICE_DAYS days."""
+    """Rail notices for the bonds held: an NSDL default flag (always), a downgrade or a move onto negative
+    watch seen in the last NOTICE_DAYS days, a call or put within OPTION_NOTICE_DAYS, and a collector that
+    has not run for STALE_HOURS."""
     if df is None or df.empty or not available():
         return []
     today = today or date.today()
     held = set(df["isin"])
     out = []
     ev = events(500)
-    if ev.empty:
-        return []
-    for _, e in ev[ev["isin"].isin(held)].iterrows():
+    for _, e in (ev[ev["isin"].isin(held)].iterrows() if len(ev) else ()):
         if e["kind"] == "default":
             out.append({"kind": "danger", "title": f"{e['issuer']} — defaulted",
-                        "body": f"{e['isin']}: {e['detail']} (NSDL, seen {e['seen'][:10]}). See Intelligence · What Changed."})
+                        "body": f"{e['isin']}: {e['detail']} (NSDL, seen {e['seen'][:10]}). See Watch · Watch List."})
         elif e["kind"] == "rating" and ("downgrade" in e["detail"] or "watch negative" in e["detail"]):
             try:
                 age = (today - date.fromisoformat(str(e["seen"])[:10])).days
@@ -349,8 +342,24 @@ def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
                 continue
             if age <= NOTICE_DAYS:
                 out.append({"kind": "warning", "title": f"{e['issuer']} — rating",
-                            "body": f"{e['isin']}: {e['detail']}. See Intelligence · Ratings."})
+                            "body": f"{e['isin']}: {e['detail']}. See Watch · Ratings."})
+    opts = options_ahead(df, OPTION_NOTICE_DAYS, today)
+    for r in opts.itertuples() if len(opts) else ():
+        out.append({"kind": "warning", "title": f"{r.issuer} — {r.kind.lower()} {r.date:%d %b}",
+                    "body": f"{r.isin}: a {r.kind.lower()} date in {r.days} days ({r.source}), on "
+                            f"{fmt_face(r.face)} face held by {r.accounts}. The ledger counts it to maturity."})
+    fr = freshness()
+    if fr and fr["hours"] > STALE_HOURS:
+        out.append({"kind": "warning", "title": "Sources not refreshed",
+                    "body": f"The collector last ran {fr['hours']:.0f} hours ago ({fr['finished']:%d %b %H:%M} UTC); "
+                            "ratings, prices and offers are as of then. Check the intel workflow in the data "
+                            "repository."})
     return out
+
+
+def fmt_face(x) -> str:
+    from core.formatting import fmt_inr_short
+    return fmt_inr_short(x)
 
 
 # ── the market (3.11.0): offers, bond terms, issuer reports ──────────────────
@@ -398,3 +407,201 @@ def issuer_health(book: pd.DataFrame, p: dict) -> pd.DataFrame:
                      "checks": "Pass" if not fails else "Fail", "fails": "; ".join(f"{k}: {w}" for k, w in fails),
                      "report_date": (rep or {}).get("fetched")})
     return pd.DataFrame(rows).sort_values(["checks", "face"], ascending=[True, False]).reset_index(drop=True)
+
+
+# ── 3.12.0: what the sources add to the rest of the app ──────────────────────
+#: The collector runs twice a day; a last run older than this is named in the rail as stale.
+STALE_HOURS = 36
+#: Call and put dates this close are named in the rail; the Maturity page lists those within a year.
+OPTION_NOTICE_DAYS = 30
+
+
+def freshness(now: "datetime | None" = None) -> "dict | None":
+    """{finished, hours} of the last collector run, or None when there is none."""
+    r = last_run()
+    if not r or not r.get("finished"):
+        return None
+    try:
+        fin = datetime.fromisoformat(str(r["finished"]).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    from datetime import timezone
+    now = now or datetime.now(timezone.utc)
+    if fin.tzinfo is None:
+        fin = fin.replace(tzinfo=timezone.utc)
+    return {"finished": fin, "hours": (now - fin).total_seconds() / 3600}
+
+
+def options_ahead(df: pd.DataFrame, days: int = 365, today: "date | None" = None) -> pd.DataFrame:
+    """Call and put dates of the bonds held, from today to ``days`` ahead: SMEST's bond page and NSDL's
+    record together, one row per bond and date, with who filed it. The ledger does not hold these dates;
+    a call can return the principal early, a put lets the holder ask for it."""
+    if df is None or df.empty or not available() or not {"isin", "issuer", "account", "position_face_value"} <= set(df):
+        return pd.DataFrame()
+    today = today or date.today()
+    end = today.toordinal() + days
+    held = df.groupby("isin").agg(issuer=("issuer", "first"), face=("position_face_value", "sum"),
+                                  accounts=("account", lambda s: " · ".join(sorted(set(s))))).reset_index()
+    bonds = {r["isin"]: r for r in _rows("SELECT isin, calls, puts FROM bond")}
+    ins = {r["isin"]: r for r in _rows("SELECT isin, put_call FROM instrument")}
+    rows = []
+    for _, h in held.iterrows():
+        found: "dict[tuple, set]" = {}
+        b = bonds.get(h["isin"])
+        if b:
+            for kind, col in (("Call", "calls"), ("Put", "puts")):
+                for d in json.loads(b[col] or "[]"):
+                    found.setdefault((kind, d), set()).add("SMEST")
+        n = ins.get(h["isin"])
+        if n and n["put_call"]:
+            put_txt, _, call_txt = str(n["put_call"]).partition("Call:")
+            for kind, txt in (("Put", put_txt.replace("Put:", "")), ("Call", call_txt)):
+                for d in option_dates(txt):
+                    found.setdefault((kind, d), set()).add("NSDL")
+        for (kind, d), srcs in found.items():
+            try:
+                dd = date.fromisoformat(d)
+            except ValueError:
+                continue
+            if today <= dd and dd.toordinal() <= end:
+                rows.append({"date": dd, "kind": kind, "issuer": h["issuer"], "isin": h["isin"], "face": h["face"],
+                             "accounts": h["accounts"], "days": (dd - today).days, "source": " · ".join(sorted(srcs))})
+    return pd.DataFrame(rows).sort_values("date").reset_index(drop=True) if rows else pd.DataFrame()
+
+
+def watch_reasons(df: pd.DataFrame, today: "date | None" = None) -> "dict[str, list[str]]":
+    """What the sources say needs watching, per bond held: an NSDL default flag, a negative outlook or
+    watch on the live rating, an agency's withdrawal, a held issuer failing the policy's issuer checks,
+    and a call or put within OPTION_NOTICE_DAYS. ``{bond_id: [reasons]}``."""
+    if df is None or df.empty or not available():
+        return {}
+    today = today or date.today()
+    why: "dict[str, list[str]]" = {}
+    by_isin: "dict[str, list[str]]" = {}
+    for bid, isin in zip(df["bond_id"], df["isin"]):
+        by_isin.setdefault(isin, []).append(bid)
+
+    def add(isin, text):
+        for bid in by_isin.get(isin, []):
+            if text not in why.setdefault(bid, []):
+                why[bid].append(text)
+
+    ins = {r["isin"]: r for r in _rows("SELECT isin, defaulted FROM instrument")}
+    live = live_ratings()
+    for isin in by_isin:
+        if (ins.get(isin) or {}).get("defaulted"):
+            add(isin, "NSDL lists it as defaulted in redemption")
+        lv = live.get(isin) or {}
+        for a, r in (lv.get("agencies") or {}).items():
+            if (r.get("outlook") or "").lower() == "negative":
+                add(isin, f"{a} outlook negative")
+            if r.get("watch"):
+                w = str(r["watch"])
+                add(isin, f"{a} rating on watch" + (f" ({w.lower()})" if w.lower() in ("negative", "positive",
+                                                                                        "developing") else ""))
+        for a, d in (lv.get("withdrawn") or {}).items():
+            add(isin, f"{a} withdrew its rating ({d})")
+    try:
+        from core.policy import saved_params
+        h = issuer_health(df, saved_params())
+    except Exception:  # noqa: BLE001 — the watch list must draw without the market tables
+        h = pd.DataFrame()
+    if len(h):
+        bad = {r.issuer: r.fails for r in h.itertuples() if r.checks == "Fail" and "not on SMEST" not in r.fails}
+        for isin, iss in zip(df["isin"], df["issuer"]):
+            if iss in bad:
+                add(isin, f"issuer check: {bad[iss]}")
+    opts = options_ahead(df, OPTION_NOTICE_DAYS, today)
+    for r in opts.itertuples() if len(opts) else ():
+        add(r.isin, f"{r.kind.lower()} date {r.date:%d %b %Y} ({r.source})")
+    return why
+
+
+def lookup_isin(isin: str, live_fetch: bool = True) -> "dict | None":
+    """Terms of an ISIN for the Add Security form: from intel.db (bonds the book holds or SMEST offers),
+    else read live from SMEST's public bond page (only the ISIN is sent). ``{issuer, coupon, frequency,
+    face, issue_date, maturity, schedule [(date, ₹ per bond)], rating, calls, puts, listing, source}``."""
+    isin = (isin or "").strip().upper()
+    if not isin:
+        return None
+    row = (_rows("SELECT * FROM bond WHERE isin = ?", (isin,)) or [None])[0]
+    src = "SMEST (collected)"
+    if row is None and live_fetch:
+        try:
+            from intel.net import Fetcher
+            from intel.sources import smest
+            row = smest.terms(Fetcher().json(smest.URL.format(isin=isin)))
+            src = "SMEST (read now)"
+        except Exception as e:  # noqa: BLE001 — not found, or the site unreachable
+            logger.info(f"ISIN lookup {isin}: {e}")
+            row = None
+    if not row:
+        return None
+    mats = [(d, float(a)) for d, a in json.loads(row.get("maturities") or "[]") if d and a]
+    face = row.get("face")
+    sched = [(d, face * a / 100) for d, a in mats] if face and len(mats) > 1 else []
+    lv = live_ratings().get(isin)
+    freq = {"monthly": "Monthly", "quarterly": "Quarterly", "half yearly": "Semi-Annual", "yearly": "Annual",
+            "annual": "Annual"}.get(str(row.get("frequency") or "").strip().lower())
+    issuer = str(row.get("legal") or "").upper()
+    for suffix in (" PRIVATE LIMITED", " PVT LTD", " LIMITED", " LTD"):
+        if issuer.endswith(suffix):
+            issuer = issuer[: -len(suffix)]
+            break
+    return {"isin": isin, "issuer": issuer, "coupon": row.get("coupon"), "frequency": freq, "face": face,
+            "issue_date": row.get("issue_date"), "maturity": max((d for d, _ in mats), default=None),
+            "schedule": sched, "rating": lv["grade"] if lv else None,
+            "calls": json.loads(row.get("calls") or "[]"), "puts": json.loads(row.get("puts") or "[]"),
+            "sector": row.get("sector"), "source": src}
+
+
+def source_terms(sec: dict) -> pd.DataFrame:
+    """One bond's terms as the ledger, SMEST and NSDL hold them, side by side, for Edit Security. ``sec``:
+    isin, coupon_rate (fraction), maturity_date, frequency, face_value. Rows where a source differs are
+    marked; the ledger is never changed from here."""
+    isin = sec.get("isin")
+    if not isin or not available():
+        return pd.DataFrame()
+    b = (_rows("SELECT * FROM bond WHERE isin = ?", (isin,)) or [{}])[0]
+    n = (_rows("SELECT * FROM instrument WHERE isin = ?", (isin,)) or [{}])[0]
+    if not b and not n:
+        return pd.DataFrame()
+    mats = [(d, a) for d, a in json.loads(b.get("maturities") or "[]")] if b else []
+    lv = live_ratings().get(isin) or {}
+    led_cpn = round(float(sec.get("coupon_rate") or 0) * 100, 4)
+    rows = [
+        ("Coupon %", f"{led_cpn:g}", f"{b['coupon']:g}" if b.get("coupon") is not None else "—",
+         f"{float(n['coupon']):g}" if n.get("coupon") is not None else "—"),
+        ("Maturity", str(sec.get("maturity_date") or "")[:10], max((d for d, _ in mats), default="—") if mats else "—",
+         n.get("maturity") or "—"),
+        ("Frequency", sec.get("frequency") or "—", b.get("frequency") or "—", n.get("frequency") or "—"),
+        ("Face per bond at issue", f"{float(sec.get('face_value') or 0):,.0f}", f"{b['face']:,.0f}" if b.get("face") else "—",
+         "—"),
+        ("Repayment schedule", "—", f"{len(mats)} dates" if len(mats) > 1 else ("at maturity" if mats else "—"), "—"),
+        ("Calls · puts", "not held", " · ".join(filter(None, [", ".join(json.loads(b.get("calls") or "[]")),
+                                                               ", ".join(json.loads(b.get("puts") or "[]"))])) or "none",
+         (n.get("put_call") or "—")[:120]),
+        ("Rating in use", sec.get("credit_rating") or "—", f"{lv.get('grade')} ({lv.get('agency')})" if lv else "—", "—"),
+        ("Defaulted", "—", "—", "Yes" if n.get("defaulted") else ("No" if n else "—")),
+    ]
+    t = pd.DataFrame(rows, columns=["field", "ledger", "smest", "nsdl"])
+
+    def norm(x):
+        return str(x).replace(".0", "").strip().lower()
+
+    t["check"] = ["differs" if f in ("Coupon %", "Maturity") and any(
+        v not in ("—",) and norm(v) != norm(led) for v in (sm, ns)) else "" for f, led, sm, ns in
+        zip(t["field"], t["ledger"], t["smest"], t["nsdl"])]
+    return t
+
+
+def market_note(isin: str) -> "str | None":
+    """Today's SMEST offer for an ISIN, for Record Transaction: price, yield, stock, as of the quote."""
+    q = (_rows("SELECT price_date, clean_price, ytm, stock FROM price_obs WHERE isin = ? AND source = 'SMEST' AND "
+               "kind = 'quote' ORDER BY price_date DESC LIMIT 1", (isin,)) or [None])[0]
+    if not q:
+        return None
+    from core.formatting import fmt_inr
+    return (f"SMEST offer on {q['price_date']}: clean price {q['clean_price']:.4f} per 100 of face, yield "
+            f"{q['ytm']:.2f}% (effective annual)" + (f", {fmt_inr(q['stock'])} face in stock" if q.get("stock") else "")
+            + ". For reference only: record the price on the deal sheet.")

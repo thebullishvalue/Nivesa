@@ -23,7 +23,8 @@ _COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("bond_type", "Type", None),
-    ("credit_rating", "Rating", None),
+    ("credit_rating", "Rating entered", None),
+    ("live_rating", "Rating in use", None),
     ("coupon_rate", "Coupon", fmt_pct),
     ("face_value", "Face Value", fmt_inr),
     ("frequency", "Frequency", None),
@@ -98,6 +99,14 @@ def render_securities_page() -> None:
     view = filtered.copy()
     view["bond_type"] = view["bond_type"].map(lambda v: _text(v, "NCD"))
     view["credit_rating"] = view["credit_rating"].map(lambda v: _text(v, "Unrated"))
+    # 3.12.0: the rating the book uses — a hand override, else the live one from the sources, else as entered.
+    from core.extras import rating_overrides
+    from core.intel import live_ratings
+    live, over = live_ratings(), rating_overrides()
+    view["live_rating"] = [
+        f"{over[b]['grade']} (override)" if b in over else
+        (f"{live[i]['grade']} ({live[i]['agency']})" if i in live else "as entered")
+        for b, i in zip(view["bond_id"], view["isin"])]
     view["sector"] = view["sector"].map(lambda v: _text(v, "—"))
     view["maturity_date"] = pd.to_datetime(view["maturity_date"])
     view = view[[c for c, _h, _f in _COLS]].reset_index(drop=True)

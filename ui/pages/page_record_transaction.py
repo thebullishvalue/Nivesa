@@ -70,6 +70,10 @@ def render_record_transaction_page():
     if not sec_info.empty:
         si = sec_info.iloc[0]
         render_terms(security_terms(si))
+        from core.intel import market_note
+        isin = secs.loc[secs["bond_id"] == bid, "isin"].iloc[0]
+        if (note := market_note(isin)):
+            render_note(note)
 
     # Account and date outside the form so changes trigger immediate rerun
     with st.container(key="filterbar-entry"):    # the controls that shape the form: one strip

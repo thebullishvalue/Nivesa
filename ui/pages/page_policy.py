@@ -283,10 +283,17 @@ def _render_result(r: "policy.PickResult", p: dict, day: str) -> None:
         _ruled(r)
         return
     e = r.chosen
+    from core.db import db_query
+    known = set(db_query("SELECT isin FROM securities")["isin"])
     legs = []
     for c, f in e.legs:
         sub = r.substitutes.get(c.isin)
-        legs.append({"issuer": c.issuer, "isin": c.isin, "amount": f, "kind": "Top-up" if c.isin in pk.held_isins else "New",
+        units = f / c.face_unit if c.face_unit else None
+        legs.append({"issuer": c.issuer, "isin": c.isin, "amount": f,
+                     "units": (f"{units:,.0f}" if units is not None and abs(units - round(units)) < 1e-6
+                               else (f"{units:,.2f} — not whole" if units is not None else "—")),
+                     "ledger": "Yes" if c.isin in known else "Add Security first",
+                     "kind": "Top-up" if c.isin in pk.held_isins else "New",
                      "rating": c.grade or "—", "price": c.price, "yield": c.yld, "coupon": c.coupon, "ely": c.ely,
                      "cost": f * c.price / 100, "stock": c.stock,
                      "substitute": f"{sub.issuer} · {sub.isin}" if sub else "—"})
@@ -301,7 +308,8 @@ def _render_result(r: "policy.PickResult", p: dict, day: str) -> None:
     ], key=f"pick-kpis-{r.account}")
     render_table_panel(pd.DataFrame(legs), f"pick-legs-{r.account}", "Buy", label_col="issuer",
                        context=plural(len(legs), "bond"),
-                       col_labels={"issuer": "Issuer", "isin": "ISIN", "amount": "Face", "kind": "Kind",
+                       col_labels={"issuer": "Issuer", "isin": "ISIN", "amount": "Face", "units": "Units",
+                                   "ledger": "In ledger", "kind": "Kind",
                                    "rating": "Rating", "price": "Price %", "yield": "Yield %", "coupon": "Coupon %",
                                    "ely": "ELY %", "cost": "Cost", "stock": "Stock", "substitute": "Substitute"},
                        col_format={"amount": fmt_inr, "cost": fmt_inr, "stock": fmt_inr})
@@ -331,6 +339,8 @@ def _render_result(r: "policy.PickResult", p: dict, day: str) -> None:
         render_table_panel(pd.DataFrame(bends), f"pick-bends-{r.account}", "Bends", label_col="target",
                            context="miss over the target's band; order 1 bends first",
                            col_labels={"order": "Order", "target": "Target", "bend": "Bend"})
+    render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
+                "from the ISIN), then each buy is recorded under Operations · Record Transaction once it settles.")
     _ruled(r)
 
 

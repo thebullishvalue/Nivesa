@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.12.0] — 2026-12-24
+
+System audit. The data layer reaches the operations pages; the rail follows the work.
+
+### Changed
+- **Navigation.** Analytics (now with Market Value) · Watch (Watch List, Ratings, Issuer Health, Terms
+  Check) · Invest (Pick, Candidates, Policy Monitor) · Operations (Record Transaction, Add Security, Import
+  Statement, Coupons) · Records (Ledger, Edit Transaction, Securities, Edit Security, Audit Trail).
+- **Watch List** is its own page, first under Watch: what needs watching, then what changed, then whether
+  each source answered. It replaces What Changed; Issuers points to it.
+- **Terms Check** no longer lists put and call dates as differences (the ledger has no field for them);
+  they are listed on Maturity.
+- **Pick shortlist.** When the search budget trims the shortlist, the best three A- or better bonds are
+  kept, so a set the anchor target needs is not cut away.
+
+### Added
+- **Watch reasons from the sources:** NSDL default flag, negative outlook or rating watch, an agency's
+  withdrawal, a held issuer failing the policy's issuer checks, a call or put within 30 days.
+- **Maturity · Options Ahead:** call and put dates filed with SMEST and NSDL for bonds held, within a year.
+- **Rail notices** for a call or put within 30 days and for a collector that has not run for 36 hours.
+- **Overview · Needs attention:** one line naming what to look at, and where.
+- **Add Security · Fill from ISIN:** issuer, coupon, frequency, face, issue and maturity dates, repayment
+  schedule and live rating from SMEST (the collector's copy, else read now; only the ISIN is sent).
+- **Record Transaction:** the day's SMEST offer for the bond (price, yield, stock), for reference.
+- **Edit Security · What the Sources Hold:** the bond's terms on SMEST and NSDL beside the ledger's.
+- **Securities:** the rating in use (override, live with its agency, or as entered) beside the entered one.
+- **Pick:** units per leg (whole-bond check) and whether the bond is in the ledger yet.
+
+---
+
 ## [3.11.0] — 2026-12-24
 ### Added
 - **The investment policy runs in the app.** `core/policy.py` is POLICY.md as code: returns and the purchase

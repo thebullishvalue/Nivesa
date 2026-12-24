@@ -21,34 +21,32 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 APP = str(REPO / "app.py")
 
+# 3.12.0: the rail follows the work — read the book, watch it, invest, operate, then the records kept.
 NAV = [("", "Overview"), ("Analytics", "Positions"), ("Analytics", "Cashflows"), ("Analytics", "Maturity"),
-       ("Analytics", "Issuers"), ("Analytics", "Tax Report"),
-       ("Intelligence", "What Changed"), ("Intelligence", "Ratings"), ("Intelligence", "Terms Check"),
-       ("Intelligence", "Market Value"), ("Policy", "Pick"), ("Policy", "Candidates"), ("Policy", "Policy Monitor"),
-       ("Policy", "Issuer Health"), ("Operations", "Record Transaction"), ("Operations", "Coupons"),
-       ("Operations", "Import Statement"), ("Operations", "Ledger"),
-       ("Operations", "Securities"), ("Operations", "Add Security"), ("Operations", "Edit Security"),
-       ("Operations", "Edit Transaction"), ("Operations", "Audit Trail")]
+       ("Analytics", "Issuers"), ("Analytics", "Market Value"), ("Analytics", "Tax Report"),
+       ("Watch", "Watch List"), ("Watch", "Ratings"), ("Watch", "Issuer Health"), ("Watch", "Terms Check"),
+       ("Invest", "Pick"), ("Invest", "Candidates"), ("Invest", "Policy Monitor"),
+       ("Operations", "Record Transaction"), ("Operations", "Add Security"), ("Operations", "Import Statement"),
+       ("Operations", "Coupons"), ("Records", "Ledger"), ("Records", "Edit Transaction"),
+       ("Records", "Securities"), ("Records", "Edit Security"), ("Records", "Audit Trail")]
 ICONS = [":material/dashboard:", ":material/table_rows:", ":material/payments:", ":material/event:",
-         ":material/domain:", ":material/receipt:", ":material/notifications:",
-         ":material/verified:", ":material/fact_check:", ":material/price_change:", ":material/shopping_cart:",
-         ":material/manage_search:", ":material/rule:", ":material/health_and_safety:", ":material/add_card:", ":material/task_alt:", ":material/upload_file:",
-         ":material/receipt_long:", ":material/inventory_2:",
-         ":material/library_add:", ":material/edit_note:", ":material/edit:",
-         ":material/history:"]
+         ":material/domain:", ":material/price_change:", ":material/receipt:", ":material/notifications:",
+         ":material/verified:", ":material/health_and_safety:", ":material/fact_check:", ":material/shopping_cart:",
+         ":material/manage_search:", ":material/rule:", ":material/add_card:", ":material/library_add:",
+         ":material/upload_file:", ":material/task_alt:", ":material/receipt_long:", ":material/edit:",
+         ":material/inventory_2:", ":material/edit_note:", ":material/history:"]
 FIRST_HEADER = {"overview": "Capital Allocation", "positions": "Positions — What Exactly Do We Hold?",
                 "cashflows": "Cashflows — What Comes In, and When?",
                 "maturity": "Maturity — When Does Capital Come Back?",
                 "issuers": "Issuers — Where Is the Book Concentrated?",
-                "tax": "Tax Report",
-                "changes": "No intelligence yet", "ratings": "No intelligence yet",
-                "terms-check": "No intelligence yet", "market-value": "No intelligence yet",
+                "market-value": "No intelligence yet", "tax": "Tax Report",
+                "watch": "Watch List", "ratings": "No intelligence yet",
+                "issuer-health": "No market data yet", "terms-check": "No intelligence yet",
                 "pick": "No market data yet", "candidates": "No market data yet", "policy": "Policy Monitor",
-                "issuer-health": "No market data yet",
-                "record-transaction": "Record Transaction", "coupons": "Coupons",
-                "import": "Import Statement", "ledger": "The Ledger",
-                "securities": "Securities Master", "add-security": "Add Security",
-                "edit-security": "Edit Security", "edit-transaction": "Edit Transaction",
+                "record-transaction": "Record Transaction", "add-security": "Add Security",
+                "import": "Import Statement", "coupons": "Coupons",
+                "ledger": "The Ledger", "edit-transaction": "Edit Transaction",
+                "securities": "Securities Master", "edit-security": "Edit Security",
                 "audit": "Audit Trail"}
 PICKERS = {"record-transaction": "Select Security", "edit-security": "Select Security",
            "edit-transaction": "Select Transaction"}

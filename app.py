@@ -51,7 +51,7 @@ from ui.pages.page_edit_security import render_edit_security_page  # noqa: E402
 from ui.pages.page_edit_transaction import render_edit_transaction_page  # noqa: E402
 from ui.pages.page_issuers import render_issuers_page  # noqa: E402
 from ui.pages.page_policy import render_candidates_page, render_health_page, render_monitor_page, render_pick_page  # noqa: E402
-from ui.pages.page_intel import render_changes_page, render_ratings_page, render_terms_page, render_value_page  # noqa: E402
+from ui.pages.page_intel import render_watch_page, render_ratings_page, render_terms_page, render_value_page  # noqa: E402
 from ui.pages.page_coupons import render_coupons_page  # noqa: E402
 from ui.pages.page_tax import render_tax_page  # noqa: E402
 from ui.pages.page_import import render_import_page  # noqa: E402
@@ -76,25 +76,25 @@ PAGES = (
     ("Analytics", "Cashflows", ":material/payments:", "cashflows", render_cashflows_page, True),
     ("Analytics", "Maturity", ":material/event:", "maturity", render_maturity_page, False),
     ("Analytics", "Issuers", ":material/domain:", "issuers", render_issuers_page, False),
+    ("Analytics", "Market Value", ":material/price_change:", "market-value", render_value_page, False),
     ("Analytics", "Tax Report", ":material/receipt:", "tax", render_tax_page, False),
-    ("Intelligence", "What Changed", ":material/notifications:", "changes", render_changes_page, False),
-    ("Intelligence", "Ratings", ":material/verified:", "ratings", render_ratings_page, False),
-    ("Intelligence", "Terms Check", ":material/fact_check:", "terms-check", render_terms_page, False),
-    ("Intelligence", "Market Value", ":material/price_change:", "market-value", render_value_page, False),
-    ("Policy", "Pick", ":material/shopping_cart:", "pick", render_pick_page, False),
-    ("Policy", "Candidates", ":material/manage_search:", "candidates", render_candidates_page, False),
-    ("Policy", "Policy Monitor", ":material/rule:", "policy", render_monitor_page, False),
-    ("Policy", "Issuer Health", ":material/health_and_safety:", "issuer-health", render_health_page, False),
+    ("Watch", "Watch List", ":material/notifications:", "watch", render_watch_page, False),
+    ("Watch", "Ratings", ":material/verified:", "ratings", render_ratings_page, False),
+    ("Watch", "Issuer Health", ":material/health_and_safety:", "issuer-health", render_health_page, False),
+    ("Watch", "Terms Check", ":material/fact_check:", "terms-check", render_terms_page, False),
+    ("Invest", "Pick", ":material/shopping_cart:", "pick", render_pick_page, False),
+    ("Invest", "Candidates", ":material/manage_search:", "candidates", render_candidates_page, False),
+    ("Invest", "Policy Monitor", ":material/rule:", "policy", render_monitor_page, False),
     ("Operations", "Record Transaction", ":material/add_card:", "record-transaction",
      render_record_transaction_page, False),
-    ("Operations", "Coupons", ":material/task_alt:", "coupons", render_coupons_page, False),
-    ("Operations", "Import Statement", ":material/upload_file:", "import", render_import_page, False),
-    ("Operations", "Ledger", ":material/receipt_long:", "ledger", render_ledger_page, True),
-    ("Operations", "Securities", ":material/inventory_2:", "securities", render_securities_page, False),
     ("Operations", "Add Security", ":material/library_add:", "add-security", render_add_security_page, False),
-    ("Operations", "Edit Security", ":material/edit_note:", "edit-security", render_edit_security_page, False),
-    ("Operations", "Edit Transaction", ":material/edit:", "edit-transaction", render_edit_transaction_page, False),
-    ("Operations", "Audit Trail", ":material/history:", "audit", render_audit_page, False),
+    ("Operations", "Import Statement", ":material/upload_file:", "import", render_import_page, False),
+    ("Operations", "Coupons", ":material/task_alt:", "coupons", render_coupons_page, False),
+    ("Records", "Ledger", ":material/receipt_long:", "ledger", render_ledger_page, True),
+    ("Records", "Edit Transaction", ":material/edit:", "edit-transaction", render_edit_transaction_page, False),
+    ("Records", "Securities", ":material/inventory_2:", "securities", render_securities_page, False),
+    ("Records", "Edit Security", ":material/edit_note:", "edit-security", render_edit_security_page, False),
+    ("Records", "Audit Trail", ":material/history:", "audit", render_audit_page, False),
 )
 
 #: Set by main() when the audit trail could not be switched on; the notice rail says so.

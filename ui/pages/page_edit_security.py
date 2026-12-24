@@ -153,6 +153,7 @@ def render_edit_security_page():
                 logger.info(f"Updated security: {bid}")
                 st.rerun()
 
+    _render_sources(sec, meta)
     _render_risk_tags(bid, sec)
 
     # A security with no transactions — registered by mistake, or a bond never bought — can be removed
@@ -208,3 +209,20 @@ def _render_risk_tags(bid: str, sec) -> None:
                 st.stop()
             set_notification(f"Issuer group saved for **{sec['issuer']}**.", "success")
             st.rerun()
+
+
+def _render_sources(sec, meta) -> None:
+    """3.12.0: the bond as SMEST and NSDL hold it, beside the ledger, so a correction above can be checked."""
+    from core.intel import source_terms
+    from ui.components import render_table_panel
+    t = source_terms({"isin": sec["isin"], "coupon_rate": sec["coupon_rate"], "maturity_date": sec["maturity_date"],
+                      "frequency": sec["frequency"], "face_value": sec["face_value"],
+                      "credit_rating": meta["credit_rating"] if meta is not None else None})
+    if t.empty:
+        return
+    render_section_header("What the Sources Hold", "The bond's terms on SMEST and in NSDL's record, beside the "
+                          "ledger's. Nothing here changes the ledger: correct it in the form above if a source is "
+                          "right.", icon="database")
+    render_table_panel(t, "edit-sec-sources", label_col="field", context=f"{sec['isin']} · ledger · SMEST · NSDL",
+                       col_labels={"field": "Field", "ledger": "Ledger", "smest": "SMEST", "nsdl": "NSDL",
+                                   "check": "Check"})

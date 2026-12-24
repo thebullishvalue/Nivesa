@@ -205,7 +205,8 @@ def render_issuers_page() -> None:
 
     _render_groups(df, acct, scope)
     _render_credit(df)
-    _render_watch(df)
+    render_note("Bonds that need watching — rating, repayments, coupons, and what the public sources say — are "
+                "listed under Watch · Watch List.")
 
 
 #: Issuer groups: issuers under one parent, counted together.
@@ -222,7 +223,7 @@ def _render_groups(df, acct, scope) -> None:
     render_section_header(
         "Concentration by Group",
         "Issuers under one parent are one credit risk: a group's issuers counted together, against the same "
-        f"{CAUTION_PCT} and {DANGER_PCT} lines. Put an issuer in a group under Operations → Edit Security.",
+        f"{CAUTION_PCT} and {DANGER_PCT} lines. Put an issuer in a group under Records → Edit Security.",
         icon="layers", accent="amber")
     g = named_groups(df, acct)
     if g.empty:

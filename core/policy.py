@@ -787,6 +787,11 @@ def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candid
         while n > 1 and _count(n, steps, p["max_bonds"]) > p["search_budget"]:
             n -= 1
         short = good[:n]
+        # READING: a shortlist cut by ELY alone would drop the A- or better bonds the anchor target may
+        # need; the best few of them are always kept, in place of the shortlist's weakest.
+        keep = [c for c in good if at_least(c.grade, "A-") and c not in short][:max(0, min(3, n - 1))]
+        if keep:
+            short = short[:n - len(keep)] + keep
         caps = [max(0, int(c.stock // step)) for c in short]
         evs = []
         for k in range(1, min(p["max_bonds"], len(short), steps) + 1):

@@ -4,7 +4,7 @@ Nivesa — Intelligence: what the public sources say about the book (3.10.0).
 Four pages, each reading ``intel.db`` through ``core.intel`` (written on a schedule by ``intel.run`` from
 SMEST, NSDL, GoldenPi, CRISIL, ICRA and Infomerics; the app never writes it):
 
-    What Changed   the change feed — rating moves, agency actions, NSDL default flags — and each source's
+    Watch List     what needs watching now (book and sources), the change feed, and each source's
                    last good read, so a stale source is visible
     Ratings        every bond's live rating (per agency the newest wins, the lowest agency counts), its
                    agencies, since when, what the ledger entered, and a hand override when one is needed
@@ -54,36 +54,60 @@ def _d(s) -> str:
         return str(s)
 
 
-# ── What Changed ─────────────────────────────────────────────────────────────
-_KIND = {"rating": "Rating", "action": "Agency action", "default": "Default flag"}
+# ── Watch List ───────────────────────────────────────────────────────────────
+_KIND = {"rating": "Rating", "action": "Agency action", "default": "Default flag", "issuer": "Issuer report"}
 
 
-def render_changes_page() -> None:
-    render_section_header("What Changed", "Rating moves, agency actions and NSDL flags on the bonds the book holds, "
-                          "newest first, from the scheduled collector.", icon="activity", accent="cyan")
-    if _no_intel():
-        return
-    run = intel.last_run()
-    src = intel.sources()
-    ev = intel.events(300)
+_WATCH_COLS = (
+    ("issuer", "Issuer", None), ("isin", "ISIN", None), ("rating", "Rating", None), ("accounts", "Held in", None),
+    ("Cost", "Cost Basis", fmt_inr), ("maturity", "Maturity", lambda v: f"{v:%d %b %Y}"), ("why", "Why", None),
+)
+
+
+def render_watch_page() -> None:
+    """Watch · Watch List — what needs attention now, then what changed, then whether the sources answered."""
+    from core.views import WATCH_COUPON_DAYS, WATCH_OVERDUE_DAYS, watch_list
+    df, _ = load_book()
+    w = watch_list(df) if df is not None and len(df) else pd.DataFrame()
+    answer = (f"{plural(len(w), 'bond')} to watch, {fmt_inr(w['Cost'].sum())} of cost." if len(w)
+              else "Nothing to watch today.")
+    render_section_header("Watch List", answer, icon="alert-triangle", accent="rose")
+    has = intel.available()
+    run = intel.last_run() if has else None
+    src = intel.sources() if has else pd.DataFrame()
+    ev = intel.events(300) if has else pd.DataFrame()
     ok = int(src["last_error"].isna().sum()) if not src.empty else 0
+    opts = intel.options_ahead(df, intel.OPTION_NOTICE_DAYS) if has else pd.DataFrame()
     render_kpi_strip([
-        {"label": "Last run", "value": _d(run["finished"]) if run else "—",
-         "subtext": f"{run['detail'].get('watched', 0)} bonds watched" if run else "", "color_class": "info"},
-        {"label": "Sources read", "value": f"{ok} of {len(src)}",
-         "subtext": "all answered" if ok == len(src) else "see below",
-         "color_class": "success" if ok == len(src) else "warning"},
+        {"label": "To watch", "value": str(len(w)), "subtext": fmt_inr(w["Cost"].sum()) + " of cost" if len(w) else "nothing flagged",
+         "color_class": "warning" if len(w) else "success"},
+        {"label": f"Calls and puts in {intel.OPTION_NOTICE_DAYS} days", "value": str(len(opts)),
+         "subtext": "the ledger counts to maturity", "color_class": "warning" if len(opts) else "neutral"},
         {"label": "Changes logged", "value": str(len(ev)),
-         "subtext": f"{int((ev['kind'] == 'rating').sum())} rating moves" if len(ev) else "none yet",
+         "subtext": f"{int((ev['kind'] == 'rating').sum())} rating moves" if len(ev) else "nothing yet",
          "color_class": "neutral"},
-    ], key="intel-kpis")
-    if ev.empty:
-        render_note("Nothing has changed since the collector started watching. Rating moves, agency actions on a "
-                    "held issuer and NSDL default flags appear here the morning after they are published.")
+        {"label": "Sources read", "value": f"{ok} of {len(src)}" if len(src) else "—",
+         "subtext": f"last run {_d(run['finished'])}" if run else "no collector run yet",
+         "color_class": "success" if len(src) and ok == len(src) else "warning"},
+    ], key="watch-kpis")
+    if w.empty:
+        render_note("No bond meets any watch reason.")
     else:
+        render_table_panel(w[[c for c, _h, _f in _WATCH_COLS]], "watch-list", "Watch list", label_col="issuer",
+                           context=f"{plural(len(w), 'bond')} · heaviest first",
+                           col_labels={c: h for c, h, _f in _WATCH_COLS},
+                           col_format={c: f for c, _h, f in _WATCH_COLS if f is not None})
+    render_note(f"From the book: a rating of BB+ or lower; an adverse rating status entered with the rating; a "
+                f"repayment more than {WATCH_OVERDUE_DAYS} days past its date with nothing recorded; a coupon not "
+                f"confirmed {WATCH_COUPON_DAYS} days after its date. From the sources: an NSDL default flag, a "
+                f"negative outlook or rating watch, an agency's withdrawal, a held issuer failing the policy's issuer "
+                f"checks, a call or put within {intel.OPTION_NOTICE_DAYS} days.")
+    if not has:
+        return
+    if len(ev):
         t = ev.assign(seen=[_d(x) for x in ev["seen"]], kind=[_KIND.get(k, k) for k in ev["kind"]])
         render_table_panel(t[["seen", "kind", "issuer", "isin", "detail", "source"]], "intel-events",
-                           "Change feed", context=plural(len(t), "entry", "entries"), label_col="issuer",
+                           "What changed", context=plural(len(t), "entry", "entries"), label_col="issuer",
                            col_labels={"seen": "Seen", "kind": "Kind", "issuer": "Issuer", "isin": "ISIN",
                                        "detail": "What", "source": "Source"})
     if not src.empty:
@@ -94,10 +118,10 @@ def render_changes_page() -> None:
                            "Sources", context="each source's last good read", label_col="source",
                            col_labels={"source": "Source", "state": "Last run", "last_ok": "Last good read",
                                        "last_try": "Last tried", "last_error": "Error"})
-    render_note("Sources: SMEST bond pages (every agency's rating and date, prices), NSDL's debt list (terms, "
-                "default flag, recorded ratings), GoldenPi (price, rating), CRISIL's rating actions, ICRA's company "
-                "pages, Infomerics' press releases. Each daily feed is re-read ten days back, so a late filing is "
-                "still caught.")
+    render_note("Sources: SMEST (every agency's rating and date, prices, offers, issuer reports), NSDL's debt list "
+                "(terms, default flag, recorded ratings, put and call dates), GoldenPi (price, rating), CRISIL's "
+                "rating actions, ICRA's company pages, Infomerics' press releases. Each daily feed is re-read ten "
+                "days back, so a late filing is still caught.")
 
 
 # ── Ratings ──────────────────────────────────────────────────────────────────
@@ -172,7 +196,7 @@ def _override_form(t: pd.DataFrame) -> None:
 # ── Terms Check ──────────────────────────────────────────────────────────────
 def render_terms_page() -> None:
     render_section_header("Terms Check", "The ledger's terms for each bond against NSDL's record of the ISIN: "
-                          "coupon, maturity, interest frequency, put and call options, and the defaulted flag.",
+                          "coupon, maturity, interest frequency and the defaulted flag.",
                           icon="crosshair", accent="amber")
     if _no_intel():
         return
@@ -197,7 +221,8 @@ def render_terms_page() -> None:
                        col_labels={"issuer": "Issuer", "isin": "ISIN", "field": "Field", "ledger": "Ledger",
                                    "nsdl": "NSDL", "file": "NSDL file"})
     render_note("A difference is for review, never applied by itself: correct the ledger under Edit Security when "
-                "NSDL is right. NSDL's put and call column lists every option date the issuer filed.")
+                "NSDL is right. Put and call dates the issuer filed are listed on the Maturity page under Options "
+                "ahead.")
 
 
 # ── Market Value ─────────────────────────────────────────────────────────────

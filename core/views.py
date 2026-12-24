@@ -846,6 +846,12 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
         for bid, g in old.groupby("bond_id"):
             add(bid, f"{len(g)} coupon{'s' if len(g) != 1 else ''} not confirmed {WATCH_COUPON_DAYS}+ days after "
                      f"the date ({fmt_inr(g['amount'].sum())})")
+    # 3.12.0: what the public sources say (core.intel): defaults, negative outlooks and watches,
+    # withdrawals, failed issuer checks, calls and puts close by. Nothing when there is no intel.db.
+    from core.intel import watch_reasons as intel_reasons
+    for bid, texts in intel_reasons(df, today).items():
+        for t in texts:
+            add(bid, t)
     return why
 
 

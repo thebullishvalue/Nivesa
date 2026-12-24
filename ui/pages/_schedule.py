@@ -103,7 +103,8 @@ def interest_day_field(key: str, current: "int | None" = None) -> "int | None":
 def schedule_fields(key: str, *, lines: str = "", source: str = "") -> dict:
     """The schedule inputs, drawn inside the caller's form (Add Security and Edit Security share them):
     instalment lines, the equal-instalments fill, and the source. Returns their values."""
-    text = st.text_area("One instalment per line: date, ₹ per bond", value=lines, height=140,
+    seeded = lambda k, v: {} if k in st.session_state else {"value": v}  # noqa: E731 — set by a lookup (3.12.0)
+    text = st.text_area("One instalment per line: date, ₹ per bond", height=140, **seeded(f"{key}_lines", lines),
                         key=f"{key}_lines", placeholder="2027-03-27, 2500\n2027-06-27, 2500",
                         help="Leave empty for a bond that repays its whole face at maturity. Dates as YYYY-MM-DD "
                              "or DD-MM-YYYY; amounts are rupees per bond (against the face at issue). Instalments "
@@ -118,7 +119,7 @@ def schedule_fields(key: str, *, lines: str = "", source: str = "") -> dict:
         every = st.selectbox("Every", list(_EVERY), index=1, key=f"{key}_every")
     with q4:
         count = st.number_input("Instalments", min_value=1, max_value=120, value=4, step=1, key=f"{key}_count")
-    src = st.text_input("Schedule source", value=source, key=f"{key}_source",
+    src = st.text_input("Schedule source", **seeded(f"{key}_source", source), key=f"{key}_source",
                         placeholder="e.g. Key Information Document, platform repayment schedule")
     return {"text": text, "quick": quick, "first": first, "every": every, "count": int(count), "source": src.strip()}
 
