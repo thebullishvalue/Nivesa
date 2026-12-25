@@ -247,9 +247,11 @@ def _render_options(df, scope) -> None:
     render_section_header("Options Ahead", f"{plural(len(o), 'call or put date')} filed for bonds held, within a "
                           "year. The ladder above counts each bond to its maturity; a call can bring principal back "
                           "early, a put lets the holder ask for it.", icon="alert-triangle", accent="amber")
-    render_table_panel(o[["date", "days", "kind", "issuer", "isin", "accounts", "face", "source"]].assign(
+    cols = ["date", "days", "kind", "issuer", "isin", "accounts", "face", "notice", "source"]
+    render_table_panel(o[[c for c in cols if c in o]].assign(
                            date=pd.to_datetime(o["date"])), "options-ahead", label_col="issuer",
                        context=f"{scope} · soonest first",
                        col_labels={"date": "Date", "kind": "Option", "issuer": "Issuer", "isin": "ISIN", "face": "Face",
-                                   "accounts": "Held in", "days": "Days left", "source": "Filed with"},
+                                   "accounts": "Held in", "days": "Days left", "notice": "Notice dates (NSDL)",
+                                   "source": "Filed with"},
                        col_format={"face": fmt_inr, "date": lambda v: f"{v:%d %b %Y}", "days": lambda v: f"{int(v)}d"})

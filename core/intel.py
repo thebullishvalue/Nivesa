@@ -233,6 +233,20 @@ def option_dates(text: "str | None") -> "list[str]":
     return sorted(res)
 
 
+def nsdl_options(put_call: "str | None") -> "dict[str, tuple[list[str], list[str]]]":
+    """An NSDL put/call cell read field by field (3.15.1). Each side is ``option date(s); notice date or
+    period; …; remarks``: only the first field holds the dates the option falls on, and the dates after it
+    are the notice dates around them (RDC Concrete: ``Put: 02/04/2027;16/02/2027;02/01/2027;NA`` is a put
+    on 2 Apr 2027 with notice dates 2 Jan and 16 Feb). ``{"Put": (option dates, notice dates), "Call": …}``."""
+    put_txt, _, call_txt = str(put_call or "").partition("Call:")
+    out = {}
+    for kind, txt in (("Put", put_txt.replace("Put:", "")), ("Call", call_txt)):
+        first, _, rest = txt.partition(";")
+        dates = option_dates(first)
+        out[kind] = (dates, [d for d in option_dates(rest) if d not in dates])
+    return out
+
+
 def terms_check(secs: pd.DataFrame) -> pd.DataFrame:
     """Each security the ledger holds against NSDL's record: coupon, maturity, interest frequency, the
     defaulted flag. One row per difference found; nothing when they agree. A ledger maturity that is one
@@ -256,10 +270,8 @@ def terms_check(secs: pd.DataFrame) -> pd.DataFrame:
                 add("Coupon", f"{lc:g}%", f"{float(n['coupon']):g}%")
         except (TypeError, ValueError):
             pass
-        pc = str(n["put_call"] or "")
-        put_txt, _, call_txt = pc.partition("Call:")
-        put_txt = put_txt.replace("Put:", "")
-        puts, calls = option_dates(put_txt), option_dates(call_txt)
+        opt = nsdl_options(n["put_call"])
+        puts, calls = opt["Put"][0], opt["Call"][0]
         lm = str(s["maturity_date"])[:10]
         if n["maturity"] and lm != n["maturity"]:
             if lm in puts or lm in calls:
@@ -345,9 +357,8 @@ def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
                             "body": f"{e['isin']}: {e['detail']}. See Watch · Ratings."})
     opts = options_ahead(df, OPTION_NOTICE_DAYS, today)
     for r in opts.itertuples() if len(opts) else ():
-        out.append({"kind": "warning", "title": f"{r.issuer} — {r.kind.lower()} {r.date:%d %b}",
-                    "body": f"{r.isin}: a {r.kind.lower()} date in {r.days} days ({r.source}), on "
-                            f"{fmt_face(r.face)} face held by {r.accounts}. The ledger counts it to maturity."})
+        out.append({"kind": "warning", "title": f"{r.issuer} — {r.kind.lower()} {r.date:%d %b %Y}",
+                    "body": option_note(r)})
     fr = freshness()
     if fr and fr["hours"] > STALE_HOURS:
         out.append({"kind": "warning", "title": "Sources not refreshed",
@@ -434,19 +445,26 @@ def freshness(now: "datetime | None" = None) -> "dict | None":
 
 def options_ahead(df: pd.DataFrame, days: int = 365, today: "date | None" = None) -> pd.DataFrame:
     """Call and put dates of the bonds held, from today to ``days`` ahead: SMEST's bond page and NSDL's
-    record together, one row per bond and date, with who filed it. The ledger does not hold these dates;
-    a call can return the principal early, a put lets the holder ask for it."""
+    record together, one row per bond and date, with who filed it. A row is also kept while one of its NSDL
+    notice dates falls in the window, even if the option itself is further out (3.15.1). Columns: date,
+    kind, issuer, isin, face, accounts, days, source, notice (the notice dates, "" if none), maturity (the
+    ledger's maturity, when ``df`` carries it). A call can return the principal early; a put lets the holder
+    ask for it."""
     if df is None or df.empty or not available() or not {"isin", "issuer", "account", "position_face_value"} <= set(df):
         return pd.DataFrame()
     today = today or date.today()
     end = today.toordinal() + days
-    held = df.groupby("isin").agg(issuer=("issuer", "first"), face=("position_face_value", "sum"),
-                                  accounts=("account", lambda s: " · ".join(sorted(set(s))))).reset_index()
+    agg = dict(issuer=("issuer", "first"), face=("position_face_value", "sum"),
+               accounts=("account", lambda s: " · ".join(sorted(set(s)))))
+    if "maturity_date" in df:
+        agg["maturity"] = ("maturity_date", "first")
+    held = df.groupby("isin").agg(**agg).reset_index()
     bonds = {r["isin"]: r for r in _rows("SELECT isin, calls, puts FROM bond")}
     ins = {r["isin"]: r for r in _rows("SELECT isin, put_call FROM instrument")}
     rows = []
     for _, h in held.iterrows():
         found: "dict[tuple, set]" = {}
+        notice: "dict[tuple, list]" = {}
         b = bonds.get(h["isin"])
         if b:
             for kind, col in (("Call", "calls"), ("Put", "puts")):
@@ -454,19 +472,44 @@ def options_ahead(df: pd.DataFrame, days: int = 365, today: "date | None" = None
                     found.setdefault((kind, d), set()).add("SMEST")
         n = ins.get(h["isin"])
         if n and n["put_call"]:
-            put_txt, _, call_txt = str(n["put_call"]).partition("Call:")
-            for kind, txt in (("Put", put_txt.replace("Put:", "")), ("Call", call_txt)):
-                for d in option_dates(txt):
+            for kind, (dates, notes) in nsdl_options(n["put_call"]).items():
+                for d in dates:
                     found.setdefault((kind, d), set()).add("NSDL")
+                    notice[(kind, d)] = notes if len(dates) == 1 else []   # several dates: which notice is whose is unclear
+        mat = pd.to_datetime(h["maturity"]).date() if "maturity" in h and pd.notna(h["maturity"]) else None
         for (kind, d), srcs in found.items():
             try:
                 dd = date.fromisoformat(d)
+                nds = sorted(date.fromisoformat(x) for x in notice.get((kind, d), []))
             except ValueError:
                 continue
-            if today <= dd and dd.toordinal() <= end:
+            near = today <= dd and dd.toordinal() <= end
+            near_notice = today <= dd and any(today <= x and x.toordinal() <= end for x in nds)
+            if near or near_notice:
                 rows.append({"date": dd, "kind": kind, "issuer": h["issuer"], "isin": h["isin"], "face": h["face"],
-                             "accounts": h["accounts"], "days": (dd - today).days, "source": " · ".join(sorted(srcs))})
+                             "accounts": h["accounts"], "days": (dd - today).days, "source": " · ".join(sorted(srcs)),
+                             "notice": " · ".join(f"{x:%d %b %Y}" for x in nds), "maturity": mat})
     return pd.DataFrame(rows).sort_values("date").reset_index(drop=True) if rows else pd.DataFrame()
+
+
+def option_note(r) -> str:
+    """One option row (from ``options_ahead``) in words for the rail: what may happen, its notice dates, and
+    what the ledger assumes, so it is clear whether anything needs recording once the date passes."""
+    who = "the issuer may call it" if r.kind == "Call" else "holders may ask to be repaid"
+    s = f"{r.isin}: {who} on {r.date:%d %b %Y} ({r.source}), on {fmt_face(r.face)} face held by {r.accounts}."
+    if getattr(r, "notice", ""):
+        s += f" NSDL's notice dates: {r.notice}."
+    mat = getattr(r, "maturity", None)
+    if mat is not None and pd.notna(mat):
+        if mat == r.date:
+            s += (" The ledger already repays it on this date" +
+                  (", which needs the put exercised." if r.kind == "Put" else "."))
+        elif mat > r.date:
+            s += (f" The ledger counts it to {mat:%d %b %Y}: if it is "
+                  f"{'called' if r.kind == 'Call' else 'put'}, set the maturity to this date and record the repayment.")
+    else:
+        s += " The ledger counts it to maturity."
+    return s
 
 
 def watch_reasons(df: pd.DataFrame, today: "date | None" = None) -> "dict[str, list[str]]":
@@ -617,7 +660,8 @@ def _nsdl_conflicts(isin: str, maturity: "str | None", coupon) -> "list[str]":
         return []
     out = []
     if maturity and n.get("maturity") and n["maturity"] != maturity:
-        opt = maturity in option_dates(str(n.get("put_call") or ""))
+        o = nsdl_options(n.get("put_call"))
+        opt = maturity in o["Put"][0] + o["Call"][0]
         out.append(f"NSDL's record gives maturity {n['maturity']}"
                    + ("; SMEST's date is a put or call date" if opt else ""))
     if coupon is not None and n.get("coupon") is not None and abs(float(n["coupon"]) - float(coupon)) > 1e-6:

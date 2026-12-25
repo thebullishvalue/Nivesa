@@ -374,3 +374,30 @@ def test_every_date_reads_one_way():
     assert nice_dates("INE0IID07744 · 2026-13-40") == "INE0IID07744 · 2026-13-40"
     assert fmt_points(11.937) == "11.94%" and fmt_points(-0.001) == "0.00%" and fmt_points(None) == "—"
     assert fmt_price(98.8095) == "98.81" and fmt_years(2.245) == "2.25y"
+
+
+def test_nsdl_option_fields_and_the_rail_wording(intel_db):
+    """3.15.1: only the first field of an NSDL put/call side is the option date; the later dates are notice
+    dates. The rail says what the ledger already assumes, against the ledger's maturity."""
+    from core import intel
+    o = intel.nsdl_options("Put: 02/04/2027;16/02/2027;02/01/2027;NA Call:")
+    assert o["Put"] == (["2027-04-02"], ["2027-01-02", "2027-02-16"]) and o["Call"] == ([], [])
+    c = intel.nsdl_options("Put:  Call: 29/12/2026;29/11/2026;30 Days;Issuers right")
+    assert c["Call"] == (["2026-12-29"], ["2026-11-29"])
+    put = (date.today() + timedelta(days=60)).isoformat()
+    note = (date.today() + timedelta(days=8)).isoformat()
+    d = lambda iso: f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}"  # noqa: E731
+    intel_db.execute("INSERT INTO instrument (isin, company, coupon, frequency, maturity, put_call, defaulted, file_date, "
+                     "last_seen) VALUES (?,?,?,?,?,?,?,?,?)",
+                     ("INE000X07011", "SAMPLE", 11.5, "Monthly", "2029-06-21",
+                      f"Put: {d(put)};{d(note)};NA Call:", 0, "2026-12-23", TODAY))
+    intel_db.commit()
+    df = pd.DataFrame({"bond_id": ["b1"], "issuer": ["SAMPLE FINANCE"], "isin": ["INE000X07011"], "account": ["X"],
+                       "position_face_value": [100000.0], "maturity_date": [pd.Timestamp(put)]})
+    opts = intel.options_ahead(df, intel.OPTION_NOTICE_DAYS)     # the put is 60 days out; its notice date, 8
+    assert opts["date"].astype(str).tolist() == [put] and opts["notice"].iloc[0]
+    body = [n["body"] for n in intel.notices(df) if "put" in n["title"]][0]
+    assert "already repays it on this date" in body and "notice dates" in body
+    df["maturity_date"] = pd.Timestamp("2029-06-21")
+    body = [n["body"] for n in intel.notices(df) if "put" in n["title"]][0]
+    assert "set the maturity to this date and record the repayment" in body

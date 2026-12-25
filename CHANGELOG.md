@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.15.1] — 2026-12-25
+
+### Fixed
+- **Call and put dates read from NSDL by field.** An NSDL put/call cell holds the option date first and its
+  notice dates after it. Every date had been read as an option date, so a notice date showed in the rail as
+  a put (for example "put 02 Jan" on a bond whose put is 2 Apr 2027). Only the first field is the option now;
+  the others are shown as notice dates (Maturity · Options Ahead, and the rail).
+- **The rail says what the ledger assumes.** Each call or put notice compares the option date with the
+  ledger's maturity. If they are the same date, the ledger already repays the bond then (a put needs
+  exercising). If the maturity is later, the notice says to set the maturity to the option date and record
+  the repayment if the option is used. A notice is also raised when an NSDL notice date is within 30 days.
+
 ## [3.15.0] — 2026-12-24
 
 A logic audit: a scratch book of four invented bonds (monthly, quarterly with an instalment schedule, annual
