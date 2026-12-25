@@ -338,9 +338,9 @@ def test_coupons_narrow_to_one_account(book, apptest):
     box.select(one).run()
     assert not at.exception, [e.message for e in at.exception]
     mine = cs[cs["account"] == one]
-    assert f"the book projects {len(mine)} coupon" in _md(at)
+    assert f": {len(mine)} coupon" in _md(at) and f"{one}, since" in _md(at)
     n_other = len(late[late["account"] == other])
-    next(c for c in at.checkbox if c.label.startswith("Tick all ")).check().run()
+    next(c for c in at.checkbox if c.label.startswith("Tick all ") and " late (" in c.label).check().run()
     next(b for b in at.button if b.label == "Confirm the ticked coupons").click().run()
     after = coupon_status()
     assert after[(after["account"] == one) & (after["status"] == "late")].empty

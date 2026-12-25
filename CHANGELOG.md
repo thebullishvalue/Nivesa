@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.0.2] — 2026-12-25
+
+### Changed — the Coupons page, in the order the work is done
+- To confirm: the late coupons first, then those inside the grace days, each group with its own "Tick all". A line
+  leads with the amount and carries the ISIN, so two payments by one issuer on one day can be told apart.
+- The cards follow the sections: fell due, late, awaited, confirmed.
+- Before any coupon has fallen due, the page shows its answer and the tracking date, not four zeros and empty sections.
+- "Confirmed" appears once there is one. The tracking date, a setting, stays last.
+
+### Fixed
+- With tracking set to start later, "the next coupon" named one from before that date, which would never be asked for.
+
 ## [4.0.1] — 2026-12-25
 
 ### Removed

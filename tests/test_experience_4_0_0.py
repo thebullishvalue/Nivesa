@@ -67,3 +67,40 @@ def test_an_empty_journal_is_not_a_change(book):  # noqa: F811
     wal.write_bytes(b"x" * 64)
     assert _signature() != before
     wal.unlink()
+
+
+# ── coupons: the sections in the order the work is done (4.0.2) ─────────────
+def _heads(at):
+    import re
+    md = _md(at)
+    return [x for x in ("Did the Interest Arrive?", "To Confirm", "**Late** · ", "**Awaited** · ", "Came in at a different amount",
+                        "The coupons confirmed as received", "Tracking Date") if re.search(re.escape(x), md)], md
+
+
+def test_coupon_sections_follow_the_work(book, apptest):  # noqa: F811
+    from datetime import date, timedelta
+
+    from core.coupons import confirm_coupons, coupon_status, set_tracking_from
+    from core.extras import extras_init
+    extras_init()
+    set_tracking_from(date.today() + timedelta(days=20))      # not started: the date, and nothing else
+    at = apptest().run()
+    _goto(at, "coupons")
+    seen, md = _heads(at)
+    assert not at.exception and seen == ["Did the Interest Arrive?", "Tracking Date"]
+    import re
+    m = re.search(r"The next is .*? on (\d\d \w{3} \d{4})", md)
+    from datetime import datetime
+    assert m and datetime.strptime(m[1], "%d %b %Y").date() >= date.today() + timedelta(days=20)
+    set_tracking_from(date.today() - timedelta(days=200))
+    cs = coupon_status()
+    r = cs[cs["status"] == "late"].iloc[0]
+    confirm_coupons([(r["bond_id"], r["account"], r["due_date"], r["amount"], None)])
+    at = apptest().run()
+    _goto(at, "coupons")
+    seen, md = _heads(at)
+    want = [x for x in ("Did the Interest Arrive?", "To Confirm", "**Late** · ", "**Awaited** · ", "Came in at a different amount",
+                        "The coupons confirmed as received", "Tracking Date")
+            if x != "**Awaited** · " or (cs["status"] == "due").any()]
+    assert not at.exception and seen == want
+    assert [md.index(x) for x in want] == sorted(md.index(x) for x in want)
