@@ -208,8 +208,10 @@ def _override_form(t: pd.DataFrame) -> None:
     # 3.15.7: the bond is chosen outside the form, so the fields show ITS override (they had shown the first
     # bond's, and saving "(live rating)" could clear an override that was never on screen).
     with st.container(key="filterbar-ovr"):
-        pick = st.selectbox("Select Security", list(labels), key="ovr-bond",
+        pick = st.selectbox("Select Security", list(labels), key="ovr-bond", index=None, placeholder="Choose…",
                             help="Every bond held, differences from the entered rating first.")
+    if not pick:                                    # 4.0.3: no bond is chosen for you, as on the edit pages
+        return
     bid = labels[pick]
     cur = ov.get(bid)
     with st.form(f"rating-override-{bid}"):

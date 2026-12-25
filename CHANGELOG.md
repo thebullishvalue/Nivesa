@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.0.3] — 2026-12-25
+
+### Changed — the order of sections on every other page
+Each page was read top to bottom against one order: the answer, the figures, the overview, what is near, the detail;
+what is in use before the form that changes it; a filter above exactly what it filters. Six pages changed.
+- **Maturity**: The Ladder, Cash Coming Back, Options Ahead, then Bond by Bond, which had stood between them.
+- **Issuers**: issuers, groups, then Security by Security; credit quality, which shows every account, stays last. A
+  group past the 10% line is said once, in the answer, no longer in a notice above it as well.
+- **Tax Report**: the tables follow the cards (interest, accrued paid, gains) and the download, which holds all of them,
+  stands above them.
+- **Policy Monitor**: the numbers in use come before the form that changes them. Which ones were changed is shown beside
+  each name; it had been off the screen.
+- **Edit Security**: what the sources hold first, then the terms, the payment terms and the issuer group, each with
+  a heading.
+- **Ratings**: the override form opens with no bond chosen.
+
 ## [4.0.2] — 2026-12-25
 
 ### Changed — the Coupons page, in the order the work is done

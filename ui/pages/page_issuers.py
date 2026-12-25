@@ -7,7 +7,9 @@ Reading order (Tattva's house grammar): ANSWER → ANCHOR → EVIDENCE → DETAI
   2. Concentration by Issuer — the Account filter (2.8.0's "Filter by Account") directly above what it
      filters: each issuer's share of cost as horizontal bars (the heaviest 15), slate below the caution
      line, amber from 5% of cost, rose from 10% (``core.views.concentration_tier``); then 2.8.0's
-     Concentration Risk table (every issuer) and, by security, its Issuer Detail table.
+     Concentration Risk table (every issuer).
+  3. Concentration by Group, then Security by Security (2.8.0's Issuer Detail table), for the same account.
+  4. Credit Quality and Sectors — every account side by side, so the filter does not apply to it (4.0.3).
 Every figure comes from ``core.views`` (``issuer_concentration``, ``issuer_detail``, ``top_issuers``,
 ``top_share``); nothing here computes.
 """
@@ -24,10 +26,9 @@ from core.views import (CONCENTRATION_CAUTION, CONCENTRATION_DANGER, add_weight_
                         rating_mix, sector_mix, top_issuers, top_share)
 from ui.pages._forms import render_no_positions
 from ui.components import render_note
-from ui.notices import post_notice
 from ui.book import load_book
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
-from ui.components import render_sub_header, render_table_panel
+from ui.components import render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
 from ui.theme import chart_color, chart_layout, chart_rgba, style_axes
 
@@ -85,7 +86,8 @@ def _answer(ir, groups=None) -> str:
            f"Across the book {lines}.")
     if groups is not None and not groups.empty:
         g = groups.iloc[0]
-        out += f" Counted by group, {g['group']} ({g['members']}) is {fmt_pct(g['Wt'])}."
+        out += f" Counted by group, {g['group']} ({g['members']}) is {fmt_pct(g['Wt'])}"
+        out += (f", at or above the {DANGER_PCT} danger line." if g["Wt"] >= CONCENTRATION_DANGER else ".")
     return out
 
 
@@ -170,11 +172,6 @@ def render_issuers_page() -> None:
 
     groups_all = named_groups(df)
     render_section_header(title, _answer(ir_all, groups_all), icon="scale", accent="amber")
-    heavy = groups_all[groups_all["Wt"] >= CONCENTRATION_DANGER]
-    if not heavy.empty:
-        post_notice("warning", "Group concentration", "; ".join(
-            f"{r['group']} ({r['members']}) is {fmt_pct(r['Wt'])} of the book's cost" for _, r in heavy.iterrows())
-            + f" — at or above the {DANGER_PCT} line once its issuers are counted together.")
     render_kpi_strip(issuer_kpis(ir_all, totals), max_cols=4, key="issuer-kpis")
 
     render_section_header(
@@ -183,7 +180,7 @@ def render_issuers_page() -> None:
         f"an issuer at {CAUTION_PCT} of cost or more; rose marks danger — {DANGER_PCT} or more; below "
         f"{CAUTION_PCT} the bar is slate.",
         icon="bar-chart", accent="amber")
-    acct = account_filter(df, "iss_acct", help="Which account's issuers the chart and both tables show.")
+    acct = account_filter(df, "iss_acct", help="Which account's issuers the chart, the tables and the groups show; credit quality and sectors show every account.")
     scope = scope_of(acct)
     ir = ir_all if acct == "All" else issuer_concentration(df, acct)
     if ir.empty:
@@ -200,12 +197,12 @@ def render_issuers_page() -> None:
     _table(ir, _CONC_COLS, "issuer-concentration-table",
            f"{scope} · {plural(len(ir), 'issuer')} · heaviest first")
 
-    render_sub_header("By security")
+    _render_groups(df, acct, scope)
+    render_section_header("Security by Security", "Each issuer's bonds one by one, heaviest first: the detail behind the "
+                          "issuer and group shares above.", icon="layers")
     idd = issuer_detail(df, acct).reset_index()
     _table(idd, _DETAIL_COLS, "issuer-detail", f"{scope} · {plural(len(idd), 'security', 'securities')} · "
                                               f"issuer and ISIN, heaviest first")
-
-    _render_groups(df, acct, scope)
     _render_credit(df)
     render_note("Bonds that need watching — rating, repayments, coupons, and what the public sources say — are "
                 "listed under Watch · Watch List.")

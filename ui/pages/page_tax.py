@@ -140,26 +140,28 @@ def render_tax_page() -> None:
     if by.empty:
         render_note(f"Nothing in {label}.")
         return
-    _table(by, _ACCT_COLS, "tax-accounts", f"{label}{who} · {plural(len(by), 'account')}", "account",
-           footer=html.escape("Interest is the book's count by coupon date, not the bank's: confirm coupons under "
-                              "Operations → Coupons to use the amounts received. Gains: listed bonds held over "
-                              "12 months are long-term; gains on unlisted bonds are taxed as income."))
+    # 4.0.3: the file holds every table below, so it stands above them; the tables follow the cards' order
     stem = label.replace(' ', '_') + ("" if acct == "All" else f"_{acct}")
     st.download_button(f"Download {label}{who} (Excel)", _xlsx(label, parts), f"nivesa_{stem}.xlsx",
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tax-xlsx",
                        on_click="ignore")
+    render_sub_header("By account")
+    _table(by, _ACCT_COLS, "tax-accounts", f"{label}{who} · {plural(len(by), 'account')}", "account",
+           footer=html.escape("Interest is the book's count by coupon date, not the bank's: confirm coupons under "
+                              "Operations → Coupons to use the amounts received. Gains: listed bonds held over "
+                              "12 months are long-term; gains on unlisted bonds are taxed as income."))
     render_sub_header("Interest by security")
     _table(parts["interest"], _INT_COLS, "tax-interest", f"{label}{who} · {plural(len(parts['interest']), 'holding')}",
            "issuer")
-    render_sub_header("Realized gains")
-    if gains.empty:
-        render_note(f"No sale or redemption realized a gain or loss in {label}.")
-    else:
-        _table(gains, _GAIN_COLS, "tax-gains", f"{label}{who} · {plural(len(gains), 'event')}", "issuer",
-               sign_color_cols={"gain"})
     render_sub_header("Accrued interest paid on purchases")
     acc = parts["accrued"]
     if acc.empty:
         render_note(f"No purchase in {label}.")
     else:
         _table(acc, _ACC_COLS, "tax-accrued", f"{label}{who} · {plural(len(acc), 'purchase')}", "issuer")
+    render_sub_header("Realized gains")
+    if gains.empty:
+        render_note(f"No sale or redemption realized a gain or loss in {label}.")
+    else:
+        _table(gains, _GAIN_COLS, "tax-gains", f"{label}{who} · {plural(len(gains), 'event')}", "issuer",
+               sign_color_cols={"gain"})

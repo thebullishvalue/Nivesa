@@ -17,7 +17,7 @@ from core.bonds import calc_days_to_maturity
 from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, logger
 from core.db import _connect, db_query, ensure_metadata
 from core.formatting import fmt_inr, fmt_pct
-from ui.components import render_note, render_section_header
+from ui.components import render_note, render_section_header, render_sub_header
 from ui.notices import form_error, set_notification
 from ui.pages._forms import _safe_index, rating_status_field, render_no_securities, render_terms
 from ui.pages._schedule import render_schedule_editor
@@ -66,13 +66,15 @@ def render_edit_security_page():
         ("Maturity", f"{mat_str} · {dtm}d"), ("Transactions", str(int(txn_count))), ("Holdings", holders),
     ])
 
-    # The bond's contractual instalments sit with its terms, above the form that corrects them.
-    render_schedule_editor(bid, sec, meta)
+    # 4.0.3: what the sources say, then the bond's terms, then what depends on them (instalments, issuer group)
+    _render_sources(sec, meta)
 
     listing_opts = ["Unlisted", "NSE", "BSE", "Both"]
 
+    render_section_header("Correct This Bond", f"{sec['issuer']} · {sec['isin']}. Each part is saved by its own button.",
+                          icon="scale", accent="violet")
+    render_sub_header("Terms")
     with st.form(f"edit_sec-{bid}"):          # each bond its own fields (3.15.7)
-        render_note(f"Editing {sec['issuer']} · {sec['isin']}")
         st.text_input("ISIN", value=sec['isin'], disabled=True)
 
         c1, c2 = st.columns(2, gap="small")
@@ -153,7 +155,7 @@ def render_edit_security_page():
                 logger.info(f"Updated security: {bid}")
                 st.rerun()
 
-    _render_sources(sec, meta)
+    render_schedule_editor(bid, sec, meta)
     _render_risk_tags(bid, sec)
 
     # A security with no transactions — registered by mistake, or a bond never bought — can be removed
@@ -195,8 +197,8 @@ def _render_risk_tags(bid: str, sec) -> None:
     watch flag is gone; 3.9.0: so is the market price — Issuers works the watch list out from the book.)"""
     groups = issuer_groups()
     known = sorted(set(groups.values()))
+    render_sub_header("Issuer group")
     with st.form(f"risk_tags-{bid}"):
-        render_note("Issuer group — used by Issuers")
         group = st.text_input("Issuer Group", value=groups.get(sec['issuer'], ""),
                               placeholder="e.g. Embassy",
                               help="Issuers with the same group are counted together for concentration. "
@@ -213,7 +215,7 @@ def _render_risk_tags(bid: str, sec) -> None:
 
 
 def _render_sources(sec, meta) -> None:
-    """3.12.0: the bond as SMEST and NSDL hold it, beside the ledger, so a correction above can be checked."""
+    """3.12.0: the bond as SMEST and NSDL hold it, beside the ledger, so a correction below can be checked."""
     from core.intel import source_terms
     from ui.components import render_table_panel
     t = source_terms({"isin": sec["isin"], "coupon_rate": sec["coupon_rate"], "maturity_date": sec["maturity_date"],
@@ -222,7 +224,7 @@ def _render_sources(sec, meta) -> None:
     if t.empty:
         return
     render_section_header("What the Sources Hold", "The bond's terms on SMEST and in NSDL's record, beside the "
-                          "ledger's. Nothing here changes the ledger: correct it in the form above if a source is "
+                          "ledger's. Nothing here changes the ledger: correct it in the form below if a source is "
                           "right.", icon="database")
     render_table_panel(t, "edit-sec-sources", label_col="field", context=f"{sec['isin']} · ledger · SMEST · NSDL",
                        col_labels={"field": "Field", "ledger": "Ledger", "smest": "SMEST", "nsdl": "NSDL",

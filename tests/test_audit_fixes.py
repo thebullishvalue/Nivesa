@@ -379,7 +379,7 @@ def test_groups_count_issuers_together_and_warn(book, apptest):
     md = _md(at)
     assert "Concentration by Group" in md and "Tree Holdings" in md
     if g["Wt"].iloc[0] >= 0.10:
-        assert "Group concentration" in md
+        assert "at or above the 10% danger line" in md      # 4.0.3: said once, in the page's answer
     # emptying the group takes the issuer out of it
     _tag(at, "Birch", **{"Issuer Group": ""})
     assert named_groups(get_positions_dataframe()[0]).empty

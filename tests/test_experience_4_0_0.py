@@ -104,3 +104,31 @@ def test_coupon_sections_follow_the_work(book, apptest):  # noqa: F811
             if x != "**Awaited** · " or (cs["status"] == "due").any()]
     assert not at.exception and seen == want
     assert [md.index(x) for x in want] == sorted(md.index(x) for x in want)
+
+
+# ── every other page: the general before the detail, the read before the change (4.0.3) ─────────────────────
+@pytest.mark.parametrize("url,order", [
+    ("maturity", ["When Does Capital Come Back?", "The Ladder", "Cash Coming Back", "Bond by Bond"]),
+    ("issuers", ["Where Is the Book Concentrated?", "Concentration by Issuer", "Concentration by Group",
+                 "Security by Security", "Credit Quality and Sectors"]),
+    ("tax", ["What Is Taxable", "By account", "Interest by security", "Accrued interest paid on purchases",
+             "Realized gains"]),
+    ("policy", ["Is the Book Within Policy?", "Limits and Targets", "Family and Accounts", "Policy Numbers", "In use",
+                "Change"]),
+    ("edit-security", ["Edit Security", "Correct This Bond", "Terms", "Payment terms", "Issuer group"]),
+])
+def test_sections_are_in_the_order_they_are_used(book, apptest, url, order):  # noqa: F811
+    import html
+    import re
+    at = apptest().run()
+    _goto(at, url)
+    if url == "edit-security":
+        box = next(s for s in at.selectbox if s.label == "Select Security")
+        box.select(box.options[0]).run()
+    assert not at.exception
+    heads = [re.sub(r"<[^>]+>", " ", html.unescape(m.value)) for m in at.main.markdown
+             if 'class="section-hdr' in m.value or 'class="sub-head"' in m.value]
+    at_ = [next((i for i, h in enumerate(heads) if h.strip() == x),
+                next((i for i, h in enumerate(heads) if x in h), None)) for x in order]
+    assert None not in at_, (order, heads)
+    assert at_ == sorted(at_) and len(set(at_)) == len(at_), heads

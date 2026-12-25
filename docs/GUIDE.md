@@ -55,7 +55,9 @@ One set of rules, applied on every page, so a reader learns the app once:
     for the collector says so in one sentence, the same everywhere; a save says, in words, what was saved and
     links to where it now shows. A count reads "1 account", never "1 accounts".
 12. **A notice is read once,** under Today on the Overview, and on no other page.
-13. **A chart's unit fits its figures:** ₹ lakh for a book of lakhs, ₹ thousand below one lakh.
+13. **Sections run from the general to the detail:** the answer, the figures, the overview, what is near, the detail.
+    What is in use stands above the form that changes it; a filter stands above exactly what it filters.
+14. **A chart's unit fits its figures:** ₹ lakh for a book of lakhs, ₹ thousand below one lakh.
 
 ### The pages
 
@@ -64,7 +66,7 @@ One set of rules, applied on every page, so a reader learns the app once:
 | — | **Overview** | What do we hold, and what does it earn? Cost, yield, income, duration; what needs doing today; capital by account; where the book sits by maturity. |
 | Analytics | **Positions** | What exactly do we hold? Every position, with export. |
 | | **Cashflows** | What comes in, and when? Coupons and principal month by month, and every payment in the next twelve months. |
-| | **Maturity** | When does capital come back? The ladder, every bond by final maturity, call and put dates ahead, and the cash each account gets back. |
+| | **Maturity** | When does capital come back? The ladder, the cash each account gets back, call and put dates ahead, and every bond by final maturity. |
 | | **Issuers** | Where is the book concentrated? Issuer and group weights, credit quality and sectors. |
 | | **Market Value** | What would the book fetch? Each position at the newest platform price. |
 | | **Tax Report** | Interest, TDS and gains by financial year. |

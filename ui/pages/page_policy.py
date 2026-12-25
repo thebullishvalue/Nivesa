@@ -188,6 +188,21 @@ def _settings(p: dict) -> None:
     render_section_header("Policy Numbers", "Every number the policy uses, by POLICY.md section. Change one and "
                           "every page — the monitor, candidates and pick — uses it from the next run; a number "
                           "left at POLICY.md's value is not stored.", icon="scale")
+    # 4.0.3: what is in use, then the form that changes it, as on Ratings and Edit Security
+    render_sub_header("In use")
+    shown = pd.DataFrame([{"name": k, "value": json.dumps(v) if isinstance(v, (dict, list)) else f"{v:g}"
+                           if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v),
+                           "default": json.dumps(policy.DEFAULTS[k]) if isinstance(policy.DEFAULTS[k], (dict, list))
+                           else (f"{policy.DEFAULTS[k]:g}" if isinstance(policy.DEFAULTS[k], (int, float))
+                                 else str(policy.DEFAULTS[k]))} for k, v in p.items()])
+    shown["changed"] = ["Yes" if a != b else "—" for a, b in zip(shown["value"], shown["default"])]
+    # Beside the name: the tables' long values had pushed it off the screen (4.0.3)
+    shown = shown.sort_values("changed", key=lambda c: c != "Yes", kind="stable").reset_index(drop=True)[
+        ["name", "changed", "value", "default"]]
+    render_table_panel(shown, "policy-params", label_col="name",
+                       context=f"POLICY NUMBERS · {plural(len(shown), 'number')} · changed first",
+                       col_labels={"name": "Name", "value": "In use", "default": "POLICY.md", "changed": "Changed"})
+    render_sub_header("Change")
     saved = policy.params(setting("policy") or "{}")
     with st.form("policy-numbers"):
         for sec, items in _NUMBERS:
@@ -206,7 +221,7 @@ def _settings(p: dict) -> None:
                                        if k not in _IN_FORM}) if setting("policy") else "",
                      placeholder='{"issuer_limit": {"BBB-": 3}}', key="policy-settings-text",
                      help="The policy's tables (issuer_limit, haircut, account_issuer, account_group, buckets, "
-                          "weights, agencies) as JSON. The table below lists every one in use.")
+                          "weights, agencies) as JSON. The table above lists every one in use.")
         # One row, side by side (as the Ledger's exports): in [1, 4] columns the form grid evened the tracks and
         # set the second button at the form's middle, apart from Save.
         with st.container(key="policy-actions", horizontal=True, gap="small"):
@@ -243,16 +258,6 @@ def _settings(p: dict) -> None:
         set_notification(f"Policy numbers saved: {len(changes)} differ from POLICY.md." if changes
                          else "Policy numbers saved: all as POLICY.md.", "success")
         st.rerun()
-    shown = pd.DataFrame([{"name": k, "value": json.dumps(v) if isinstance(v, (dict, list)) else f"{v:g}"
-                           if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v),
-                           "default": json.dumps(policy.DEFAULTS[k]) if isinstance(policy.DEFAULTS[k], (dict, list))
-                           else (f"{policy.DEFAULTS[k]:g}" if isinstance(policy.DEFAULTS[k], (int, float))
-                                 else str(policy.DEFAULTS[k]))} for k, v in p.items()])
-    shown["changed"] = ["Yes" if a != b else "" for a, b in zip(shown["value"], shown["default"])]
-    shown = shown.sort_values("changed", ascending=False, kind="stable").reset_index(drop=True)
-    render_table_panel(shown, "policy-params", label_col="name",
-                       context=f"POLICY NUMBERS · {plural(len(shown), 'number')} · changed first",
-                       col_labels={"name": "Name", "value": "In use", "default": "POLICY.md", "changed": "Changed"})
 
 
 def save_policy_numbers(text: str) -> "str | None":

@@ -5,8 +5,9 @@ Reading order (Tattva's house grammar): ANSWER → ANCHOR → EVIDENCE → DETAI
   1. The answer for the whole book, with live numbers, and its KPI strip — weighted duration, average
      maturity, the next maturity, principal due in twelve months, matured positions not yet redeemed.
   2. The Ladder — the Account filter (2.8.0's "Filter by Account") directly above the 2.8.0 maturity
-     ladder it filters: principal (cyan) and cost (slate) per bucket, Matured in amber; then the 2.8.0 table,
-     bond by bond, in ladder order.
+     ladder it filters: principal (cyan) and cost (slate) per bucket, Matured in amber.
+  3. Cash Coming Back — the next months of that ladder, per account; Options Ahead — the dates that could
+     change it; Bond by Bond — the 2.8.0 table, the detail, last (4.0.3).
 Every figure comes from ``core.views`` (``maturity_ladder``, ``maturity_rows``, ``next_maturities``,
 ``matured_mask``, ``cashflow_projection`` / ``nearterm_cashflows`` / ``cashflow_totals``) or the
 positions engine's totals; nothing here computes.
@@ -27,7 +28,7 @@ from core.views import (cashflow_totals, is_empty_book, matured_mask, maturity_l
 from ui.book import coming_cashflows, load_book
 from ui.pages._forms import render_no_positions
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
-from ui.components import render_note, render_sub_header, render_table_panel
+from ui.components import render_note, render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
 from ui.palette import UI_CHART_HEIGHT_LARGE
 from ui.theme import chart_color, chart_layout, style_axes
@@ -171,7 +172,7 @@ def render_maturity_page() -> None:
         "dates, the rest at maturity — for the account chosen below. A bond past its maturity date that "
         "still carries face sits in Matured, in amber, until its principal repayment is recorded.",
         icon="bar-chart", accent="cyan")
-    acct = account_filter(df, "mat_acct", help="Which account's positions the ladder and its table show.")
+    acct = account_filter(df, "mat_acct", help="Which account the ladder and every section below it show.")
     scope = scope_of(acct)
     mat_df, _final = maturity_ladder(df, acct)
     buckets = principal_ladder(df, acct)
@@ -184,7 +185,16 @@ def render_maturity_page() -> None:
                 f"{chart_unit(max(buckets['Face'].max(), buckets['Cost'].max()) if not buckets.empty else 0)[1]}",
         footer=html.escape(BUCKET_RULE),
     )
-    render_sub_header("Bond by bond")
+    mine = df if acct == "All" else df[df["account"] == acct]
+    _render_redeploy(mine, scope)
+    _render_options(mine, scope)
+    _render_bonds(mat_df, acct, scope)
+
+
+def _render_bonds(mat_df, acct: str, scope: str) -> None:
+    """The ladder's detail, last on the page (4.0.3): each position held, and those that have left the book."""
+    render_section_header("Bond by Bond", "Every position by its final maturity, soonest first within a bucket. Scroll "
+                          "up for the bonds that have left the book, dimmed above today.", icon="layers")
     rows = maturity_rows(mat_df)
     view = rows[[c for c, _h, _f in _COLS]].reset_index(drop=True)
     # Above today: positions that have left the book (every bond sold, or the whole face repaid), oldest
@@ -204,8 +214,6 @@ def render_maturity_page() -> None:
         col_labels={c: h for c, h, _f in _COLS},
         col_format={c: f for c, _h, f in _COLS if f is not None},
     )
-    _render_options(df if acct == "All" else df[df["account"] == acct], scope)
-    _render_redeploy(df if acct == "All" else df[df["account"] == acct], scope)
 
 
 def _render_redeploy(df, scope) -> None:
