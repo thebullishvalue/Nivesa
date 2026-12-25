@@ -211,11 +211,7 @@ def _render_landing_page(*, public: bool = False) -> None:
         '</div>',
         unsafe_allow_html=True,
     )
-    if public:
-        open_rail([{"kind": "info", "title": "Sign in",
-                    "body": "Enter the password in the sidebar to open the ledger. On a phone, the arrows at the "
-                            "top left open the sidebar."}])
-    else:
+    if not public:
         from ui import nav
         render_section_header("Start Here", "Three steps put the first bond in the book; every page fills from "
                               "there.", icon="play")
