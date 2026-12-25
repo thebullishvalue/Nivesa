@@ -43,7 +43,7 @@ from ui.components import (  # noqa: E402
     WINDOWS, render_header, render_kpi_strip, render_nav_brand, render_note, render_section_header,
     render_outcome_grid, render_system_grid, render_ticker, render_top_bar, render_warning_box,
 )
-from ui.auth import open_notice, render_sign_out, require_login  # noqa: E402
+from ui.auth import open_notice, render_sign_in, render_sign_out, signed_in  # noqa: E402
 from ui.notices import drain_notifications, open_rail  # noqa: E402
 from ui.pages.page_audit import render_audit_page  # noqa: E402
 from ui.pages.page_add_security import render_add_security_page  # noqa: E402
@@ -200,9 +200,10 @@ _START = (
 )
 
 
-def _render_landing_page() -> None:
-    """First run (an empty book): the claim, then Engines, Inputs & Scope and What It Shows —
-    Arthagati's three, the last named for a ledger, which has no run."""
+def _render_landing_page(*, public: bool = False) -> None:
+    """The claim, then Engines, Inputs & Scope and What It Shows — Arthagati's three, the last named for a
+    ledger, which has no run. Drawn before sign-in (``public``) and on an empty book. Anyone who can reach the
+    app sees the public one: it must name no account and show no figure of the book."""
     st.markdown(
         '<div class="lede">'
         '<div class="lede-claim">Nivesa keeps one ledger of every bond across the family\'s accounts, and '
@@ -210,14 +211,19 @@ def _render_landing_page() -> None:
         '</div>',
         unsafe_allow_html=True,
     )
-    from ui import nav
-    render_section_header("Start Here", "Three steps put the first bond in the book; every page fills from "
-                          "there.", icon="play")
-    cols = st.columns(len(_START), gap="medium")
-    for col, (url, label, what) in zip(cols, _START):
-        with col, st.container(border=True):
-            nav.link(url, label)
-            render_note(what)
+    if public:
+        open_rail([{"kind": "info", "title": "Sign in",
+                    "body": "Enter the password in the sidebar to open the ledger. On a phone, the arrows at the "
+                            "top left open the sidebar."}])
+    else:
+        from ui import nav
+        render_section_header("Start Here", "Three steps put the first bond in the book; every page fills from "
+                              "there.", icon="play")
+        cols = st.columns(len(_START), gap="medium")
+        for col, (url, label, what) in zip(cols, _START):
+            with col, st.container(border=True):
+                nav.link(url, label)
+                render_note(what)
     render_section_header(
         "Engines",
         "Three engines read every bond in the ledger: what it cost, what it earns, and what it will "
@@ -227,11 +233,14 @@ def _render_landing_page() -> None:
     render_system_grid(_ENGINES)
     render_section_header(
         "Inputs & Scope",
+        "The pages, instruments and conventions the ledger is set up for." if public else
         "The accounts, instruments and conventions the ledger is set up for.",
         icon="database",
     )
     render_kpi_strip(
         [
+            {"label": "Pages", "value": str(len(PAGES)),
+             "subtext": " · ".join(dict.fromkeys(p[0] for p in PAGES if p[0]))} if public else
             {"label": "Accounts", "value": str(len(ACCOUNTS)),
              "subtext": " · ".join(a.title() for a in ACCOUNTS)},
             {"label": "Instrument Types", "value": str(len(BOND_TYPES)),
@@ -244,6 +253,7 @@ def _render_landing_page() -> None:
     )
     render_section_header(
         "What It Shows",
+        "What the pages answer once you are signed in." if public else
         "What the pages answer once the first bond is in.",
         icon="target",
     )
@@ -333,6 +343,28 @@ def _render_pages() -> None:
     _render_footer()
 
 
+# ─── Signed out ──────────────────────────────────────────────────────────────
+def _render_signed_out() -> None:
+    """The front door (3.16.0): the landing page, with the sign-in form in the sidebar. Every page's address is
+    registered, so a link to one opens here and lands on that page once signed in."""
+    with st.sidebar:
+        render_nav_brand()
+        render_sign_in()
+        _render_appearance_control()
+
+    def _landing() -> None:
+        _render_header()
+        _render_landing_page(public=True)
+    pages = []
+    for _section, title, icon, url, _render, _windowed in PAGES:
+        def fn() -> None:
+            _landing()
+        fn.__name__ = f"page_{url.replace('-', '_')}"
+        pages.append(st.Page(fn, title=title, icon=icon, url_path=url, default=(title == PAGES[0][1])))
+    st.navigation(pages, position="hidden").run()
+    _render_footer()
+
+
 # ─── Main ────────────────────────────────────────────────────────────────────
 def _terminal() -> None:
     """The terminal's masthead (once per process) and the ledger's own log in the run trace.
@@ -350,14 +382,14 @@ def _terminal() -> None:
 
 def main() -> None:
     st.set_page_config(page_title="NIVESA | Bond Portfolio Ledger", page_icon=_FAVICON, layout="wide",
-                       initial_sidebar_state="expanded")
+                       initial_sidebar_state="auto")     # open on a desktop, closed on a phone
     # Resolve the appearance BEFORE anything is styled, from the DURABLE key — so CSS, charts,
     # tables and iframes agree on one value for the whole run.
     st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
     inject_css(theme=st.session_state["theme"])
     _terminal()
-    if not require_login():
-        _render_footer()                # the sign-in page ends on the family footer, as every page does
+    if not signed_in():
+        _render_signed_out()            # nothing of the ledger is loaded before the password is right
         return
     # The book's home is the private store when one is set up (ui.storage): load it before the database
     # is opened, and never open a stale or empty copy when it cannot be loaded.

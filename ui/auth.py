@@ -1,5 +1,6 @@
 """
-Nivesa — the sign-in gate: one shared password in front of the whole app.
+Nivesa — the sign-in gate: one shared password in front of the ledger. Signed out, the app shows its
+landing page with the form in the sidebar; nothing of the ledger is loaded or named until it is right.
 
 The password is read from ``NIVESA_PASSWORD`` (environment) or ``[auth] password`` in
 ``.streamlit/secrets.toml`` / the host's secrets panel — never from the repository. Set one wherever
@@ -20,8 +21,8 @@ import time
 
 import streamlit as st
 
-from core.config import PRODUCT_NAME, TAGLINE, logger
-from ui.components import render_header, render_notice_rail
+from core.config import logger
+from ui.components import render_notice_rail
 
 _OK = "_auth_ok"
 _FAILS = "_auth_fails"
@@ -63,31 +64,34 @@ def open_notice() -> "list[dict]":
                      "Set NIVESA_PASSWORD or [auth] password in the app's secrets."}]
 
 
-def require_login() -> bool:
-    """Draw the sign-in form and return False until this session has signed in (True when open)."""
-    pw = configured_password()
-    if pw is None or st.session_state.get(_OK):
-        return True
+def signed_in() -> bool:
+    """Whether this session may see the ledger (always, when no password is set)."""
+    return not is_locked() or bool(st.session_state.get(_OK))
 
-    render_header(PRODUCT_NAME.upper(), TAGLINE)
-    with st.form("signin"):
+
+def render_sign_in() -> None:
+    """The sign-in form, in the landing page's sidebar (3.16.0; it had been a screen of its own). The right
+    password reruns the app, which then opens the ledger; a wrong one says so under the field."""
+    pw = configured_password() or ""
+    st.markdown('<div class="sidebar-title">Sign in</div>', unsafe_allow_html=True)
+    with st.form("signin", border=False):
         given = st.text_input("Password", type="password", key="signin_pw")
-        submitted = st.form_submit_button("Sign in", type="primary")
-    if submitted:
-        fails = max(int(st.session_state.get(_FAILS, 0)), _recent_fails())
-        if fails >= _FREE_TRIES:
-            time.sleep(min(_MAX_PENALTY_S, _PENALTY_S * (fails - _FREE_TRIES + 1)))
-        if hmac.compare_digest(given.encode("utf-8"), pw.encode("utf-8")):
-            st.session_state[_OK] = True
-            st.session_state[_FAILS] = 0
-            _RECENT.clear()
-            logger.info("Sign-in succeeded.")
-            st.rerun()
-        st.session_state[_FAILS] = fails + 1
-        _RECENT.append(time.time())
-        logger.warning(f"Sign-in failed ({fails + 1} in this session).")
-        render_notice_rail([{"kind": "danger", "title": "Not signed in", "body": "That password is not right."}])
-    return False
+        submitted = st.form_submit_button("Sign in", type="primary", width="stretch")
+    if not submitted:
+        return
+    fails = max(int(st.session_state.get(_FAILS, 0)), _recent_fails())
+    if fails >= _FREE_TRIES:
+        time.sleep(min(_MAX_PENALTY_S, _PENALTY_S * (fails - _FREE_TRIES + 1)))
+    if pw and hmac.compare_digest(given.encode("utf-8"), pw.encode("utf-8")):
+        st.session_state[_OK] = True
+        st.session_state[_FAILS] = 0
+        _RECENT.clear()
+        logger.info("Sign-in succeeded.")
+        st.rerun()
+    st.session_state[_FAILS] = fails + 1
+    _RECENT.append(time.time())
+    logger.warning(f"Sign-in failed ({fails + 1} in this session).")
+    render_notice_rail([{"kind": "danger", "title": "Not signed in", "body": "That password is not right."}])
 
 
 def render_sign_out() -> None:

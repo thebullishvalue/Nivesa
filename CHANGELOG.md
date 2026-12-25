@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.16.0] — 2026-12-25
+
+### Changed — the way in
+- **The app opens on its landing page.** The sign-in form is in the sidebar; the right password opens the ledger.
+  Until then nothing of the ledger is loaded, and the page names no account and shows no figure. Signing out
+  returns to it. A link to one page opens the landing page first and that page after sign-in.
+- The sidebar starts closed on a phone, so the page is seen first there too.
+- A wrong-password message in the sidebar is readable at its width.
+
 ## [3.15.7] — 2026-12-25
 
 A whole-system audit: the ledger's maths, the store, the collector, the policy engine and every form.

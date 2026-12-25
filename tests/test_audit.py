@@ -95,8 +95,11 @@ def test_a_rolled_back_write_leaves_no_entry(book):
     assert len(audit_entries()) == 1
 
 
+from test_app import apptest  # noqa: E402,F401 — with the segmented-control shim
+
+
 # ── sign-in ──────────────────────────────────────────────────────────────────
-def test_password_gates_the_app(monkeypatch):
+def test_password_gates_the_app(monkeypatch, apptest):
     from pathlib import Path
     from streamlit.testing.v1 import AppTest
     monkeypatch.setenv("NIVESA_PASSWORD", "correct horse")
@@ -104,6 +107,12 @@ def test_password_gates_the_app(monkeypatch):
     assert not at.exception
     assert [t.label for t in at.text_input] == ["Password"]
     assert not any("Capital Allocation" in m.value for m in at.markdown)
+    # 3.16.0: the landing page is the front door, the form is in its sidebar, and no account is named
+    assert [t.label for t in at.sidebar.text_input] == ["Password"]
+    shown = " ".join(m.value for m in at.markdown)
+    assert "What It Shows" in shown and "Start Here" not in shown
+    from core.config import ACCOUNTS
+    assert not any(a.lower() in shown.lower() for a in ACCOUNTS)
 
     at.text_input[0].input("wrong")
     at.button[0].click().run()
@@ -115,6 +124,19 @@ def test_password_gates_the_app(monkeypatch):
     assert not at.exception
     assert not any(t.label == "Password" for t in at.text_input)
     assert any(b.label == "Sign out" for b in at.button)
+
+
+def test_signed_out_reads_nothing_of_the_ledger(monkeypatch):
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+    from ui import storage
+    monkeypatch.setenv("NIVESA_PASSWORD", "correct horse")
+
+    def _never(*a, **k):
+        raise AssertionError("the ledger was read before sign-in")
+    monkeypatch.setattr(storage, "load_book", _never)
+    at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=120).run()
+    assert not at.exception
 
 
 def test_open_app_says_it_is_open(monkeypatch):

@@ -3646,3 +3646,6 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
 [data-baseweb="calendar"] [data-baseweb="select"] :is(div, span, svg),
 [data-baseweb="calendar"] [data-baseweb="button"] svg { color: var(--ink-secondary) !important; }
 }
+
+/* 3.16.0: a notice in the rail (a wrong password) stacks; two columns left its text one word wide. */
+[data-testid="stSidebar"] .notice { grid-template-columns: 1fr; gap: var(--s1); }

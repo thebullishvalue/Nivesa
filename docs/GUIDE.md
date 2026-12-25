@@ -167,7 +167,7 @@ Written by triggers on the three tables above; UPDATE and DELETE on it are refus
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `NIVESA_DATA_DIR` | `data` | Base directory for database and logs |
-| `NIVESA_PASSWORD` | *(unset)* | Sign-in password; or `[auth] password` in Streamlit secrets. Unset = open |
+| `NIVESA_PASSWORD` | *(unset)* | Sign-in password, asked for in the landing page's sidebar; or `[auth] password` in Streamlit secrets. Unset = open |
 | `NIVESA_STORE_REPO` · `NIVESA_STORE_TOKEN` | *(unset)* | The private store; or `[storage] github_repo` / `github_token` in secrets |
 | `NIVESA_STORE_PATH` · `NIVESA_STORE_BRANCH` | `portfolio.db` · default branch | Optional: where in that repository |
 
