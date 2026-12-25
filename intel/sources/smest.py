@@ -113,17 +113,21 @@ def store_page(ctx, isin: str, doc: dict, today: str) -> int:
 
 
 def collect(ctx) -> int:
-    n = 0
+    n, read, err = 0, 0, None
     today = store.today()
     for w in ctx.watch:
         try:
             doc = ctx.fetch.json(URL.format(isin=w["isin"]))
         except Exception as e:  # noqa: BLE001 — one ISIN missing on SMEST is not a failed source
             ctx.log.append(f"SMEST {w['isin']}: {e}")
+            err = e
             continue
+        read += 1
         got = parse(doc, today)
         if got["legal"]:
             w["legal"] = w.get("legal") or got["legal"]
             ctx.conn.execute("UPDATE watch SET legal = COALESCE(legal, ?) WHERE isin = ?", (got["legal"], w["isin"]))
         n += store_page(ctx, w["isin"], doc, today)
+    if err is not None and not read:
+        raise err            # 3.15.7: not one page could be read — the source failed, it did not find nothing
     return n

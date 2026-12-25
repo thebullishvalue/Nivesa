@@ -23,7 +23,7 @@ from core.extras import issuer_groups, set_setting, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price, fmt_years
 from ui.book import load_book
 from ui.pages._forms import render_no_positions
-from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
+from ui.components import render_kpi_strip, render_note, render_section_header
 from ui.components import render_sub_header, render_table_panel
 from ui.notices import form_error, set_notification
 from ui.pages._analytics import plural
@@ -413,7 +413,9 @@ def render_pick_page() -> None:
         go = st.form_submit_button("Pick", type="primary")
     asks = [(a, float(st.session_state.get(f"pick-amt-{a}") or 0) * LAKH) for a in accounts]
     asks = [(a, x) for a, x in asks if x > 0]
-    key = (tuple(asks), intel.signature(), json.dumps(p, sort_keys=True))
+    # 3.15.7: the ledger too — after a purchase was recorded the old pick had stayed up with its old "before"
+    from ui.book import _signature
+    key = (tuple(asks), _signature(), json.dumps(p, sort_keys=True), json.dumps(groups, sort_keys=True))
     if go:
         if not asks:
             form_error("Give an amount for at least one account.")

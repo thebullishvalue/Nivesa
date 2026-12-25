@@ -40,11 +40,12 @@ SOURCES = (("SMEST", smest), ("SMEST market", market), ("NSDL", nsdl), ("GoldenP
 
 
 def watch_list(ledger: str) -> "list[dict]":
-    """Every security in the ledger that has not matured, with whether any account still holds it."""
+    """Every security in the ledger that has not matured, with whether any account still holds it: units left
+    (a sale is stored as negative units; 3.15.7: it had been added back) and face not repaid in full."""
     with closing(sqlite3.connect(f"file:{ledger}?mode=ro", uri=True)) as c:
         rows = c.execute(
             "SELECT s.isin, s.issuer, "
-            "COALESCE(SUM(CASE t.transaction_type WHEN 'Buy' THEN t.units WHEN 'Sell' THEN -t.units ELSE 0 END), 0) "
+            "COALESCE(SUM(CASE t.transaction_type WHEN 'Buy' THEN t.units WHEN 'Sell' THEN t.units ELSE 0 END), 0) * (s.face_value > 0.005) "
             "FROM securities s LEFT JOIN transactions t ON t.bond_id = s.bond_id "
             "WHERE s.maturity_date >= ? AND s.isin LIKE 'IN%' GROUP BY s.isin, s.issuer",
             (date.today().isoformat(),)).fetchall()

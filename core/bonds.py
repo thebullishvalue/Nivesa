@@ -371,16 +371,9 @@ def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
         cur_u = trade['units'].sum()
         if cur_u <= 0:
             return 0.0
-        total_repaid = txns[txns['transaction_type'] == 'Principal_Repayment']['amount'].sum()
         outstanding = cur_u * face_value_pu
-        original_face = outstanding + total_repaid
         if outstanding <= 0:
             return 0.0
-
-        reps = sorted(
-            (pd.to_datetime(r['trade_date']).date(), r['amount'])
-            for _, r in txns[txns['transaction_type'] == 'Principal_Repayment'].iterrows()
-        )
 
         cfs = []
         for _, r in txns.iterrows():

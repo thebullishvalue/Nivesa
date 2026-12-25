@@ -27,6 +27,15 @@ _OK = "_auth_ok"
 _FAILS = "_auth_fails"
 _FREE_TRIES = 3
 _PENALTY_S = 2.0
+_MAX_PENALTY_S = 10.0
+#: 3.15.7: this server's failed sign-ins, whichever session made them (a fresh tab had reset the delay).
+_RECENT: "list[float]" = []
+_WINDOW_S = 900
+
+
+def _recent_fails() -> int:
+    _RECENT[:] = [t for t in _RECENT[-200:] if time.time() - t < _WINDOW_S]
+    return len(_RECENT)
 
 
 def configured_password() -> "str | None":
@@ -65,15 +74,17 @@ def require_login() -> bool:
         given = st.text_input("Password", type="password", key="signin_pw")
         submitted = st.form_submit_button("Sign in", type="primary")
     if submitted:
-        fails = int(st.session_state.get(_FAILS, 0))
+        fails = max(int(st.session_state.get(_FAILS, 0)), _recent_fails())
         if fails >= _FREE_TRIES:
-            time.sleep(_PENALTY_S * (fails - _FREE_TRIES + 1))
+            time.sleep(min(_MAX_PENALTY_S, _PENALTY_S * (fails - _FREE_TRIES + 1)))
         if hmac.compare_digest(given.encode("utf-8"), pw.encode("utf-8")):
             st.session_state[_OK] = True
             st.session_state[_FAILS] = 0
+            _RECENT.clear()
             logger.info("Sign-in succeeded.")
             st.rerun()
         st.session_state[_FAILS] = fails + 1
+        _RECENT.append(time.time())
         logger.warning(f"Sign-in failed ({fails + 1} in this session).")
         render_notice_rail([{"kind": "danger", "title": "Not signed in", "body": "That password is not right."}])
     return False

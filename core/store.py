@@ -166,6 +166,7 @@ class Replica:
         self.pull_error: "str | None" = None
         self.push_error: "str | None" = None
         self.conflict = False
+        self._sent: "set[str]" = set()    # blob shas this process has tried to store
         self.created = False             # the store had no file; the first save creates it
 
     def pull(self) -> bool:
@@ -191,6 +192,29 @@ class Replica:
             self.sha, self.pulled, self.pull_error = sha, True, None
             return True
 
+    def _put(self, data: bytes) -> None:
+        """Store one snapshot. GitHub also answers 409 when another file's commit lands at the same moment
+        (the collector's), and when an earlier upload got through but its answer was lost (3.15.7: either one
+        stopped saving until a reboot, and the reboot dropped the unsaved entries). So a refusal is checked
+        against the stored file itself: only one holding something this app never sent is a conflict."""
+        mine = blob_sha(data)
+        self._sent.add(mine)
+        try:
+            self.sha = self.store.put(data, self.sha, "Nivesa: ledger saved")
+            return
+        except StoreConflict:
+            _d, there = self.store.fetch()
+            if there == mine:
+                self.sha = there                    # the earlier upload had landed
+                return
+            if there != self.sha and there not in self._sent:
+                raise
+            self.sha = there
+        try:
+            self.sha = self.store.put(data, self.sha, "Nivesa: ledger saved")
+        except StoreConflict as e:
+            raise StoreError("GitHub was busy with another commit") from e      # retried after the next run
+
     def push_if_changed(self) -> bool:
         """Upload the book if its content changed since the store last saw it. True when in step."""
         with self.lock:
@@ -205,7 +229,7 @@ class Replica:
                 # would only get in the way of the real one being uploaded. Wait for a first entry.
                 return True
             try:
-                self.sha = self.store.put(snapshot(db_file), self.sha, "Nivesa: ledger saved")
+                self._put(snapshot(db_file))
             except StoreConflict as e:
                 self.conflict, self.push_error = True, str(e)
                 logger.error(f"Store push refused: {e}")

@@ -61,14 +61,19 @@ def parse(page: str, today: str) -> dict:
 
 
 def collect(ctx) -> int:
-    n = 0
+    n, answered, err = 0, 0, None
     today = store.today()
     for w in ctx.watch:
         try:
             r = ctx.fetch.get(URL.format(isin=w["isin"]))
         except Exception as e:  # noqa: BLE001
             ctx.log.append(f"GoldenPi {w['isin']}: {e}")
+            err = e
             continue
+        if r.status_code >= 500 or r.status_code == 429:
+            err = RuntimeError(f"GoldenPi answered {r.status_code}")
+            continue
+        answered += 1            # a 404 is an answer: the bond is not listed there
         if r.status_code != 200:
             continue
         got = parse(r.text, today)
@@ -76,4 +81,6 @@ def collect(ctx) -> int:
             n += store.put_rating(ctx.conn, isin=w["isin"], source=NAME, **x)
         for x in got["prices"]:
             n += store.put_price(ctx.conn, isin=w["isin"], source=NAME, **x)
+    if err is not None and not answered:
+        raise err                # 3.15.7: every page refused or failed — the source failed
     return n

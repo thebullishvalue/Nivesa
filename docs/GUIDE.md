@@ -70,7 +70,7 @@ One set of rules, applied on every page, so a reader learns the app once:
 | Watch | **Watch List** | What needs attention? Every bond meeting a watch reason — from the book and from the sources — what changed, and whether each source answered. |
 | | **Ratings** | What is each bond rated today? The rating in use, where it comes from, and an override. |
 | | **Issuer Health** | Are the issuers still sound? Each held issuer's SMEST report against the policy's checks. |
-| | **Terms Check** | Does the ledger match NSDL? Each difference, for review. |
+| | **Terms Check** | Does the ledger match the sources? Coupon, maturity and frequency against NSDL, the interest day against SMEST; each difference, for review. |
 | Invest | **Pick** | With ₹X for an account, what to buy under the policy, and the book before and after. |
 | | **Candidates** | What could we buy today? Every monthly SMEST offer against every check. |
 | | **Policy Monitor** | Is the book within policy? Every limit and target, and the policy's numbers. |

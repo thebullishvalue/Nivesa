@@ -14,7 +14,7 @@ import pandas as pd
 import streamlit as st
 
 from core.bonds import calc_days_to_maturity
-from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, RATING_STATUSES, logger
+from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, logger
 from core.db import _connect, db_query, ensure_metadata
 from core.formatting import fmt_inr, fmt_pct
 from ui.components import render_note, render_section_header
@@ -71,7 +71,7 @@ def render_edit_security_page():
 
     listing_opts = ["Unlisted", "NSE", "BSE", "Both"]
 
-    with st.form("edit_sec"):
+    with st.form(f"edit_sec-{bid}"):          # each bond its own fields (3.15.7)
         render_note(f"Editing {sec['issuer']} · {sec['isin']}")
         st.text_input("ISIN", value=sec['isin'], disabled=True)
 
@@ -163,7 +163,7 @@ def render_edit_security_page():
 
 
 def _render_remove_security(bid: str, sec) -> None:
-    with st.form("remove_sec"):
+    with st.form(f"remove_sec-{bid}"):
         render_note(f"No transaction has ever been recorded against {sec['issuer']} · {sec['isin']}.")
         sure = st.checkbox("Remove this security and its payment terms from the master")
         if st.form_submit_button("Remove security"):
@@ -177,6 +177,7 @@ def _render_remove_security(bid: str, sec) -> None:
                         st.stop()
                     have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                     for table in ("redemption_schedule", "bond_terms", "market_prices", "coupon_receipts", "rating_status",
+                                  "rating_override", "face_steps",
                                   "security_metadata", "securities"):
                         if table in have:
                             conn.execute(f"DELETE FROM {table} WHERE bond_id=?", (bid,))
@@ -194,7 +195,7 @@ def _render_risk_tags(bid: str, sec) -> None:
     watch flag is gone; 3.9.0: so is the market price — Issuers works the watch list out from the book.)"""
     groups = issuer_groups()
     known = sorted(set(groups.values()))
-    with st.form("risk_tags"):
+    with st.form(f"risk_tags-{bid}"):
         render_note("Issuer group — used by Issuers")
         group = st.text_input("Issuer Group", value=groups.get(sec['issuer'], ""),
                               placeholder="e.g. Embassy",

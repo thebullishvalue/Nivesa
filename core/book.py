@@ -12,7 +12,7 @@ from datetime import date
 import pandas as pd
 
 from core.bonds import (
-    calc_accrued_interest, calc_days_to_maturity, calc_macaulay_duration, calc_modified_duration,
+    RECORD_DAYS, calc_accrued_interest, calc_days_to_maturity, calc_macaulay_duration, calc_modified_duration,
     calc_position_yield_to_cost, calc_yield_to_cost, generate_amortizing_schedule, prev_coupon_date,
 )
 from core.config import FLOW_ORDER, FREQ_MAP
@@ -183,6 +183,9 @@ def get_positions_dataframe():
         issue_date = pd.to_datetime(mi['issue_date']).date() if mi is not None and pd.notna(mi['issue_date']) else None
         if issue_date is not None:
             last_coupon = max(last_coupon, issue_date)
+            # 3.15.7: a first coupon under RECORD_DAYS from issue is paid with the next one: interest runs from issue
+            if (last_coupon - issue_date).days < RECORD_DAYS:
+                last_coupon = issue_date
 
         # Set accrued interest to 0 if matured
         if mat_date <= today:

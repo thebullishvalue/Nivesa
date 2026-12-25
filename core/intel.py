@@ -23,7 +23,7 @@ import os
 import re
 import sqlite3
 from contextlib import closing
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 
 import pandas as pd
@@ -191,7 +191,7 @@ _FREQ = {"twelve times a year": "Monthly", "monthly": "Monthly", "quarterly": "Q
 
 
 def _freq(s: "str | None") -> "str | None":
-    t = (s or "").strip().lower()
+    t = (s or "").strip().lower().replace("-", " ").replace("semiannual", "semi annual")
     for k, v in _FREQ.items():
         if k in t:
             return v
@@ -247,6 +247,37 @@ def nsdl_options(put_call: "str | None") -> "dict[str, tuple[list[str], list[str
     return out
 
 
+def interest_day_check(secs: pd.DataFrame, today: "date | None" = None) -> pd.DataFrame:
+    """Each security whose next interest date on SMEST is not one of the ledger's own coupon dates (3.15.7):
+    its interest day needs setting, or every projected coupon falls on the wrong day. ``secs``: bond_id, isin,
+    issuer, maturity_date, frequency. A date already past says nothing and is left out."""
+    from core.bonds import _coupon_grid
+    from core.config import FREQ_MAP
+    from core.schedule import coupon_days
+    if secs is None or secs.empty or not available():
+        return pd.DataFrame()
+    today = today or date.today()
+    nxt = {r["isin"]: (r["next_ip"], r["updated"]) for r in _rows("SELECT isin, next_ip, updated FROM bond")}
+    days, out = coupon_days(), []
+    for _, s in secs.iterrows():
+        ip, seen = nxt.get(s["isin"]) or (None, None)
+        try:
+            ip = date.fromisoformat(str(ip or "")[:10])
+        except ValueError:
+            continue
+        mat, freq = pd.to_datetime(s["maturity_date"]).date(), FREQ_MAP.get(s["frequency"])
+        if not freq or not today <= ip <= mat:
+            continue
+        cd = days.get(s["bond_id"])
+        cd = None if cd is None or pd.isna(cd) else int(cd)
+        grid = _coupon_grid(mat, 12 // freq, today - timedelta(days=1), cd)
+        if ip not in grid:
+            mine = min(grid, key=lambda d: abs((d - ip).days))
+            out.append({"issuer": s["issuer"], "isin": s["isin"], "field": "Interest day",
+                        "ledger": f"{mine:%d %b %Y}", "nsdl": f"{ip:%d %b %Y}", "source": "SMEST", "file": seen})
+    return pd.DataFrame(out)
+
+
 def terms_check(secs: pd.DataFrame) -> pd.DataFrame:
     """Each security the ledger holds against NSDL's record: coupon, maturity, interest frequency, the
     defaulted flag. One row per difference found; nothing when they agree. A ledger maturity that is one
@@ -261,7 +292,8 @@ def terms_check(secs: pd.DataFrame) -> pd.DataFrame:
             continue
         n = ins.loc[s["isin"]]
         add = lambda field, ledger, nsdl: out.append({"issuer": s["issuer"], "isin": s["isin"], "field": field,  # noqa: E731
-                                                        "ledger": ledger, "nsdl": nsdl, "file": n["file_date"]})
+                                                        "ledger": ledger, "nsdl": nsdl, "source": "NSDL",
+                                                        "file": n["file_date"]})
         if n["defaulted"]:
             add("Defaulted in redemption", "—", "Yes")
         try:
@@ -560,6 +592,28 @@ def watch_reasons(df: pd.DataFrame, today: "date | None" = None) -> "dict[str, l
     return why
 
 
+def face_at_issue(face: "float | None", mats: "list[tuple[str, float]]",
+                  today: "date | None" = None) -> "tuple[float | None, bool]":
+    """``(face per bond at issue, whether it is certain)`` from the face outstanding today and the schedule
+    [(ISO date, % of the face at issue)] (3.15.7). SMEST may take an instalment off a little before or after
+    its date, so the instalments counted as repaid are those that make the face at issue a round amount
+    (a thousand or hundred rupees), nearest to the ones dated up to today; on a tie, the later."""
+    iso = (today or date.today()).isoformat()
+    mats = sorted(mats)
+    paid = sum(1 for d, _ in mats if d <= iso)
+    if not face or not mats or (paid == 0 and len(mats) == 1):
+        return face, True
+    step = 1000 if face >= 1000 else 100
+    for k in sorted(range(len(mats)), key=lambda k: (abs(k - paid), -k)):
+        left = 1 - sum(a for _, a in mats[:k]) / 100
+        if left <= 1e-6:
+            continue
+        whole = round(face / left / step) * step
+        if whole and abs(whole * left - face) <= max(0.02, whole * 1e-4):
+            return float(whole), True
+    return face, paid == 0
+
+
 def lookup_isin(isin: str, live_fetch: bool = True) -> "dict | None":
     """Terms of an ISIN for the Add Security form, data first: SMEST's public bond page read now (only the
     ISIN is sent), else the collector's copy in intel.db. ``{issuer, coupon, frequency, face, issue_date,
@@ -591,7 +645,10 @@ def lookup_isin(isin: str, live_fetch: bool = True) -> "dict | None":
         return None
     mats = [(d, float(a)) for d, a in json.loads(row.get("maturities") or "[]") if d and a]
     face = row.get("face")
-    sched = [(d, face * a / 100) for d, a in mats] if face and len(mats) > 1 else []
+    # 3.15.7: SMEST's face is what is outstanding today; the form and the schedule want the face at issue
+    today_face = face
+    face, face_ok = face_at_issue(face, mats)
+    sched = [(d, round(face * a / 100, 2)) for d, a in mats] if face and face_ok and len(mats) > 1 else []
     maturity = max((d for d, _ in mats), default=None)
     lv = live_ratings().get(isin)
     if lv is None and page_ratings:
@@ -650,7 +707,9 @@ def lookup_isin(isin: str, live_fetch: bool = True) -> "dict | None":
             "rating": lv["grade"] if lv else None, "rating_status": status, "day_count": dc, "listing": listing,
             "interest_day": iday, "sector": row.get("sector"), "notes": notes,
             "calls": json.loads(row.get("calls") or "[]"), "puts": json.loads(row.get("puts") or "[]"),
-            "source": src, "conflicts": _nsdl_conflicts(isin, maturity, row.get("coupon"))}
+            "source": src, "conflicts": _nsdl_conflicts(isin, maturity, row.get("coupon")) + (
+                [] if face_ok else [f"SMEST shows ₹{today_face:,.2f} outstanding per bond, which does not fit its own "
+                                    "repayment schedule: enter the face at issue and the schedule from the term sheet"])}
 
 
 def _nsdl_conflicts(isin: str, maturity: "str | None", coupon) -> "list[str]":
@@ -689,7 +748,7 @@ def source_terms(sec: dict) -> pd.DataFrame:
         ("Maturity", str(sec.get("maturity_date") or "")[:10], max((d for d, _ in mats), default="—") if mats else "—",
          n.get("maturity") or "—"),
         ("Frequency", sec.get("frequency") or "—", b.get("frequency") or "—", n.get("frequency") or "—"),
-        ("Face per bond at issue", f"{float(sec.get('face_value') or 0):,.0f}", f"{b['face']:,.0f}" if b.get("face") else "—",
+        ("Face per bond today", f"{float(sec.get('face_value') or 0):,.0f}", f"{b['face']:,.0f}" if b.get("face") else "—",
          "—"),
         ("Repayment schedule", "—", f"{len(mats)} dates" if len(mats) > 1 else ("at maturity" if mats else "—"), "—"),
         # Both sources read one way, each date named call or put: SMEST's two lists had run together unlabelled,
@@ -705,7 +764,7 @@ def source_terms(sec: dict) -> pd.DataFrame:
     t = pd.DataFrame(rows, columns=["field", "ledger", "smest", "nsdl"])
 
     def norm(x):
-        return str(x).replace(".0", "").strip().lower()
+        return re.sub(r"\.0+$", "", str(x).strip().lower())
 
     t["check"] = ["differs" if f in ("Coupon %", "Maturity") and any(
         v not in ("—",) and norm(v) != norm(led) for v in (sm, ns)) else "" for f, led, sm, ns in

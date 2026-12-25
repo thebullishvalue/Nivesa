@@ -197,10 +197,11 @@ def test_ctx_recent():
 # ── a whole run, sources faked ───────────────────────────────────────────────
 def _ledger(path):
     with closing(sqlite3.connect(path)) as c, c:
-        c.execute("CREATE TABLE securities (bond_id TEXT, issuer TEXT, isin TEXT, maturity_date TEXT)")
+        c.execute("CREATE TABLE securities (bond_id TEXT, issuer TEXT, isin TEXT, maturity_date TEXT, "
+                  "face_value REAL DEFAULT 1000)")
         c.execute("CREATE TABLE transactions (bond_id TEXT, transaction_type TEXT, units REAL)")
         far = (date.today() + timedelta(days=700)).isoformat()
-        c.executemany("INSERT INTO securities VALUES (?,?,?,?)",
+        c.executemany("INSERT INTO securities (bond_id, issuer, isin, maturity_date) VALUES (?,?,?,?)",
                       [("B1", "SAMPLE FINANCE", "INE000X07011", far), ("B2", "OLD CO", "INE111Y07011", "2000-01-01")])
         c.execute("INSERT INTO transactions VALUES ('B1', 'Buy', 10)")
 

@@ -88,7 +88,7 @@ def render_edit_transaction_page():
 
     orig_type = txn['transaction_type']
 
-    with st.form("edit_txn"):
+    with st.form(f"edit_txn-{tid}"):          # each entry its own fields and ticks (3.15.7)
         st.text_input("Security", value=f"{txn['issuer']} ({txn['isin']})", disabled=True)
 
         c1, c2 = st.columns(2, gap="small")
@@ -113,7 +113,7 @@ def render_edit_transaction_page():
                 price_dev = abs(p - sc['face_value']) / sc['face_value'] if sc['face_value'] > 0 else 0.0
                 if price_dev > 0.5 and p > 0:
                     form_warning(f"Warning: Price {fmt_inr(p)} deviates by >50% from par value {fmt_inr(sc['face_value'])}.")
-                    st.checkbox("Confirm this price deviation is correct", key="confirm_price_edit")
+                    st.checkbox("Confirm this price deviation is correct", key=f"confirm_price_edit-{tid}")
             else:
                 u = 0
                 p = 0.0
@@ -123,7 +123,7 @@ def render_edit_transaction_page():
         notes = st.text_area("Notes", value=txn['notes'] or '')
 
         # A delete cannot be undone from here (3.9.0: one click removed an entry): it asks first.
-        sure = st.checkbox("Delete this entry for good", key="confirm_delete_edit")
+        sure = st.checkbox("Delete this entry for good", key=f"confirm_delete_edit-{tid}")
         col_update, col_delete = st.columns([3, 1], gap="small")
         with col_update:
             update_btn = st.form_submit_button("Update transaction", type="primary", width='stretch')
@@ -135,7 +135,6 @@ def render_edit_transaction_page():
 
         if update_btn:
             old_type = txn['transaction_type']
-            old_amount = float(txn['amount'])
             bond_id = txn['bond_id']
 
             # Guard: prevent changing transaction type (Bug 5)
@@ -153,10 +152,14 @@ def render_edit_transaction_page():
                     form_error(f"Transaction date ({td}) cannot be after the bond's maturity date ({maturity_date}).")
                     st.stop()
 
+                if (p if tt in ["Buy", "Sell"] else a) <= 0:        # 3.15.7
+                    form_error("Enter the price per bond." if tt in ["Buy", "Sell"] else "Enter the amount.")
+                    st.stop()
+
                 # 2. Fat-finger check confirmation
                 if tt in ["Buy", "Sell"]:
                     price_dev = abs(p - sc['face_value']) / sc['face_value'] if sc['face_value'] > 0 else 0.0
-                    if price_dev > 0.5 and not st.session_state.get("confirm_price_edit", False):
+                    if price_dev > 0.5 and not st.session_state.get(f"confirm_price_edit-{tid}", False):
                         form_error("Please check the confirmation box to verify the unusual transaction price.")
                         st.stop()
 

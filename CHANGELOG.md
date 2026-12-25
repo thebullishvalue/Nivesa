@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.15.7] — 2026-12-25
+
+A whole-system audit: the ledger's maths, the store, the collector, the policy engine and every form.
+
+### Fixed — entries that could go wrong
+- **Payment terms belong to the bond on screen.** On Edit Security, choosing a second bond kept the first
+  bond's instalments and interest day in the fields, and Save would have written them onto the second.
+- **A new entry starts empty.** After a save, Record Transaction kept the last deal's accrued interest,
+  reference, notes and ticked confirmations. Edit Transaction, Edit Security and the rating override now keep
+  each entry's fields apart too; the override form shows the chosen bond's own override.
+- **A price or a repayment of zero is refused** as a field left empty.
+- **Saving survives a busy repository.** GitHub also refuses an upload when another file's commit lands at the
+  same moment, or when an earlier upload got through but its answer was lost. Either had stopped saving until a
+  reboot, which then dropped the unsaved entries. Only a ledger really changed elsewhere stops it now. A failing
+  first save is no longer hidden behind the "First save" notice.
+- **Add Security fills a part-repaid bond rightly.** SMEST shows the face still outstanding; the form wants the
+  face at issue. It is now worked out from the schedule, and the form says so when the two do not fit.
+
+### Fixed — figures
+- **The interest day is checked.** Terms Check compares each bond's next interest date with SMEST's, so a bond
+  whose interest day was never set is found instead of projecting coupons on the wrong day.
+- Accrued interest in a short first period, paid with the next coupon, runs from the issue date.
+- A bond maturing today stays on the maturity ladder for that day.
+- Pick shows units on SMEST's outstanding face (a part-repaid bond had been reduced twice), and an old pick is
+  cleared once the ledger changes.
+- NSDL's "Semi-Annual" is no longer read as annual.
+
+### Fixed — the policy, as written
+- The BBB- and below limit is held 90 days ahead, as the other limits are.
+- A callable bond is judged on its yield to worst: the lowest of the quote, its maturity and each call.
+- Outlook and watch come from the agencies that count, the worst at the lowest grade; anything but stable or
+  positive fails, and an outlook no source states is noted.
+- A credit-enhanced (CE) rating counts for buying only through the issuer's own rating.
+- A rating fixed by hand is used by the policy pages too.
+
+### Fixed — the collector
+- A source that could not read a single page is reported as failed, not as "nothing new".
+- A bond sold or repaid in full is no longer counted as held.
+
+### Security
+- The delay after failed sign-ins counts every session, not only the current one.
+
 ## [3.15.6] — 2026-12-25
 
 ### Fixed

@@ -134,6 +134,15 @@ def notices() -> "list[dict]":
                              "the app. Set up [storage] in the app's secrets to keep the ledger in a private "
                              "GitHub repository."}]
         return []
+    if rep.conflict:
+        return [{"kind": "danger", "title": "Not saved",
+                 "body": f"The ledger in {rep.store.repo} was changed outside the app, so the latest changes "
+                         f"made here were NOT saved there (nothing was overwritten). Reboot the app to load "
+                         f"the stored ledger; changes made here since then will need entering again."}]
+    if rep.push_error:
+        return [{"kind": "danger", "title": "Not saved",
+                 "body": f"The latest change could not be saved to {rep.store.repo} ({rep.push_error}). "
+                         f"It is kept on this server and saving is retried on every action."}]
     if rep.created and _has_securities(_db.DB_FILE):
         return [{"kind": "info", "title": "First save",
                  "body": f"There was no {rep.store.path} in {rep.store.repo} yet, so this server's ledger is "
@@ -143,17 +152,8 @@ def notices() -> "list[dict]":
                  "body": f"There is no {rep.store.path} in {rep.store.repo} yet. To bring the existing ledger "
                          f"across, upload it there and reboot the app; otherwise the first entry made here "
                          f"creates it."}]
-    if rep.conflict:
-        return [{"kind": "danger", "title": "Not saved",
-                 "body": f"The ledger in {rep.store.repo} was changed outside the app, so the latest changes "
-                         f"made here were NOT saved there (nothing was overwritten). Reboot the app to load "
-                         f"the stored ledger; changes made here since then will need entering again."}]
-    if _INTEL["error"] and not rep.push_error:
+    if _INTEL["error"]:
         return [{"kind": "warning", "title": "Intel not refreshed",
                  "body": f"The ratings and prices file (intel.db) could not be read from {rep.store.repo} "
                          f"({_INTEL['error']}); the last copy loaded is shown."}]
-    if rep.push_error:
-        return [{"kind": "danger", "title": "Not saved",
-                 "body": f"The latest change could not be saved to {rep.store.repo} ({rep.push_error}). "
-                         f"It is kept on this server and saving is retried on every action."}]
     return []

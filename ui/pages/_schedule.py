@@ -56,11 +56,14 @@ def render_schedule_editor(bid: str, sec, meta) -> None:
             col_format={"per_bond": fmt_inr, "share": lambda v: f"{v:.2%}"},
         )
 
+    # 3.15.7: the fields are this bond's own. One key for every bond kept the last bond's instalments and
+    # interest day on screen when another was chosen, and Save wrote them onto it.
+    k = f"sched-{bid}"
     with st.form("schedule_form"):
-        day = interest_day_field("sched", sch.coupon_days().get(bid))
+        day = interest_day_field(k, sch.coupon_days().get(bid))
         lines = "\n".join(f"{pd.to_datetime(r['due_date']):%Y-%m-%d}, {r['principal_per_unit']:.2f}"
                           for _, r in cur.iterrows())
-        fields = schedule_fields("sched", lines=lines,
+        fields = schedule_fields(k, lines=lines,
                                  source=cur["source"].iloc[0] if not cur.empty and cur["source"].iloc[0] else "")
         saved = st.form_submit_button("Save payment terms", type="primary")
 

@@ -8,7 +8,7 @@ SMEST, NSDL, GoldenPi, CRISIL, ICRA and Infomerics; the app never writes it):
                    last good read, so a stale source is visible
     Ratings        every bond's live rating (per agency the newest wins, the lowest agency counts), its
                    agencies, since when, what the ledger entered, and a hand override when one is needed
-    Terms Check    the ledger's terms against NSDL's record of the ISIN
+    Terms Check    the ledger's terms against NSDL's record, its interest day against SMEST's
     Market Value   the positions at the newest platform price, with the price's date and source
 
 With no intel.db yet each page says so and shows nothing invented.
@@ -30,7 +30,7 @@ from core.extras import rating_overrides, set_rating_override, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price
 from ui.book import load_book
 from ui.pages._forms import render_no_positions
-from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
+from ui.components import render_kpi_strip, render_note, render_section_header
 from ui.components import render_sub_header
 from ui.components import render_table_panel
 from ui.notices import form_error, set_notification
@@ -205,16 +205,19 @@ def _override_form(t: pd.DataFrame) -> None:
                           icon="scale")
     ov = rating_overrides()
     labels = {f"{r.issuer} — {r.isin}": r.bond_id for r in t.itertuples()}
-    with st.form("rating-override"):
+    # 3.15.7: the bond is chosen outside the form, so the fields show ITS override (they had shown the first
+    # bond's, and saving "(live rating)" could clear an override that was never on screen).
+    with st.container(key="filterbar-ovr"):
         pick = st.selectbox("Select Security", list(labels), key="ovr-bond",
                             help="Every bond held, differences from the entered rating first.")
-        bid = labels[pick]
-        cur = ov.get(bid)
-        grade = st.selectbox("Rating", ["(live rating)"] + list(CREDIT_RATINGS), key="ovr-grade",
+    bid = labels[pick]
+    cur = ov.get(bid)
+    with st.form(f"rating-override-{bid}"):
+        grade = st.selectbox("Rating", ["(live rating)"] + list(CREDIT_RATINGS), key=f"ovr-grade-{bid}",
                              index=(list(CREDIT_RATINGS).index(cur["grade"]) + 1)
                              if cur and cur["grade"] in CREDIT_RATINGS else 0,
                              help="“(live rating)” clears an override, so the sources' rating applies again.")
-        note = st.text_input("Why", value=(cur or {}).get("note") or "", key="ovr-why",
+        note = st.text_input("Why", value=(cur or {}).get("note") or "", key=f"ovr-why-{bid}",
                              help="Required with an override: the source you relied on, so it can be reviewed.")
         if st.form_submit_button("Save", type="primary"):
             g = None if grade == "(live rating)" else grade
@@ -235,19 +238,22 @@ def _override_form(t: pd.DataFrame) -> None:
 
 # ── Terms Check ──────────────────────────────────────────────────────────────
 def render_terms_page() -> None:
-    title = "Terms Check — Does the Ledger Match NSDL?"
+    title = "Terms Check — Does the Ledger Match the Sources?"
     if _no_intel(title, "crosshair", "amber"):
         return
     secs = db_query("SELECT s.bond_id, s.issuer, s.isin, s.coupon_rate, s.maturity_date, s.frequency, "
                     "m.call_date, m.put_date FROM securities s LEFT JOIN security_metadata m USING (bond_id) "
                     "WHERE s.maturity_date >= ?", (date.today().isoformat(),))
     chk = intel.terms_check(secs)
+    days = intel.interest_day_check(secs)       # 3.15.7: the interest day, against SMEST's next interest date
+    if len(days):
+        chk = pd.concat([chk, days], ignore_index=True)
     ins = intel.instruments()
     found = int(secs["isin"].isin(ins["isin"]).sum()) if not ins.empty else 0
     bonds = chk["isin"].nunique() if len(chk) else 0
     render_section_header(title, (f"{found} of {len(secs)} live securities are on NSDL's record; "
                                   + (f"{plural(len(chk), 'difference')} on {plural(bonds, 'bond')} to review."
-                                     if len(chk) else "every one agrees with it.")),
+                                     if len(chk) else "every one agrees with it, and with SMEST's interest dates.")),
                           icon="crosshair", accent="amber")
     render_kpi_strip([
         {"label": "Found at NSDL", "value": f"{found} of {len(secs)}", "subtext": "live securities",
@@ -258,16 +264,18 @@ def render_terms_page() -> None:
          "subtext": "checked every run; imported when new", "color_class": "neutral"},
     ], key="terms-kpis")
     if chk.empty:
-        render_note("Every live security agrees with NSDL's record.")
+        render_note("Every live security agrees with NSDL's record and SMEST's interest dates.")
         return
-    render_section_header("Differences", "Coupon, maturity, interest frequency and the defaulted flag, where the "
-                          "ledger and NSDL disagree.", icon="list", accent="amber")
+    render_section_header("Differences", "Coupon, maturity, interest frequency and the defaulted flag against NSDL; "
+                          "the day interest is paid against SMEST's next interest date.", icon="list", accent="amber")
     render_table_panel(chk.assign(file=[_d(x) for x in chk["file"]]), "terms-check", label_col="issuer",
                        context=f"TERMS CHECK · {plural(len(chk), 'difference')}",
                        col_labels={"issuer": "Issuer", "isin": "ISIN", "field": "Field", "ledger": "Ledger",
-                                   "nsdl": "NSDL", "file": "NSDL file"})
+                                   "nsdl": "Source says", "source": "Source",
+                                   "file": "As of"})
     render_note("A difference is for review, never applied by itself: correct the ledger under Records · Edit "
-                "Security when NSDL is right (it shows SMEST's terms beside NSDL's). Put and call dates are listed "
+                "Security when the source is right (it shows SMEST's terms beside NSDL's); the interest day is under "
+                "Payment terms there. Put and call dates are listed "
                 "on Maturity under Options Ahead.")
 
 

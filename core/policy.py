@@ -30,6 +30,7 @@ from __future__ import annotations
 import itertools
 import json
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from statistics import median
@@ -124,6 +125,87 @@ def policy_rating(live: "dict | None", p: dict) -> "tuple[str | None, str]":
     return g, ""
 
 
+def counted(live: "dict | None", p: dict) -> dict:
+    """The agencies whose ratings count (3.15.7 for outlook and watch: they had come from the overall lowest
+    agency, which could be an ignored one)."""
+    return {a: r for a, r in ((live or {}).get("agencies") or {}).items() if a not in p["ignored_agencies"]}
+
+
+def outlook_watch(live: "dict | None", p: dict) -> "tuple[str | None, str | None]":
+    """(outlook, watch) for §2: the worst outlook among the counted agencies at the lowest grade, and any
+    counted agency's watch. READING: an outlook no source states is not adverse; it is noted, not failed."""
+    ags = list(counted(live, p).values())
+    if not ags:
+        return None, None
+    low = max(grades.rank(r["grade"]) for r in ags)
+    outs = [r.get("outlook") for r in ags if grades.rank(r["grade"]) == low and r.get("outlook")]
+    bad = [o for o in outs if o.lower() not in ("stable", "positive")]
+    return (bad or outs or [None])[0], next((r["watch"] for r in ags if r.get("watch")), None)
+
+
+_CE = re.compile(r"\((CE|SO)\)", re.I)
+
+
+def own_credit(live: "dict | None", others: "list[dict]", p: dict) -> "tuple[dict | None, str]":
+    """§7: a credit-enhanced "(CE)" rating counts only through the issuer's own, unenhanced one. ``live``
+    without its (CE) ratings; when nothing is left, the lowest-rated record among the issuer's ``others``
+    that carries none; else None. With what was done, in words."""
+    ags = (live or {}).get("agencies") or {}
+    if not any(_CE.search(r.get("text") or "") for r in ags.values()):
+        return live, ""
+    own = {a: r for a, r in ags.items() if not _CE.search(r.get("text") or "")}
+    if any(a not in p["ignored_agencies"] for a in own):
+        return {**live, "agencies": own}, "credit-enhanced (CE) rating left out"
+    plain = [o for o in others if counted(o, p)
+             and not any(_CE.search(r.get("text") or "") for r in o["agencies"].values())]
+    if not plain:
+        return None, "only a credit-enhanced (CE) rating, and the issuer has no rating of its own"
+    return (max(plain, key=lambda o: max(grades.rank(r["grade"]) for r in counted(o, p).values())),
+            "credit-enhanced (CE); the issuer's own rating used")
+
+
+def monthly_basis(y_pct: float, frequency: str) -> float:
+    """A yield nominal at its bond's own frequency, on the policy's basis: nominal, compounded monthly."""
+    from core.config import FREQ_MAP
+    m = FREQ_MAP.get(frequency, 12)
+    return y_pct if m == 12 else 12 * ((1 + y_pct / 100 / m) ** (m / 12) - 1) * 100
+
+
+def yield_to(price: float, coupon: float, flows: "list[tuple[date, float]]", end: date, today: date) -> float:
+    """Nominal yield (%, monthly) of a monthly bond bought at a clean ``price`` per 100 of outstanding face and
+    repaid by ``flows`` [(date, share)] up to ``end``, when everything still outstanding is paid at par."""
+    pays = sorted((d, s) for d, s in flows if today < d < end)
+    pays.append((end, 1 - sum(s for _, s in pays)))
+    n = max(1, math.ceil(_months(end, today) - 1e-6))
+    ts = [_months(end, today) - (n - 1 - i) for i in range(n)]       # months to each coupon, counted back from end
+
+    def pv(y):
+        v, prev = 0.0, 0.0
+        for t in ts:
+            bal = 1 - sum(s for d, s in pays if _months(d, today) < t - 0.5)
+            v += bal * coupon / 12 * (t - prev) / (1 + y / 1200) ** t
+            prev = t
+        return v + sum(100 * s / (1 + y / 1200) ** _months(d, today) for d, s in pays)
+    lo, hi = -50.0, 200.0
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if pv(mid) > price else (lo, mid)
+    return (lo + hi) / 2
+
+
+def to_worst(quoted: float, price: float, coupon: float, flows: list, calls: list, final: "date | None",
+             today: date) -> "tuple[float, date | None]":
+    """§7 yield to worst: the lowest of the platform's yield, the yield to maturity and the yield to each call;
+    with the date it falls on when that is lower than the quote. The date a platform says it quotes to is not
+    relied on: on two bonds of 25 Dec 2026 it named the call and gave the yield to maturity. A difference
+    within 0.02 is the solver's day-counting, not a lower yield."""
+    ends = sorted({d for d in [*calls, final] if d and today < d and (not final or d <= final)})
+    if final is None or price <= 0 or not any(today < d for d in calls):
+        return quoted, None
+    worst, at = min((yield_to(price, coupon, flows, d, today), d) for d in ends)
+    return (worst, at) if worst < quoted - 0.02 else (quoted, None)
+
+
 def at_least(grade: "str | None", floor: str) -> bool:
     return bool(grade) and grades.rank(grade) <= grades.rank(floor)
 
@@ -199,10 +281,15 @@ def book_holdings(df: pd.DataFrame, live: dict, p: dict, today: "date | None" = 
             continue
         g, why = policy_rating(live.get(r["isin"]), p)
         notched = "notch lower" in why
+        # 3.15.7: a rating fixed by hand wins here as it does on every page
+        if r.get("rating_source") == "Override":
+            g, notched = grades.parse(str(r["credit_rating"]))[0], False
+        # READING: a held bond rated only "(CE)" keeps that rating here (it is not sold for it); buying more of
+        # it is what §7 stops (candidates).
         g = g or (grades.parse(str(r["credit_rating"]))[0])
         cost = float(r["cost_basis"]) * (left / face if face > 0 else 1.0)
         out.append(Holding(r["account"], r["issuer"], r["isin"], left, cost, float(r["coupon_rate"]) * 100,
-                           float(r["yield_to_cost"]) * 100, g, fl, notched=notched))
+                           monthly_basis(float(r["yield_to_cost"]) * 100, r["frequency"]), g, fl, notched=notched))
     return out
 
 
@@ -211,7 +298,7 @@ def _agg(hs: "list[Holding]", p: dict, groups: dict, today: date) -> dict:
     """The additive sums behind a scope's metrics; two scopes' sums add (``_plus``)."""
     fwd = today + timedelta(days=p["forward_days"])
     nb = len(p["buckets"])
-    a = {"F": 0.0, "C": 0.0, "Fc": 0.0, "Cy": 0.0, "Ce": 0.0, "F90": 0.0, "low": 0.0, "anchor": 0.0,
+    a = {"F": 0.0, "C": 0.0, "Fc": 0.0, "Cy": 0.0, "Ce": 0.0, "F90": 0.0, "low": 0.0, "low90": 0.0, "anchor": 0.0,
          "tot": 0.0, "life": 0.0, "back12": 0.0, "bk": [0.0] * nb, "iss": {}, "iss90": {}, "grp": {}, "grp90": {},
          "grade": {}, "grade_n": {}}
     for h in hs:
@@ -237,6 +324,7 @@ def _agg(hs: "list[Holding]", p: dict, groups: dict, today: date) -> dict:
             a[gk][h.issuer] = h.grade
         if not at_least(h.grade, p["min_rating"]) or h.grade == p["min_rating"]:
             a["low"] += h.face
+            a["low90"] += f90
         if at_least(h.grade, "A-"):
             a["anchor"] += h.face
         for d, x in h.flows:
@@ -254,7 +342,7 @@ def _agg(hs: "list[Holding]", p: dict, groups: dict, today: date) -> dict:
 def _plus(a: dict, b: dict, only_b: bool = False) -> dict:
     """Two scopes' sums added. ``only_b`` keeps, in the issuer and group sums, just the names in ``b`` (a
     pick's own): all the search reads of them (3.15.3, for speed — the family's dicts are not copied)."""
-    out = {k: a[k] + b[k] for k in ("F", "C", "Fc", "Cy", "Ce", "F90", "low", "anchor", "tot", "life", "back12")}
+    out = {k: a[k] + b[k] for k in ("F", "C", "Fc", "Cy", "Ce", "F90", "low", "low90", "anchor", "tot", "life", "back12")}
     out["bk"] = [x + y for x, y in zip(a["bk"], b["bk"])]
     for k in ("iss", "iss90", "grp", "grp90"):
         if only_b:
@@ -286,6 +374,7 @@ def _finish(a: dict, only: "set | None" = None) -> dict:
             "group": {k: v / F * 100 for k, v in sel(a["grp"]).items()} if F else {},
             "group90": {k: (v / F90 * 100 if F90 else 0.0) for k, v in sel(a["grp90"]).items()},
             "issuer_grade": {**a["grade_n"], **a["grade"]}, "low": a["low"] / F * 100 if F else 0.0,
+            "low90": a["low90"] / F90 * 100 if F90 else 0.0,
             "anchor": a["anchor"] / F * 100 if F else 0.0,
             "buckets": [b / ladder * 100 if ladder else 0.0 for b in a["bk"]], "bucket_rupees": list(a["bk"]),
             "back12": a["back12"], "back12_share": a["back12"] / a["tot"] * 100 if a["tot"] else 0.0,
@@ -381,7 +470,8 @@ def issuer_checks(fins: "list[dict]", report: "dict | None", p: dict) -> "list[t
     else:
         last3 = pats[-3:]
         if pats[-1] <= 0:
-            fails.append(("Profit", f"loss in the latest year ({fins[-1]['period']}: {pats[-1]:g} Cr)"))
+            yr = next(f["period"] for f in reversed(fins) if f.get("pat") is not None)
+            fails.append(("Profit", f"loss in the latest year ({yr}: {pats[-1]:g} Cr)"))
         elif sum(1 for x in last3 if x > 0) < min(2, len(last3)):
             fails.append(("Profit", "profitable in fewer than two of the last three years"))
     revs = [f["revenue"] for f in fins if f.get("revenue") is not None]
@@ -401,6 +491,12 @@ def candidates(market: dict, live: dict, book: pd.DataFrame, p: dict, today: "da
     from intel import names
     today = today or date.today()
     held_names = sorted(set(book["issuer"])) if book is not None and len(book) else []
+    fixed = {r["isin"]: r["credit_rating"] for _, r in book.iterrows() if r.get("rating_source") == "Override"} \
+        if book is not None and len(book) else {}
+    by_issuer: dict = {}
+    for i, b in market["bonds"].items():
+        if b.get("issuer_uuid") and i in live:
+            by_issuer.setdefault(b["issuer_uuid"], []).append((i, live[i]))
     out = []
     for o in market["offers"]:
         b = market["bonds"].get(o["isin"])
@@ -412,20 +508,34 @@ def candidates(market: dict, live: dict, book: pd.DataFrame, p: dict, today: "da
         fut = [(d, a) for d, a in mats if d and d > today and a]
         frac = sum(a for _, a in fut) / 100 if fut else 0.0
         q = market["quotes"].get(o["isin"]) or {}
-        g, note = policy_rating(live.get(o["isin"]), p)
-        lv = live.get(o["isin"]) or {}
+        lv, ce = own_credit(live.get(o["isin"]), [x for i, x in by_issuer.get(b.get("issuer_uuid"), ())
+                                                  if i != o["isin"]], p)
+        g, note = policy_rating(lv, p)
+        note = "; ".join(x for x in (ce, note if lv or not ce else "") if x)
+        outlook, watch = outlook_watch(lv, p)
+        if o["isin"] in fixed:
+            g, note = grades.parse(str(fixed[o["isin"]]))[0], "rating fixed by hand"
+        final = max((d for d, _ in fut), default=None)
+        flows = [(d, a / (frac * 100)) for d, a in fut] if frac else []
+        calls = [x for x in (_d(s) for s in json.loads(b.get("calls") or "[]")) if x]
+        quoted_app = app_basis(o.get("yield")) or 0.0
+        yld, worst_at = to_worst(quoted_app, float(o.get("price") or 0),
+                                 float(b.get("coupon") or 0), flows, calls, final, today)
         c = Candidate(
             isin=o["isin"], issuer=issuer, legal=legal, name=o.get("name") or "", price=float(o.get("price") or 0),
-            yld=app_basis(o.get("yield")) or 0.0, quoted=float(o.get("yield") or 0), coupon=float(b.get("coupon") or 0),
-            grade=g, grade_note=note, outlook=lv.get("outlook"), watch=lv.get("watch"),
-            stock=float(q.get("stock") or 0.0), face_unit=float(b.get("face") or 0) * frac, out_frac=frac,
-            flows_per_face=[(d, a / (frac * 100)) for d, a in fut] if frac else [],
-            calls=[x for x in (_d(s) for s in json.loads(b.get("calls") or "[]")) if x],
+            yld=yld, quoted=float(o.get("yield") or 0), coupon=float(b.get("coupon") or 0),
+            grade=g, grade_note=note, outlook=outlook, watch=watch,
+            stock=float(q.get("stock") or 0.0), face_unit=float(b.get("face") or 0),       # SMEST's face is what is outstanding (3.15.7)
+            out_frac=frac, flows_per_face=flows, calls=calls,
             puts=[x for x in (_d(s) for s in json.loads(b.get("puts") or "[]")) if x],
-            final=max((d for d, _ in fut), default=None))
+            final=final)
         c._hc = haircut(g, p)
         if note:
             c.notes.append(note)
+        if worst_at:
+            c.notes.append(f"yield to worst, on {worst_at:%d %b %Y} (quoted {quoted_app:.2f}%)")
+        if g and not outlook and not watch:
+            c.notes.append("outlook not stated")
         f = c.fails
         if (o.get("frequency") or "").lower() != p["frequency"].lower():
             f.append(("Coupon", f"pays {o.get('frequency')}"))
@@ -433,7 +543,7 @@ def candidates(market: dict, live: dict, book: pd.DataFrame, p: dict, today: "da
             f.append(("Security", b.get("secured") or "not stated"))
         if not g or not at_least(g, p["min_rating"]):
             f.append(("Rating", f"{g or 'unrated'} is below {p['min_rating']}"))
-        if (c.outlook or "").lower() == "negative" or c.watch:
+        if (c.outlook or "stable").lower() not in ("stable", "positive") or c.watch:
             f.append(("Rating", f"outlook {c.outlook or ''} {('watch ' + c.watch) if c.watch else ''}".strip()))
         if not (b.get("im") and b.get("rationale")):
             f.append(("Documents", "information memorandum or rating rationale not on SMEST"))
@@ -652,9 +762,11 @@ class Picker:
                             return ev
         if any(not at_least(h.grade, p["min_rating"]) or h.grade == p["min_rating"] for h in add):
             for scope, b, a in (("family", self.before, after), ("account", self.acc_before, acc_after)):
-                if a["low"] > p["low_rated_max"] + 1e-9:
-                    ev.why = f"{p['min_rating']} and below would be {a['low']:.1f}% of the {scope}"
-                    return ev
+                for key in ("low", "low90"):         # 3.15.7: 90 days ahead too, as every §3 limit
+                    if a[key] > p["low_rated_max"] + 1e-9:
+                        ev.why = f"{p['min_rating']} and below would be {a[key]:.1f}% of the {scope}" \
+                                 f"{' in 90 days' if key == 'low90' else ''}"
+                        return ev
         # §5 crowded and capped buckets (the account's ladder only from account_ladder_min)
         scopes = [("family", self.before, after)]
         if self.acc_ladder(acc_after["face"]):
@@ -921,10 +1033,12 @@ def findings(mon: dict, p: dict) -> "list[dict]":
                 if max(now, later) > lim + 1e-9:
                     lim_txt = f"not bought below {p['min_rating']}" if lim <= 0 else f"≤ {lim:.1f}%"
                     rows.append({"scope": name, "section": "Issuer mix", "item": f"{i}{what}",
-                                 "value": f"{now:.2f}% · {later:.2f}% in 90 days", "limit": lim_txt,
+                                 "value": f"{now:.2f}% · {later:.2f}% in {p['forward_days']} days", "limit": lim_txt,
                                  "status": "Broken", "kind": "rule"})
-        row(name, "Issuer mix", f"{p['min_rating']} and below", m["low"], f"≤ {p['low_rated_max']:g}%",
-            m["low"] <= p["low_rated_max"], "rule")
+        rows.append({"scope": name, "section": "Issuer mix", "item": f"{p['min_rating']} and below",
+                     "value": f"{m['low']:.2f}% · {m['low90']:.2f}% in {p['forward_days']} days",
+                     "limit": f"≤ {p['low_rated_max']:g}%", "kind": "rule",
+                     "status": "Met" if max(m["low"], m["low90"]) <= p["low_rated_max"] else "Broken"})
         row(name, "Issuer mix", "A- or better", m["anchor"], f"≥ {p['anchor_min']:g}%", m["anchor"] >= p["anchor_min"],
             "target")
         ladder = (not acct) or m["face"] >= p["account_ladder_min"] * LAKH

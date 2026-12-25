@@ -72,6 +72,7 @@ def render_record_transaction_page():
         return
 
     bid = opts[sel]
+    saves = int(st.session_state.get("rec_saves", 0))
 
     # Show selected security context (reactive to dropdown change)
     sec_info = db_query(
@@ -135,20 +136,22 @@ def render_record_transaction_page():
         current_units = units_by_account.get(account, 0.0)
         render_note(f"{account} holds {current_units:.0f} units · all accounts {total_units_all:.0f} units")
 
-    with st.form("rec_txn"):
+    # 3.15.7: a new form after each save — the last deal's accrued interest, reference, notes and ticked
+    # confirmations had stayed in the fields, ready to be saved with the next purchase.
+    with st.form(f"rec_txn-{saves}"):
         if ttype in ["Buy", "Sell"]:
             if ttype == "Buy":
                 deal = render_deal_fields({}, settle_date=tdate)
             if dup:
                 form_warning(f"{account} already has {'this entry' if dup == 1 else f'{dup} such entries'}: "
                              f"{ttype.lower()} of {units:.0f} at {fmt_inr(price)} on {tdate:%d %b %Y}.")
-                st.checkbox("This is a separate deal, not the same one again", key="confirm_dup_rec")
+                st.checkbox("This is a separate deal, not the same one again", key=f"confirm_dup_rec-{saves}")
             
             # Fat-finger pricing check warning
             price_dev = abs(price - si['face_value']) / si['face_value'] if si['face_value'] > 0 else 0.0
             if price_dev > 0.5 and price > 0:
                 form_warning(f"Warning: Price {fmt_inr(price)} deviates by >50% from par value {fmt_inr(si['face_value'])}.")
-                st.checkbox("Confirm this price deviation is correct", key="confirm_price_rec")
+                st.checkbox("Confirm this price deviation is correct", key=f"confirm_price_rec-{saves}")
         elif ttype == 'Principal_Repayment':
             current_units = units_by_account.get(account, 0.0)
             # What the bond's schedule has due around this date (core.schedule), as a guide to the amount.
@@ -180,15 +183,23 @@ def render_record_transaction_page():
                 form_error(f"Transaction date ({tdate}) cannot be after the bond's maturity date ({maturity_date}).")
                 st.stop()
 
+            # 1b. A price or an amount of zero is a field left empty (3.15.7)
+            if ttype in ["Buy", "Sell"] and price <= 0:
+                form_error("Enter the price per bond.")
+                st.stop()
+            if ttype == 'Principal_Repayment' and amount <= 0:
+                form_error("Enter the amount repaid.")
+                st.stop()
+
             # 2. Fat-finger check confirmation
             if ttype in ["Buy", "Sell"]:
                 price_dev = abs(price - si['face_value']) / si['face_value'] if si['face_value'] > 0 else 0.0
-                if price_dev > 0.5 and not st.session_state.get("confirm_price_rec", False):
+                if price_dev > 0.5 and not st.session_state.get(f"confirm_price_rec-{saves}", False):
                     form_error("Please check the confirmation box to verify the unusual transaction price.")
                     st.stop()
 
             # 2b. The same deal twice (3.9.0)
-            if ttype in ["Buy", "Sell"] and dup and not st.session_state.get("confirm_dup_rec", False):
+            if ttype in ["Buy", "Sell"] and dup and not st.session_state.get(f"confirm_dup_rec-{saves}", False):
                 form_error("This entry is already recorded. Tick the box if it is a separate deal.")
                 st.stop()
 
@@ -290,9 +301,13 @@ def render_record_transaction_page():
                                     f"instalments of {fmt_inr(stepped)} were repaid before this purchase, while "
                                     "no account here held the bond." if stepped else ""), "success")
                 logger.info(f"Recorded {ttype} for {bid}")
+                st.session_state["rec_saves"] = saves + 1
                 st.session_state["rec_just"] = tid     # the page after the save does not call it a duplicate
                 # 3.14.0: what was saved, in words, and where it now shows.
                 st.session_state["rec_done"] = (
+                    f"Principal repayment of {fmt_inr(amount)} on {sel.split(' — ')[0]} for {account} on "
+                    f"{tdate:%d %b %Y} ({fmt_inr(price)} per bond) is in the ledger."
+                ) if ttype == 'Principal_Repayment' else (
                     f"{ttype.replace('_', ' ')} of {int(units):,} {sel.split(' — ')[0]} for {account} on "
                     f"{tdate:%d %b %Y} at {fmt_inr(price)} per bond ({fmt_inr(units * price)}) is in the ledger.")
                 st.rerun()

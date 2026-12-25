@@ -573,6 +573,8 @@ def principal_ladder(df, flt='All'):
             p['amort_installment'], p['amort_months'], principal_plan=p.get('principal_plan'),
             coupon_day=_day(p.get('coupon_day')), coupon_dc=p.get('day_count'), issue_date=p.get('issue_date'),
         ) if cf['principal'] > 0]
+        if not flows and p['position_face_value'] > 0:
+            flows = [(today, p['position_face_value'])]     # 3.15.7: it matures today — due now, not gone
         total = sum(a for _d, a in flows)
         for d, a in flows:
             share = a / total if total > 0 else 0.0

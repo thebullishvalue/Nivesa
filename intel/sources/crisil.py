@@ -73,7 +73,7 @@ def collect(ctx) -> int:
                     continue
                 for isin, (g, o, w) in isin_ratings(text, e["isins"], "Crisil").items():
                     n += store.put_rating(ctx.conn, isin=isin, agency=NAME, source=NAME, grade=g, outlook=o,
-                                          watch=w, rating_date=it["date"].isoformat(), text=f"CRISIL rationale")
+                                          watch=w, rating_date=it["date"].isoformat(), text="CRISIL rationale")
         if min(i["date"] for i in items) < since:
             break
     return n

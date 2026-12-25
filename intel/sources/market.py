@@ -108,6 +108,7 @@ def collect(ctx) -> int:
                          "sector, ratings) VALUES (?,?,?,?,?,?,?,?,?,?,?)", (today, *o.values()))
     n += len(offers)
     held = {w["isin"] for w in ctx.watch}
+    read, err = 0, None
     for o in offers:
         if (o["frequency"] or "").lower() != "monthly" or o["isin"] in held:
             continue                      # held ISINs were read by the SMEST source already
@@ -115,8 +116,12 @@ def collect(ctx) -> int:
             doc = ctx.fetch.json(smest.URL.format(isin=o["isin"]))
         except Exception as e:  # noqa: BLE001 — one page missing is not a failed source
             ctx.log.append(f"SMEST market {o['isin']}: {e}")
+            err = e
             continue
+        read += 1
         n += smest.store_page(ctx, o["isin"], doc, today)
+    if err is not None and not read:
+        raise err                 # 3.15.7: the offers are stored, but not one bond page could be read
     # issuer reports: every issuer the book holds or the market offers monthly
     stale = (date.today() - timedelta(days=REPORT_MAX_AGE_DAYS)).isoformat()
     uuids = [r[0] for r in ctx.conn.execute(

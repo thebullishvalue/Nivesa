@@ -142,12 +142,25 @@ def test_a_matured_bullet_bond_is_due(book):
     assert sch.due_unrecorded().query("bond_id == 'golf'").empty
 
 
+def _drop_replaced(at):
+    """A save draws a new form (3.15.7). AppTest keeps the replaced form's widgets in its tree, where a browser
+    drops them; their state is gone, so give them an empty value."""
+    for w in at._tree:
+        try:
+            w.value
+        except KeyError:
+            w._value = None
+        except Exception:  # noqa: BLE001 — not a widget
+            pass
+
+
 def _record(at, units, price, tick=False):
+    _drop_replaced(at)
     next(w for w in at.number_input if w.label == "Units").set_value(units)
     next(w for w in at.number_input if w.label == "Price").set_value(price)
     at.run()
     if tick:
-        next(c for c in at.checkbox if c.label.startswith("This is a separate deal")).check()
+        [c for c in at.checkbox if c.label.startswith("This is a separate deal")][0].check()
     next(b for b in at.button if b.label == "Record transaction").click().run()
     return _md(at)
 
