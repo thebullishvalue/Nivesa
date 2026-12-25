@@ -236,8 +236,8 @@ def option_dates(text: "str | None") -> "list[str]":
 def nsdl_options(put_call: "str | None") -> "dict[str, tuple[list[str], list[str]]]":
     """An NSDL put/call cell read field by field (3.15.1). Each side is ``option date(s); notice date or
     period; …; remarks``: only the first field holds the dates the option falls on, and the dates after it
-    are the notice dates around them (RDC Concrete: ``Put: 02/04/2027;16/02/2027;02/01/2027;NA`` is a put
-    on 2 Apr 2027 with notice dates 2 Jan and 16 Feb). ``{"Put": (option dates, notice dates), "Call": …}``."""
+    are the notice dates around them (``Put: 15/06/2027;01/05/2027;16/03/2027;NA`` is a put
+    on 15 Jun 2027 with notice dates 16 Mar and 1 May). ``{"Put": (option dates, notice dates), "Call": …}``."""
     put_txt, _, call_txt = str(put_call or "").partition("Call:")
     out = {}
     for kind, txt in (("Put", put_txt.replace("Put:", "")), ("Call", call_txt)):

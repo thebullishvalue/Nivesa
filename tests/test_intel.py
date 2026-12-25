@@ -380,10 +380,10 @@ def test_nsdl_option_fields_and_the_rail_wording(intel_db):
     """3.15.1: only the first field of an NSDL put/call side is the option date; the later dates are notice
     dates. The rail says what the ledger already assumes, against the ledger's maturity."""
     from core import intel
-    o = intel.nsdl_options("Put: 02/04/2027;16/02/2027;02/01/2027;NA Call:")
-    assert o["Put"] == (["2027-04-02"], ["2027-01-02", "2027-02-16"]) and o["Call"] == ([], [])
-    c = intel.nsdl_options("Put:  Call: 29/12/2026;29/11/2026;30 Days;Issuers right")
-    assert c["Call"] == (["2026-12-29"], ["2026-11-29"])
+    o = intel.nsdl_options("Put: 15/06/2027;01/05/2027;16/03/2027;NA Call:")
+    assert o["Put"] == (["2027-06-15"], ["2027-03-16", "2027-05-01"]) and o["Call"] == ([], [])
+    c = intel.nsdl_options("Put:  Call: 20/09/2027;21/08/2027;30 Days;Issuers right")
+    assert c["Call"] == (["2027-09-20"], ["2027-08-21"])
     put = (date.today() + timedelta(days=60)).isoformat()
     note = (date.today() + timedelta(days=8)).isoformat()
     d = lambda iso: f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}"  # noqa: E731

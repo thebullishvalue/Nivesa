@@ -7,12 +7,31 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.15.3] — 2026-12-25
+
+### Fixed
+- **Pick: a notched bond no longer sets its issuer's limit.** An issuer's limit follows its lowest rating
+  from an agency that counts in full. A bond graded only by Acuité or Infomerics (counted one notch lower)
+  sets it only when no other agency rates the issuer. An issuer rated A- in full, with one bond rated
+  only by Infomerics, had been held to the BBB+ limit.
+- **Pick: every set is tested.** The search budget is a million sets per account (it was 150,000), so an
+  ordinary pick no longer cuts the offer list by expected-loss yield. The purchase-floor check runs first,
+  and the family's issuer sums are no longer copied for each set.
+- **Pick: a hair is not a bend.** A target missed by 0.02 or less is not counted as a bend, so it cannot
+  outrank return.
+
+### Changed
+- **Pick: return ranks ahead of the maturity-ladder targets** (POLICY.md §6). The order is now: every rule
+  (the ladder's 35% and 45% limits included), then the bends of the return and credit targets, then the
+  highest expected-loss yield, then the health score, then the bucket and average-life targets, then entry
+  size. Picks for several accounts are compared the same way.
+
 ## [3.15.2] — 2026-12-25
 
 ### Fixed
 - **Call and put dates read from NSDL by field.** An NSDL put/call cell holds the option date first and its
   notice dates after it. Every date had been read as an option date, so a notice date showed in the rail as
-  a put (for example "put 02 Jan" on a bond whose put is 2 Apr 2027). Only the first field is the option now;
+  a put (a notice date three months before the put itself). Only the first field is the option now;
   the others are shown as notice dates (Maturity · Options Ahead, and the rail).
 - **The rail says what the ledger assumes.** Each call or put notice compares the option date with the
   ledger's maturity. If they are the same date, the ledger already repays the bond then (a put needs
@@ -422,8 +441,8 @@ A full audit of the system as its user uses it, resolved in five parts.
 
 ### Fixed — the numbers
 - **Realized P&L and Principal Repaid count positions that have left the book.** A position sold in full, or
-  repaid in full, dropped out of both totals with its history: ₹11,422.60 of realized gains (Indel BQ9,
-  Keertana 188) and ₹7.00 L of repaid principal were missing from the Positions KPIs.
+  repaid in full, dropped out of both totals with its history: realized gains and repaid principal on such
+  positions were missing from the Positions KPIs.
 - **A premium left on a bond repaid in full is a realized loss.** The cost the repayments did not cover was
   dropped instead of realized.
 - **The Overview's "where the book sits" is the Maturity ladder**: by when the principal comes back, not by
@@ -478,8 +497,8 @@ A full audit of the system as its user uses it, resolved in five parts.
 ## [3.7.3] — 2026-12-11
 ### Fixed
 - **One holder's redemption no longer retires the others.** A bond's face value is one figure for every
-  account. Recording one account's repayment at maturity (Keertana INE0NES07188, REKHA) took it to zero
-  for all, so the other holders' positions (HEMANG, MANTHAN) left the book with nothing recorded and no
+  account. Recording one account's repayment at maturity took it to zero
+  for all, so the other holders' positions left the book with nothing recorded and no
   warning — and the Maturity history would have listed them as redeemed for nothing. Now every recorded
   step-down makes the same per-bond amount due to each other account holding the bond that day: they are
   listed under Repayments due, with the one-step record, until recorded; and a position is shown as

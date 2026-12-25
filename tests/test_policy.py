@@ -221,3 +221,42 @@ def test_policy_numbers_form_covers_every_single_number():
     from ui.pages import page_policy
     scalars = {k for k, v in policy.DEFAULTS.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
     assert page_policy._IN_FORM == scalars
+
+
+# ── 3.15.3: return first; a notched bond does not set its issuer's limit ─────
+def test_a_notched_bond_does_not_lower_its_issuers_limit():
+    """An issuer A- by a full agency keeps its 5% limit though another of its bonds is graded only by
+    Infomerics (counted one notch lower, BBB+); with no full-agency grade the notched one sets it."""
+    book = _book()
+    book.append(policy.Holding("B", "SPLIT", "INESPL000001", 3e5, 3e5, 12, 12, "BBB+", _flows(3e5, 2.5), notched=True))
+    m = policy.metrics(book, P, {}, TODAY)
+    assert m["issuer_grade"]["SPLIT"] == "BBB+"
+    book.append(H("B", "SPLIT", 1e5, 12, 12, "A-", 3.0, isin="INESPL000002"))
+    m = policy.metrics(book, P, {}, TODAY)
+    assert m["issuer_grade"]["SPLIT"] == "A-" and policy.issuer_limit(m["issuer_grade"]["SPLIT"], P) == 5
+
+
+def _ev(ely, ladder, shortfall=0.0):
+    e = policy.Evaluated(legs=(), ok=True, bends={o: [] for o in (1, 2, 3, 4, 5)}, score=1.0, ely=ely,
+                         shortfall=shortfall)
+    if ladder:
+        e.bends[2] = [("Bucket 12–24 (family)", ladder)]
+    return e
+
+
+def test_return_ranks_ahead_of_the_ladder_targets():
+    """POLICY.md §6 (3.15.3): once the rules and the return and credit targets hold, the higher ELY wins
+    over a smaller ladder bend; the ladder decides only between sets equal on return."""
+    hi, lo = _ev(11.47, 0.14), _ev(10.63, 0.07)
+    assert policy.choose([lo, hi], P)[0] is hi
+    a, b = _ev(11.47, 0.14), _ev(11.46, 0.07)          # within the 0.02 ELY tie: the ladder decides
+    assert policy.choose([a, b], P)[0] is b
+    e = _ev(11.0, 0.015)                                 # a hair (within 0.02) is not counted as a bend
+    assert policy._n_bends(e, 2, P) == 0
+
+
+def test_return_targets_still_rank_ahead_of_return():
+    """An account-return bend (order 4) still outranks a higher ELY."""
+    bent, kept = _ev(11.9, 0.0), _ev(11.2, 0.0)
+    bent.bends[4] = [("Account return (coupon)", 0.5)]
+    assert policy.choose([bent, kept], P)[0] is kept

@@ -398,8 +398,9 @@ def render_pick_page() -> None:
         render_no_positions("Pick")
         return
     render_section_header(title, "Give an amount for one or more accounts. The policy tests every set of today's "
-                          "passing offers and chooses, in its own order: every rule kept, the fewest bends, the "
-                          "book's health, then return.", icon="crosshair", accent="amber")
+                          "passing offers and chooses, in its own order: every rule kept, the fewest bends of the "
+                          "return and credit targets, then the highest return, then the book's health and the "
+                          "maturity ladder.", icon="crosshair", accent="amber")
     accounts = sorted(df["account"].unique())
     with st.form("pick-form"):
         cols = st.columns(len(accounts))
@@ -424,7 +425,7 @@ def render_pick_page() -> None:
     saved = st.session_state.get("pick-result")
     if not saved or saved[0] != key:
         render_note("Amounts are face value. With several accounts, every order of picking them is tried and the "
-                    "one that places the most, with the fewest bends, is kept — so they never take the same stock "
+                    "one that places the most, then bends the return targets least and earns the most, is kept — so they never take the same stock "
                     "twice.")
         return
     _, res, day = saved
@@ -517,7 +518,7 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
     if bends:
         render_sub_header("Bends")
         render_table_panel(pd.DataFrame(bends), f"pick-bends-{r.account}", label_col="target",
-                           context=f"{r.account} · {plural(len(bends), 'target')} · order 1 bends first",
+                           context=f"{r.account} · {plural(len(bends), 'target')} · orders 1–2 (ladder) weigh after return",
                            col_labels={"order": "Order", "target": "Target", "bend": "Missed by"},
                            col_format={"bend": lambda v: f"{v:.2f} pts"})
 

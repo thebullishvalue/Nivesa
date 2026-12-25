@@ -18,8 +18,9 @@ Sections, as in POLICY.md:
     §4 position mix     top-ups and new positions, small accounts, one ISIN per issuer, at most four bonds,
                         stock, ₹1 lakh steps
     §5 maturity spread  rolling buckets 12–24 … 48–66 months, crowded and capped buckets, average life
-    §6 choosing         rules, then fewest and mildest bends in the fixed order, then the health score,
-                        then the highest ELY, then entry size, then the emptiest bucket
+    §6 choosing         rules; then the fewest and mildest bends of the return and credit targets (order 5
+                        to 3); then the highest ELY; then the health score; then the least ladder bend
+                        (orders 2 and 1); then entry size, then the emptiest bucket (3.15.3: return first)
 
 Where the code has to choose what POLICY.md leaves open, it says so in a comment marked READING.
 """
@@ -69,7 +70,7 @@ DEFAULTS: dict = {
     "bend_tie": 0.02, "health_tie": 0.10, "ely_tie": 0.02, "account_weight": 0.5,
     "weights": {"issuer": [4, 1.0], "buckets": [2, 5.0], "credit": [2, 1.0], "return": [2, 0.10], "life": [1, 0.25]},
     # search size: the most sets tried for one account (the shortlist shrinks to stay under it)
-    "search_budget": 150_000,
+    "search_budget": 1_000_000,
 }
 
 #: POLICY.md §6 step 2: the order targets bend in, first to last.
@@ -169,6 +170,7 @@ class Holding:
     grade: "str | None"
     flows: list
     new: bool = False
+    notched: bool = False   # graded only by an agency counted one notch lower (Acuité, Infomerics)
 
 
 def held_flows(df: pd.DataFrame, today: date) -> "dict[tuple, list]":
@@ -195,11 +197,12 @@ def book_holdings(df: pd.DataFrame, live: dict, p: dict, today: "date | None" = 
         left = sum(a for _, a in fl) if fl else 0.0
         if left <= 0:
             continue
-        g, _ = policy_rating(live.get(r["isin"]), p)
+        g, why = policy_rating(live.get(r["isin"]), p)
+        notched = "notch lower" in why
         g = g or (grades.parse(str(r["credit_rating"]))[0])
         cost = float(r["cost_basis"]) * (left / face if face > 0 else 1.0)
         out.append(Holding(r["account"], r["issuer"], r["isin"], left, cost, float(r["coupon_rate"]) * 100,
-                           float(r["yield_to_cost"]) * 100, g, fl))
+                           float(r["yield_to_cost"]) * 100, g, fl, notched=notched))
     return out
 
 
@@ -210,7 +213,7 @@ def _agg(hs: "list[Holding]", p: dict, groups: dict, today: date) -> dict:
     nb = len(p["buckets"])
     a = {"F": 0.0, "C": 0.0, "Fc": 0.0, "Cy": 0.0, "Ce": 0.0, "F90": 0.0, "low": 0.0, "anchor": 0.0,
          "tot": 0.0, "life": 0.0, "back12": 0.0, "bk": [0.0] * nb, "iss": {}, "iss90": {}, "grp": {}, "grp90": {},
-         "grade": {}}
+         "grade": {}, "grade_n": {}}
     for h in hs:
         f90 = sum(x for d, x in h.flows if d > fwd)
         a["F"] += h.face
@@ -225,9 +228,13 @@ def _agg(hs: "list[Holding]", p: dict, groups: dict, today: date) -> dict:
         if g:
             a["grp"][g] = a["grp"].get(g, 0.0) + h.face
             a["grp90"][g] = a["grp90"].get(g, 0.0) + f90
-        cur = a["grade"].get(h.issuer)
+        # READING (3.15.3): an issuer's limit follows its lowest rating from an agency that counts in full;
+        # a bond graded only by Acuité or Infomerics (one notch lower) sets the issuer's grade only when no
+        # other agency rates the issuer — its notch is about that rating, not the issuer.
+        gk = "grade_n" if h.notched else "grade"
+        cur = a[gk].get(h.issuer)
         if h.grade and (cur is None or grades.rank(h.grade) > grades.rank(cur)):
-            a["grade"][h.issuer] = h.grade
+            a[gk][h.issuer] = h.grade
         if not at_least(h.grade, p["min_rating"]) or h.grade == p["min_rating"]:
             a["low"] += h.face
         if at_least(h.grade, "A-"):
@@ -244,19 +251,25 @@ def _agg(hs: "list[Holding]", p: dict, groups: dict, today: date) -> dict:
     return a
 
 
-def _plus(a: dict, b: dict) -> dict:
+def _plus(a: dict, b: dict, only_b: bool = False) -> dict:
+    """Two scopes' sums added. ``only_b`` keeps, in the issuer and group sums, just the names in ``b`` (a
+    pick's own): all the search reads of them (3.15.3, for speed — the family's dicts are not copied)."""
     out = {k: a[k] + b[k] for k in ("F", "C", "Fc", "Cy", "Ce", "F90", "low", "anchor", "tot", "life", "back12")}
     out["bk"] = [x + y for x, y in zip(a["bk"], b["bk"])]
     for k in ("iss", "iss90", "grp", "grp90"):
+        if only_b:
+            out[k] = {i: a[k].get(i, 0.0) + v for i, v in b[k].items()}
+            continue
         d = dict(a[k])
         for i, v in b[k].items():
             d[i] = d.get(i, 0.0) + v
         out[k] = d
-    g = dict(a["grade"])
-    for i, v in b["grade"].items():
-        if i not in g or grades.rank(v) > grades.rank(g[i]):
-            g[i] = v
-    out["grade"] = g
+    for gk in ("grade", "grade_n"):
+        g = dict(a[gk])
+        for i, v in b[gk].items():
+            if i not in g or grades.rank(v) > grades.rank(g[i]):
+                g[i] = v
+        out[gk] = g
     return out
 
 
@@ -272,7 +285,7 @@ def _finish(a: dict, only: "set | None" = None) -> dict:
             "issuer90": {k: (v / F90 * 100 if F90 else 0.0) for k, v in sel(a["iss90"]).items()},
             "group": {k: v / F * 100 for k, v in sel(a["grp"]).items()} if F else {},
             "group90": {k: (v / F90 * 100 if F90 else 0.0) for k, v in sel(a["grp90"]).items()},
-            "issuer_grade": a["grade"], "low": a["low"] / F * 100 if F else 0.0,
+            "issuer_grade": {**a["grade_n"], **a["grade"]}, "low": a["low"] / F * 100 if F else 0.0,
             "anchor": a["anchor"] / F * 100 if F else 0.0,
             "buckets": [b / ladder * 100 if ladder else 0.0 for b in a["bk"]], "bucket_rupees": list(a["bk"]),
             "back12": a["back12"], "back12_share": a["back12"] / a["tot"] * 100 if a["tot"] else 0.0,
@@ -543,7 +556,8 @@ class Evaluated:
 
 def _holding(c: Candidate, account: str, face: float, held_isins: set) -> Holding:
     return Holding(account, c.issuer, c.isin, face, face * c.price / 100, c.coupon, c.yld, c.grade,
-                   [(d, face * s) for d, s in c.flows_per_face], new=c.isin not in held_isins)
+                   [(d, face * s) for d, s in c.flows_per_face], new=c.isin not in held_isins,
+                   notched="notch lower" in (c.grade_note or ""))
 
 
 class Picker:
@@ -581,6 +595,16 @@ class Picker:
     def evaluate(self, legs) -> Evaluated:
         p = self.p
         ev = Evaluated(legs=tuple(legs), ok=False)
+        # §1 the purchase floor first: it needs only the legs, and most sets fail here (3.15.3, for speed)
+        total_f = sum(f for _, f in legs)
+        cost = sum(f * c.price / 100 for c, f in legs)
+        cpn = sum((c.yld if c.price <= p["discount_price"] else c.coupon) * f for c, f in legs) / total_f
+        yl = sum(f * c.price / 100 * c.yld for c, f in legs) / cost
+        if cpn < self.floor["coupon"] - 1e-9 or yl < self.floor["yield"] - 1e-9:
+            ev.coupon, ev.yld = cpn, yl
+            ev.why = f"below the purchase floor ({cpn:.2f}% / {yl:.2f}% against {self.floor['coupon']:.2f}% / " \
+                     f"{self.floor['yield']:.2f}%)"
+            return ev
         add = [_holding(c, self.account, f, self.held_isins) for c, f in legs]
         leg_agg = None
         for (c, f), h in zip(legs, add):
@@ -588,20 +612,12 @@ class Picker:
             if k not in self._leg:
                 self._leg[k] = _agg([h], p, self.groups, self.today)
             leg_agg = self._leg[k] if leg_agg is None else _plus(leg_agg, self._leg[k])
-        total_f = sum(f for _, f in legs)
-        cost = sum(h.cost for h in add)
-        # §1 the pick's own averages (a discount bond may count its yield as its coupon)
-        cpn = sum((c.yld if c.price <= p["discount_price"] else c.coupon) * f for c, f in legs) / total_f
-        yl = sum(h.cost * h.yld for h in add) / cost
+        # §1 the pick's own averages (a discount bond may count its yield as its coupon), checked above
         ev.coupon, ev.yld = cpn, yl
         ev.ely = sum(h.cost * (h.yld - haircut(h.grade, p)) for h in add) / cost
-        if cpn < self.floor["coupon"] - 1e-9 or yl < self.floor["yield"] - 1e-9:
-            ev.why = f"below the purchase floor ({cpn:.2f}% / {yl:.2f}% against {self.floor['coupon']:.2f}% / " \
-                     f"{self.floor['yield']:.2f}%)"
-            return ev
         names_ = {h.issuer for h in add} | {self.groups[h.issuer] for h in add if h.issuer in self.groups}
-        after = _finish(_plus(self._fam, leg_agg), names_)
-        acc_after = _finish(_plus(self._acc, leg_agg), names_)
+        after = _finish(_plus(self._fam, leg_agg, only_b=True), names_)
+        acc_after = _finish(_plus(self._acc, leg_agg, only_b=True), names_)
         ev.after, ev.acc_after = after, acc_after
         if self.recovery:
             if cpn < p["family_floor"] or yl < p["family_floor"] or after["coupon"] < self.before["coupon"] - 1e-9 \
@@ -669,34 +685,49 @@ class Picker:
         return ev
 
 
+#: 3.15.3: the targets compared before return (POLICY.md §6 step 2); the ladder targets (orders 2 and 1) are
+#: compared after it (step 5). The ladder's hard limits (crowded and capped buckets) are rules and always hold.
+BEFORE_RETURN = (5, 4, 3)
+LADDER = (2, 1)
+
+
 def choose(evs: "list[Evaluated]", p: dict) -> "list[Evaluated]":
-    """§6 steps 2–5: the passing sets in the policy's order of preference (best first)."""
+    """§6 steps 2–6: the passing sets in the policy's order of preference (best first)."""
     pool = [e for e in evs if e.ok]
     if not pool:
         return []
-    for _, order in sorted(BEND_ORDER, key=lambda x: -x[1]):
-        cnt = {id(e): len(e.bends[order]) for e in pool}
+    for order in BEFORE_RETURN:
+        # a bend within the tie (0.02) is a hair, not a bend: it is not counted, though its amount is
+        cnt = {id(e): _n_bends(e, order, p) for e in pool}
         lo = min(cnt.values())
         pool = [e for e in pool if cnt[id(e)] == lo]
         amt = {id(e): sum(b for _, b in e.bends[order]) for e in pool}
         lo = min(amt.values())
         pool = [e for e in pool if amt[id(e)] <= lo + p["bend_tie"]]
-    best = min(e.score for e in pool)
-    pool = [e for e in pool if e.score <= best + p["health_tie"]]
     top = max(e.ely for e in pool)
     pool = [e for e in pool if e.ely >= top - p["ely_tie"]]
-    pool.sort(key=lambda e: (round(e.shortfall, 6), -e.empty_fill, -e.ely))
+    best = min(e.score for e in pool)
+    pool = [e for e in pool if e.score <= best + p["health_tie"]]
+    pool.sort(key=lambda e: (round(_ladder(e) / p["bend_tie"]), round(e.shortfall, 6), -e.empty_fill, -e.ely))
     return pool
 
 
+def _ladder(e: Evaluated) -> float:
+    return sum(b for o in LADDER for _, b in e.bends[o])
+
+
+def _n_bends(e: Evaluated, order: int, p: dict) -> int:
+    return sum(1 for _, b in e.bends[order] if b > p["bend_tie"] + 1e-12)
+
+
 def rank_key(e: Evaluated, p: dict) -> tuple:
-    """A total order close to ``choose``'s (bends by order 5 to 1, then health, ELY, entry size), for ranking
-    every passing set — used to find substitutes. Amounts are rounded to the ties the policy allows."""
+    """A total order close to ``choose``'s (return and credit bends, ELY, health, ladder bends, entry size), for
+    ranking every passing set — used to find substitutes. Amounts are rounded to the ties the policy allows."""
     k = []
-    for _, order in sorted(BEND_ORDER, key=lambda x: -x[1]):
-        k += [len(e.bends[order]), round(sum(b for _, b in e.bends[order]) / p["bend_tie"])]
-    return tuple(k) + (round(e.score / p["health_tie"]), -round(e.ely / p["ely_tie"]), round(e.shortfall, 6),
-                       -e.empty_fill)
+    for order in BEFORE_RETURN:
+        k += [_n_bends(e, order, p), round(sum(b for _, b in e.bends[order]) / p["bend_tie"])]
+    return tuple(k) + (-round(e.ely / p["ely_tie"]), round(e.score / p["health_tie"]), round(_ladder(e) / p["bend_tie"]),
+                       round(e.shortfall, 6), -e.empty_fill)
 
 
 def consume_stock(cands: "list[Candidate]", res: "PickResult") -> "list[Candidate]":
@@ -727,11 +758,17 @@ def pick_many(book: "list[Holding]", asks: "list[tuple[str, float]]", cands: "li
         return out
 
     def merit(res):
+        # 3.15.3: the orders are compared the way §6 compares sets — most placed, then the return and credit
+        # bends (order 5 to 3: count, then amount), then the expected-loss yield, then the ladder bends
         placed = sum(r.amount for r in res)
-        bends = sum(len(v) for r in res if r.chosen for v in r.chosen.bends.values())
+        key = [-placed]
+        for order in BEFORE_RETURN:
+            key += [sum(_n_bends(r.chosen, order, p) for r in res if r.chosen),
+                    round(sum(b for r in res if r.chosen for _, b in r.chosen.bends[order]) / p["bend_tie"])]
         cost = sum(c.price / 100 * f for r in res if r.chosen for c, f in r.chosen.legs)
         ely = sum(c.price / 100 * f * c.ely for r in res if r.chosen for c, f in r.chosen.legs) / cost if cost else 0
-        return (-placed, bends, -round(ely / p["ely_tie"]))
+        lad = sum(_ladder(r.chosen) for r in res if r.chosen)
+        return tuple(key) + (-round(ely / p["ely_tie"]), round(lad / p["bend_tie"]))
 
     # READING: with up to three accounts every order is tried and the one that places the most money (then
     # bends least, then earns the most) is kept, so one account's pick does not starve another's.
