@@ -74,8 +74,8 @@ def test_realized_and_repaid_include_closed_positions(book):
 
 # ── Add Security ─────────────────────────────────────────────────────────────
 def test_isin_rules():
-    assert normalise_isin(" ine0nes07188 ") == "INE0NES07188"
-    assert isin_problem("INE0NES07188") is None
+    assert normalise_isin(" ine000q07189 ") == "INE000Q07189"
+    assert isin_problem("INE000Q07189") is None
     assert "check digit" in isin_problem("INE0NES07189")
     assert "12 characters" in isin_problem("INE0NES0718")
 

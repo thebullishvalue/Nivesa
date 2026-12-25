@@ -51,7 +51,7 @@ def render_edit_transaction_page():
             f_type = st.selectbox("Filter type", ["All types"] + list(TRANSACTION_TYPES), key="et_f_type",
                                   format_func=lambda t: t.replace("_", " "))
         with f3:
-            f_text = st.text_input("Search security or ISIN", key="et_f_text", placeholder="e.g. Keertana or INE0…")
+            f_text = st.text_input("Search security or ISIN", key="et_f_text", placeholder="An issuer name or an ISIN")
     shown = txns
     if f_acct != "All accounts":
         shown = shown[shown['account'] == f_acct]

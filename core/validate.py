@@ -15,7 +15,7 @@ _SHAPE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
 
 def normalise_isin(text: str) -> str:
-    """Upper-case, spaces removed — ``ine0nes07188`` and ``INE0NES07188`` are one bond."""
+    """Upper-case, spaces removed — ``ine000q07189`` and ``INE000Q07189`` are one bond."""
     return re.sub(r"\s+", "", str(text or "")).upper()
 
 

@@ -60,7 +60,8 @@ RETIRED = {"load_css", "show_notifications", "rating_badge", "_render_metric", "
            "page_record_transaction", "page_edit_transaction", "page_view_transactions", "page_securities_master",
            "_render_footer", "main"}
 CONSTANTS = {
-    "core/config.py": ["PRODUCT_NAME", "PRODUCT_DEVANAGARI", "TAGLINE", "ACCOUNTS", "FREQUENCIES",
+    # 3.15.4: ACCOUNTS is read from the data (core.config._accounts), not written in the code
+    "core/config.py": ["PRODUCT_NAME", "PRODUCT_DEVANAGARI", "TAGLINE", "FREQUENCIES",
                        "FREQ_MAP", "BOND_TYPES", "CREDIT_RATINGS", "DAY_COUNT_CONVENTIONS", "TRANSACTION_TYPES",
                        "FLOW_ORDER", "DATA_DIR", "LOG_DIR", "DB_DIR", "DB_FILE", "LOG_FILE", "logger"],
     "core/book.py": ["MATURITY_BUCKET_ORDER"],

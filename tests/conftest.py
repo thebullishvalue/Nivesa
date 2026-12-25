@@ -24,6 +24,7 @@ import fixture_book  # noqa: E402
 
 fixture_book.build(DATA_COPY)
 os.environ["NIVESA_DATA_DIR"] = str(DATA_COPY)
+os.environ.setdefault("NIVESA_ACCOUNTS", "REKHA,HEMANG,MANTHAN,HIMA")   # the sample book's labels
 assert Path(os.environ["NIVESA_DATA_DIR"]).resolve() != (REPO / "data").resolve()
 
 import logging  # noqa: E402

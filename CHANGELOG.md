@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.15.4] — 2026-12-25
+
+### Changed
+- **The accounts come from the data, not the code.** The forms offer the accounts named by
+  `NIVESA_ACCOUNTS` (comma-separated) if it is set, else the `accounts` book setting (a JSON list, in the
+  order the forms show them), then any other account the ledger already holds. A new book with neither
+  offers one placeholder account. The public code no longer names the book's accounts.
+- **Examples in the code, tests and this changelog are invented.** The few that named a real holding (an
+  issuer, an ISIN, an account) now use made-up ones.
+
 ## [3.15.3] — 2026-12-25
 
 ### Fixed
@@ -519,8 +529,8 @@ A full audit of the system as its user uses it, resolved in five parts.
 ## [3.7.1] — 2026-12-08
 ### Added
 - **The ISIN in the Cashflows and Maturity tables.** Issuer and account do not name a bond — 15 issuers in
-  the book hold two to four bonds each — so two "Keertana Finserv · MANTHAN" rows on one date could not be
-  told apart. Both tables now carry the ISIN after the issuer, on the history rows above today too, as the
+  the book hold two to four bonds each — so two rows of one issuer and one account on the same date could not
+  be told apart. Both tables now carry the ISIN after the issuer, on the history rows above today too, as the
   Positions, Issuers, Ledger and Securities tables already do. Each projected cashflow carries its ISIN
   (`core.views.cashflow_projection`; the golden capture adds the same line to the 2.8.0 loop).
 

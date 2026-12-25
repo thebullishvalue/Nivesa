@@ -10,14 +10,13 @@ VERSION / BUILD changed. ``NIVESA_DATA_DIR`` is read once, at import.
 import logging
 import os
 
-VERSION = "3.15.3"
+VERSION = "3.15.4"
 BUILD = "2026.11.GRAPHITE"
 PRODUCT_NAME = "Nivesa"
 PRODUCT_DEVANAGARI = "निवेसा"
 COMPANY = "@thebullishvalue"
 TAGLINE = "Institutional Fixed Income Management · Portfolio Analytics · Cashflow Intelligence"
 
-ACCOUNTS = ["REKHA", "HEMANG", "MANTHAN", "HIMA"]
 FREQUENCIES = ["Monthly", "Quarterly", "Semi-Annual", "Annual"]
 FREQ_MAP = {'Monthly': 12, 'Quarterly': 4, 'Semi-Annual': 2, 'Annual': 1}
 BOND_TYPES = [
@@ -55,3 +54,35 @@ logging.basicConfig(
     datefmt='%Y-%m-%d %H:%M:%S'
 )
 logger = logging.getLogger(PRODUCT_NAME)
+
+
+def _accounts() -> list:
+    """The book's accounts (3.15.4), from the data, not the code: ``NIVESA_ACCOUNTS`` (comma-separated) if
+    set, else the ``accounts`` book setting (a JSON list, in the order the forms offer them), then any
+    other account the ledger already holds. A new book with neither offers one placeholder account."""
+    import json
+    import sqlite3
+    env = [a.strip().upper() for a in os.environ.get("NIVESA_ACCOUNTS", "").split(",") if a.strip()]
+    if env:
+        return env
+    out = []
+    try:
+        con = sqlite3.connect(f"file:{DB_FILE}?mode=ro", uri=True)
+        try:
+            row = con.execute("SELECT value FROM book_settings WHERE key='accounts'").fetchone()
+            out = [str(a).upper() for a in json.loads(row[0])] if row and row[0] else []
+        except (sqlite3.Error, ValueError):
+            pass
+        try:
+            for (a,) in con.execute("SELECT account FROM transactions GROUP BY account ORDER BY MIN(trade_date)"):
+                if a and str(a).upper() not in out:
+                    out.append(str(a).upper())
+        except sqlite3.Error:
+            pass
+        con.close()
+    except sqlite3.Error:
+        pass
+    return out or ["ACCOUNT 1"]
+
+
+ACCOUNTS = _accounts()
