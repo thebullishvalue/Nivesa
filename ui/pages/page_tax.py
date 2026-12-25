@@ -88,7 +88,7 @@ def render_tax_page() -> None:
     choices = fy_choices()
     head = st.container()   # 3.14.0: the title and its answer above the year and account they depend on
     with st.container(key="filterbar"):
-        c1, c2, _c3 = st.columns([1, 1, 2], gap="small")
+        c1, c2, c3 = st.columns([1, 1, 2], gap="small", vertical_alignment="bottom")
         with c1:
             start = st.selectbox("Financial Year", choices, format_func=fy_label, key="tax_fy",
                                  index=choices.index(fy_start(date.today())) if fy_start(date.today()) in choices else 0)
@@ -142,11 +142,12 @@ def render_tax_page() -> None:
     if by.empty:
         render_note(f"Nothing in {label}.")
         return
-    # 4.0.3: the file holds every table below, so it stands above them; the tables follow the cards' order
+    # 4.3.0: on the strip that chooses the year and the account, as the file holds that choice's every table
     stem = label.replace(' ', '_') + ("" if acct == "All" else f"_{acct}")
-    st.download_button(f"Download {label}{who} (Excel)", _xlsx(label, parts), f"nivesa_{stem}.xlsx",
-                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tax-xlsx",
-                       on_click="ignore")
+    with c3:
+        st.download_button(f"Download {label}{who} (Excel)", _xlsx(label, parts), f"nivesa_{stem}.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tax-xlsx",
+                           on_click="ignore")
     render_sub_header("By account")
     _table(by, _ACCT_COLS, "tax-accounts", f"{label}{who} · {plural(len(by), 'account')}", "account",
            footer=html.escape("Interest is the book's count by coupon date, not the bank's: confirm coupons under "

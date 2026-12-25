@@ -22,8 +22,8 @@ from core import intel, policy
 from core.extras import set_setting, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price, fmt_years
 from ui.book import candidates
-from ui.pages._forms import render_no_positions
-from ui.components import render_kpi_strip, render_note, render_section_header
+from ui.pages._forms import form_foot, form_panel, render_no_positions
+from ui.components import esc, render_kpi_strip, render_note, render_section_header
 from ui.components import render_sub_header, render_table_panel
 from ui.notices import form_error, post_notice, set_notification
 from ui.pages._analytics import plural
@@ -122,12 +122,12 @@ def render_monitor_page() -> None:
     render_table_panel(a, "policy-scopes", label_col="scope",
                        context=f"FAMILY AND ACCOUNTS · {plural(len(a) - 1, 'account')} · principal due within "
                                f"{p['repaid_soon_days']} days counted as repaid",
-                       col_labels=labels, col_format=fmts)
-    render_note(f"Shares are of face outstanding, with principal due within {p['repaid_soon_days']} days counted as "
-                f"repaid. Maturity buckets are shares of the principal due from {p['buckets'][0][0]} months on, as it "
-                "is actually repaid. The family issuer limit follows the issuer's lowest rating; a rating from "
-                "Acuité or Infomerics alone counts one notch lower. ELY is the yield less the rating's expected-loss "
-                "haircut.")
+                       col_labels=labels, col_format=fmts, footer=esc(
+                           f"Shares are of face outstanding, with principal due within {p['repaid_soon_days']} days "
+                           f"counted as repaid. Maturity buckets are shares of the principal due from "
+                           f"{p['buckets'][0][0]} months on, as it is actually repaid. The family issuer limit follows "
+                           "the issuer's lowest rating; a rating from Acuité or Infomerics alone counts one notch lower. "
+                           "ELY is the yield less the rating's expected-loss haircut."))
     _settings(p)
 
 
@@ -184,27 +184,38 @@ _NUMBERS = (
 _IN_FORM = {k for _s, items in _NUMBERS for k, *_ in items}
 
 
+def _shown(v) -> str:
+    """A policy value as it reads: a number bare, a list or a table as its entries."""
+    if isinstance(v, dict):
+        return " · ".join(f"{k} {_shown(x)}" for k, x in v.items())
+    if isinstance(v, (list, tuple)):
+        return ", ".join("–".join(_shown(y) for y in x) if isinstance(x, (list, tuple)) else _shown(x) for x in v)
+    return f"{v:g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
+
+
 def _settings(p: dict) -> None:
     render_section_header("Policy Numbers", "Every number the policy uses, by POLICY.md section. Change one and "
                           "every page — the monitor, candidates and pick — uses it from the next run; a number "
                           "left at POLICY.md's value is not stored.", icon="scale")
     # 4.0.3: what is in use, then the form that changes it, as on Ratings and Edit Security
-    render_sub_header("In use")
-    shown = pd.DataFrame([{"name": k, "value": json.dumps(v) if isinstance(v, (dict, list)) else f"{v:g}"
-                           if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v),
-                           "default": json.dumps(policy.DEFAULTS[k]) if isinstance(policy.DEFAULTS[k], (dict, list))
-                           else (f"{policy.DEFAULTS[k]:g}" if isinstance(policy.DEFAULTS[k], (int, float))
-                                 else str(policy.DEFAULTS[k]))} for k, v in p.items()])
-    shown["changed"] = ["Yes" if a != b else "—" for a, b in zip(shown["value"], shown["default"])]
-    # Beside the name: the tables' long values had pushed it off the screen (4.0.3)
-    shown = shown.sort_values("changed", key=lambda c: c != "Yes", kind="stable").reset_index(drop=True)[
-        ["name", "changed", "value", "default"]]
-    render_table_panel(shown, "policy-params", label_col="name",
-                       context=f"POLICY NUMBERS · {plural(len(shown), 'number')} · changed first",
-                       col_labels={"name": "Name", "value": "In use", "default": "POLICY.md", "changed": "Changed"})
-    render_sub_header("Change")
+    # 4.3.0: each by the name the form gives it, not its key in the file; the tables in a panel of their own, as
+    # their long values had set the width of every column.
+    known = {k: (sec, label + (f" ({unit})" if unit else "")) for sec, items in _NUMBERS for k, label, unit, _h in items}
+    rows = [{"name": known.get(k, ("", k.replace("_", " ").capitalize()))[1], "section": known.get(k, ("Set as JSON", ""))[0],
+             "value": _shown(v), "default": _shown(policy.DEFAULTS[k]),
+             "changed": "Yes" if v != policy.DEFAULTS[k] else "—", "table": isinstance(v, (dict, list))}
+            for k, v in p.items()]
+    every = pd.DataFrame(rows).sort_values("changed", key=lambda c: c != "Yes", kind="stable")
+    heads = {"name": "Name", "section": "Section", "value": "In use", "default": "POLICY.md", "changed": "Changed"}
+    for table, key, what in ((False, "policy-params", "number"), (True, "policy-tables", "table")):
+        shown = every[every["table"] == table].reset_index(drop=True)
+        if len(shown):
+            render_table_panel(shown[["name", "changed", "value"] if table else
+                                     ["name", "section", "changed", "value", "default"]],
+                               key, label_col="name", max_height=380,
+                               context=f"IN USE · {plural(len(shown), what)} · changed first", col_labels=heads)
     saved = policy.params(setting("policy") or "{}")
-    with st.form("policy-numbers"):
+    with form_panel("policy", "Change a number · every page uses it from the next run"), st.form("policy-numbers"):
         for sec, items in _NUMBERS:
             render_sub_header(sec)
             cols = st.columns(4, gap="small")
@@ -225,9 +236,7 @@ def _settings(p: dict) -> None:
         custom = json.loads(setting("policy") or "{}")
         sure = bool(custom) and st.checkbox(f"Drop the {plural(len(custom), 'changed number')} and go back to POLICY.md",
                                             key="policy-reset-sure")
-        # One row, side by side (as the Ledger's exports): in [1, 4] columns the form grid evened the tracks and
-        # set the second button at the form's middle, apart from Save.
-        with st.container(key="policy-actions", horizontal=True, gap="small"):
+        with form_foot("policy"):
             go = st.form_submit_button("Save", type="primary")
             reset = st.form_submit_button("Back to POLICY.md")
     if reset and custom and not sure:                 # 4.2.0: one click had dropped every change
@@ -332,10 +341,10 @@ def render_health_page() -> None:
                                    "revenue": "Revenue (₹ Cr)", "pat": "Profit after tax (₹ Cr)",
                                    "payment": "Payment record", "face": "Face held", "pros": "Strengths",
                                    "cons": "Concerns"},
-                       col_format={"face": fmt_inr})
-    render_note("A held issuer that fails its checks is not sold: the policy stops buying it, and stops buying any "
-                "other issuer in its group. The figures are SMEST's, as the issuer report shows them; a lender's loan "
-                "book is not shown there, so size is read from revenue.")
+                       col_format={"face": fmt_inr}, footer=esc(
+                           "A held issuer that fails its checks is not sold: the policy stops buying it, and stops buying "
+                           "any other issuer in its group. The figures are SMEST's, as the issuer report shows them; a "
+                           "lender's loan book is not shown there, so size is read from revenue."))
 
 
 # ── Candidates ───────────────────────────────────────────────────────────────
@@ -380,11 +389,12 @@ def render_candidates_page() -> None:
                                    "ely": "ELY", "coupon": "Coupon", "years": "Term", "stock": "Stock (face)",
                                    "held": "Held"},
                        col_format={"stock": fmt_inr, "price": fmt_price, "yield": fmt_points, "ely": fmt_points,
-                                   "coupon": fmt_points, "years": fmt_years})
-    render_note("Price is clean, per 100 of face. Yields are on the app's basis (SMEST quotes effective annual; the "
-                "app's is nominal, compounded monthly) and run to the date SMEST quotes, a call date when the bond has "
-                f"one. ELY is the yield less the rating's expected-loss haircut. The spread check leaves out a bond "
-                f"yielding more than {p['spread_points']:g} points over the day's median for its rating.")
+                                   "coupon": fmt_points, "years": fmt_years}, footer=esc(
+                           "Price is clean, per 100 of face. Yields are on the app's basis (SMEST quotes effective "
+                           "annual; the app's is nominal, compounded monthly) and run to the date SMEST quotes, a call "
+                           "date when the bond has one. ELY is the yield less the rating's expected-loss haircut. The "
+                           f"spread check leaves out a bond yielding more than {p['spread_points']:g} points over the "
+                           "day's median for its rating."))
 
 
 # ── Pick ─────────────────────────────────────────────────────────────────────
@@ -407,15 +417,16 @@ def render_pick_page() -> None:
     for a, x in (st.session_state["pick-result"][0][0] if "pick-result" in st.session_state else ()):
         if a in accounts and not any(f"pick-amt-{b}" in st.session_state for b in accounts if b != a):
             st.session_state.setdefault(f"pick-amt-{a}", x / LAKH)
-    with st.form("pick-form"):
-        cols = st.columns(len(accounts))
+    with form_panel("pick", "Face value to buy · ₹ lakh"), st.form("pick-form"):
+        cols = st.columns(len(accounts), gap="small")
         for col, a in zip(cols, accounts):
             with col:
-                st.number_input(f"{a} (₹ lakh of face)", min_value=0.0, max_value=500.0, step=float(p["step"]), value=0.0,
+                st.number_input(a, min_value=0.0, max_value=500.0, step=float(p["step"]), value=0.0,
                                 key=f"pick-amt-{a}",
                                 help=f"Face value to buy for {a}, in steps of ₹{p['step']:g} lakh; 0 leaves the "
                                      "account out.")
-        go = st.form_submit_button("Pick", type="primary")
+        with form_foot("pick"):
+            go = st.form_submit_button("Pick", type="primary")
     asks = [(a, float(st.session_state.get(f"pick-amt-{a}") or 0) * LAKH) for a in accounts]
     asks = [(a, x) for a, x in asks if x > 0]
     from ui.book import _signature
@@ -443,8 +454,9 @@ def render_pick_page() -> None:
     asked = dict(saved[0][0])
     for r in res:
         _render_result(r, p, day, asked.get(r.account, r.amount))
-    render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
-                "from the ISIN), then each buy is recorded under Operations · Record Transaction once it settles.")
+    if any(r.chosen for r in res):
+        render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
+                    "from the ISIN), then each buy is recorded under Operations · Record Transaction once it settles.")
     if res:
         _ruled(res[-1])
 
@@ -455,8 +467,16 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
     if not e:
         # 3.15.0: the amount asked, not the ₹0 placed
         render_section_header(f"{r.account} — ₹{(asked or r.amount) / LAKH:g} lakh asked, nothing placed",
-                              f"Nothing placed from the offers of "
-                              f"{_day(day)}: {r.note or 'no set keeps every rule.'}", icon="target")
+                              f"Nothing placed from the offers of {_day(day)}: "
+                              + (f"none of the {r.tried:,} sets tried keeps every rule. The commonest reasons are below."
+                                 if r.reasons else (r.note or "no set keeps every rule.")), icon="target")
+        if r.reasons:      # 4.3.0: a table; it had been one long sentence of percentages under the heading
+            tot = sum(n for _w, n in r.reasons)
+            render_table_panel(pd.DataFrame([{"why": w, "sets": n, "share": n / tot} for w, n in r.reasons[:8]]),
+                               f"pick-why-{r.account}", label_col="why",
+                               context=f"{r.account} · why sets fail · commonest first",
+                               col_labels={"why": "Rule broken", "sets": "Sets", "share": "Of all sets"},
+                               col_format={"sets": lambda v: f"{int(v):,}", "share": lambda v: f"{v:.1%}"})
         return
     floor_ok = e.coupon >= pk.floor["coupon"] and e.yld >= pk.floor["yield"]
     nb = sum(len(v) for v in e.bends.values())

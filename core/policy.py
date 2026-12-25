@@ -791,14 +791,14 @@ class Picker:
                 for key in ("issuer", "issuer90"):
                     if a[key].get(i, 0) > lim + 1e-9:
                         ev.why = f"{i} would be {a[key][i]:.1f}% of the {scope}" \
-                                 f"{' in 90 days' if key == 'issuer90' else ''} (limit {lim:g}%)"
+                                 f"{' in 90 days' if key == 'issuer90' else ''} (limit {round(lim, 1):g}%)"
                         return ev
             g = self.groups.get(i)
             if g:
                 for scope, a, lim in (("family", after, p["family_group"]), ("account", acc_after, acc_glim)):
                     for key in ("group", "group90"):
                         if a[key].get(g, 0) > lim + 1e-9:
-                            ev.why = f"the {g} group would be {a[key][g]:.1f}% of the {scope} (limit {lim:g}%)"
+                            ev.why = f"the {g} group would be {a[key][g]:.1f}% of the {scope} (limit {round(lim, 1):g}%)"
                             return ev
         if any(not at_least(h.grade, p["min_rating"]) or h.grade == p["min_rating"] for h in add):
             for scope, b, a in (("family", self.before, after), ("account", self.acc_before, acc_after)):
@@ -957,6 +957,7 @@ class PickResult:
     tried: int
     substitutes: dict             # isin → Candidate
     note: str = ""
+    reasons: tuple = ()           # nothing placed: ((why, sets it ruled out), …), commonest first
 
 
 def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candidate]", p: dict, groups: dict,
@@ -1018,7 +1019,8 @@ def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candid
     why = "; ".join(f"{w} ({n:,} of {tot:,} {'set' if tot == 1 else 'sets'})" for w, n in sorted(fails.items(), key=lambda x: -x[1])[:5])
     return PickResult(account, 0.0, None, [], pk, short, ruled, len(evs), {},
                       (f"No set of bonds passes every rule. The reasons sets fail, most common first: {why}." if why
-                       else "No set of bonds passes every rule: no offer passes the bond and issuer checks."))
+                       else "No set of bonds passes every rule: no offer passes the bond and issuer checks."),
+                      tuple(sorted(fails.items(), key=lambda x: -x[1])))
 
 
 def apply_pick(book: "list[Holding]", res: PickResult) -> "list[Holding]":

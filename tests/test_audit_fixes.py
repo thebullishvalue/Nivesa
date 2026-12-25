@@ -486,6 +486,8 @@ def test_coupons_page_confirms_through_the_form(book, apptest):
     next(d for d in at.date_input if d.label == "Track Coupons From").set_value(D(2026, 9, 1))
     next(b for b in at.button if b.label == "Save tracking date").click().run()
     assert cp.tracking_from() == D(2026, 9, 1)
+    at = apptest().run()                 # a new session: the form has moved down the page
+    _goto(at, "coupons")
     md = _md(at)
     assert "To Confirm" in md
     # 4.0.0: a list to tick. Nothing starts ticked, and only what is ticked is confirmed

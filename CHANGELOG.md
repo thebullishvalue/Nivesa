@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.3.0] — 2026-12-25
+
+Every page held to the look of the app's own tables, as Coupons was in 4.2.1, with the states seen only after a choice.
+
+### Changed — every page
+- A form is a panel like the rest: a strip that says what it is for, its fields, and a foot with the button. A refusal
+  shows above the foot, beside the fields.
+- A table's note and its downloads stand on the table's own foot. They had been loose on the page below it.
+- A table's column headings have their full row. Their top 8px had been under the strip above.
+
+### Changed — page by page
+- **Record Transaction**: type, account, date, units, price and amount are one panel (they were three boxes and two loose
+  fields). For a repayment, the bonds held and the amount per bond stand beside the amount. Repayments waiting to be
+  recorded have a section of their own.
+- **Edit Security**: the fields of a row line up again when the issuer has other bonds.
+- **Import Statement**: the rows of the file and what to apply are two sections, with shorter choices.
+- **Policy Monitor**: numbers go by their names, not their keys in the file, with POLICY.md's value beside each; the
+  tables of limits are apart.
+- **Pick**: when nothing can be placed, the reasons are a table, not one long sentence.
+- **Tax Report**: the download is on the strip that chooses the year and the account.
+- **Audit Trail**: settings and contract notes are named, not shown by key or id.
+
+### Fixed
+- **Cashflows**: each month's bar stood half a month left of its name.
+- **Edit Security** on a phone: the holdings of a bond in two accounts ran off the side of the screen.
+
 ## [4.2.1] — 2026-12-25
 
 ### Changed

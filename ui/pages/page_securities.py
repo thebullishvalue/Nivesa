@@ -17,7 +17,7 @@ import streamlit as st
 from core.formatting import fmt_inr, fmt_pct
 from core.views import securities_master
 from ui.pages._analytics import matches
-from ui.components import render_empty_state, render_note, render_section_header, render_table_panel
+from ui.components import render_empty_state, render_section_header, render_table_panel
 
 #: The table's columns: (source column, header, formatter or None) — the 2.8.0 registry's ten columns.
 _COLS = (
@@ -127,22 +127,20 @@ def render_securities_page() -> None:
     scope = [f for f in (sm_type, sm_rating) if f != 'All'] + ([f"“{sm_search}”"] if sm_search else [])
     count = (f"{len(view):,} of {len(secs):,} securities" if len(view) != len(secs)
              else _n(len(view), "security", "securities"))
+    exp = filtered[list(_EXPORT)].copy()
+    exp["coupon_rate"] = (exp["coupon_rate"] * 100).round(4)
+    exp["maturity_date"] = pd.to_datetime(exp["maturity_date"]).dt.strftime("%Y-%m-%d")
+    exp = exp.rename(columns=_EXPORT)
     render_table_panel(
         view, "securities",
         context=" · ".join(["SECURITIES MASTER", *scope, count, "by issuer"]),
         max_height=640, label_col="issuer",
         col_labels={c: h for c, h, _f in _COLS},
         col_format={c: f for c, _h, f in _COLS if f is not None},
+        footer="Days to maturity count from today and stop at 0. The file has the rows on screen, and adds the listing.",
+        actions=lambda: st.download_button(
+            "Download the filtered securities master (CSV)" if len(view) != len(secs)
+            else "Download the securities master (CSV)",
+            exp.to_csv(index=False), "nivesa_securities.csv", "text/csv", key="securities-csv", on_click="ignore",
+            help="The rows the filters select, every column at full precision; coupon in percent."),
     )
-
-    exp = filtered[list(_EXPORT)].copy()
-    exp["coupon_rate"] = (exp["coupon_rate"] * 100).round(4)
-    exp["maturity_date"] = pd.to_datetime(exp["maturity_date"]).dt.strftime("%Y-%m-%d")
-    exp = exp.rename(columns=_EXPORT)
-    st.download_button(
-        "Download the filtered securities master (CSV)" if len(view) != len(secs)
-        else "Download the securities master (CSV)",
-        exp.to_csv(index=False), "nivesa_securities.csv", "text/csv", key="securities-csv", on_click="ignore",
-        help="The rows the filters select, every column at full precision; coupon in percent.")
-    render_note(f"Securities master · {len(secs):,} registered · days to maturity count from today and stop at 0, "
-                f"so a bond past maturity reads 0d · the export carries the rows on screen, with the listing.")

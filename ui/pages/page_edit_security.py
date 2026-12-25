@@ -17,9 +17,9 @@ from core.bonds import calc_days_to_maturity
 from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, logger
 from core.db import _connect, db_query, ensure_metadata
 from core.formatting import fmt_inr, fmt_pct
-from ui.components import render_note, render_section_header, render_sub_header
+from ui.components import render_section_header
 from ui.notices import form_error, set_notification
-from ui.pages._forms import _safe_index, rating_status_field, render_no_securities, render_terms
+from ui.pages._forms import _safe_index, form_foot, form_panel, rating_status_field, render_no_securities, render_terms
 from ui.pages._schedule import render_schedule_editor
 from core.schedule import face_steps, terms_conflicts
 from core.extras import carry_issuer_group, issuer_groups, rating_statuses, set_issuer_group, set_rating_status
@@ -73,21 +73,23 @@ def render_edit_security_page():
 
     render_section_header("Correct This Bond", f"{sec['issuer']} · {sec['isin']}. Each part is saved by its own button.",
                           icon="scale", accent="violet")
-    render_sub_header("Terms")
-    with st.form(f"edit_sec-{bid}"):          # each bond its own fields (3.15.7)
-        st.text_input("ISIN", value=sec['isin'], disabled=True)
+    with form_panel("terms", f"Terms · ISIN {sec['isin']}, fixed"), st.form(f"edit_sec-{bid}"):   # each bond its own fields (3.15.7)
+        n1, n2 = st.columns(2, gap="small")
+        with n1:
+            others = int((secs[secs['bond_id'] != bid]['issuer'] == sec['issuer']).sum())
+            issuer = st.text_input("Issuer", value=sec['issuer'])
+        with n2:
+            cpn = st.number_input("Coupon (%)", 0.0, 100.0, step=0.01, format="%.2f", value=sec['coupon_rate'] * 100)
+        # 4.3.0: on a line of its own; inside the first column it had pushed every field beside it out of line
+        every = others > 0 and st.checkbox(
+            f"If renamed, rename its {others} other bond{'s' if others != 1 else ''} too", key=f"rename_all-{bid}",
+            help="Leave unticked when only this bond has the wrong issuer. Limits count each spelling apart.")
 
         c1, c2 = st.columns(2, gap="small")
         with c1:
-            others = int((secs[secs['bond_id'] != bid]['issuer'] == sec['issuer']).sum())
-            issuer = st.text_input("Issuer", value=sec['issuer'])
-            every = others > 0 and st.checkbox(
-                f"If renamed, rename its {others} other bond{'s' if others != 1 else ''} too", key=f"rename_all-{bid}",
-                help="Leave unticked when only this bond has the wrong issuer. Limits count each spelling apart.")
             mat = st.date_input("Maturity", format="DD/MM/YYYY", value=pd.to_datetime(sec['maturity_date']).date())
             freq = st.selectbox("Frequency", FREQUENCIES, index=FREQUENCIES.index(sec['frequency']))
         with c2:
-            cpn = st.number_input("Coupon (%)", 0.0, 100.0, step=0.01, format="%.2f", value=sec['coupon_rate'] * 100)
             # Once a recorded repayment has stepped the face down, the face follows the ledger: typing a new
             # one would leave the repayments and the face disagreeing (3.6.0). Correct the repayments instead.
             # 3.9.0: so has an instalment applied while no account held the bond (core.schedule face_steps).
@@ -130,7 +132,9 @@ def render_edit_security_page():
         # 3.9.0: the "N transactions exist" banner showed on every edit of every held bond, whatever was
         # changed; what it said is now the face field's help, where it applies.
 
-        if st.form_submit_button("Update security", type="primary"):
+        with form_foot("terms"):
+            go = st.form_submit_button("Update security", type="primary")
+        if go:
             issuer = " ".join(issuer.split())
             if not issuer:
                 form_error("Issuer required.")
@@ -193,10 +197,11 @@ def _rating_help(bid: str, isin: str) -> str:
 
 
 def _render_remove_security(bid: str, sec) -> None:
-    with st.form(f"remove_sec-{bid}"):
-        render_note(f"No transaction has ever been recorded against {sec['issuer']} · {sec['isin']}.")
+    with form_panel("remove", "Remove · no transaction was ever recorded against this bond"), st.form(f"remove_sec-{bid}"):
         sure = st.checkbox("Remove this security and its payment terms from the master")
-        if st.form_submit_button("Remove security"):
+        with form_foot("remove"):
+            go = st.form_submit_button("Remove security")
+        if go:
             if not sure:
                 form_error("Tick the box to confirm the removal.")
                 st.stop()
@@ -225,14 +230,15 @@ def _render_risk_tags(bid: str, sec) -> None:
     watch flag is gone; 3.9.0: so is the market price — Issuers works the watch list out from the book.)"""
     groups = issuer_groups()
     known = sorted(set(groups.values()))
-    render_sub_header("Issuer group")
-    with st.form(f"risk_tags-{bid}"):
+    with form_panel("group", f"Issuer group · every bond of {sec['issuer']}"), st.form(f"risk_tags-{bid}"):
         group = st.text_input("Issuer Group", value=groups.get(sec['issuer'], ""),
                               placeholder="e.g. Embassy",
                               help="Issuers with the same group are counted together for concentration. "
                                    "Applies to every bond of this issuer." +
                               (f" Groups so far: {', '.join(known)}." if known else ""))
-        if st.form_submit_button("Save issuer group"):
+        with form_foot("group"):
+            go = st.form_submit_button("Save issuer group")
+        if go:
             try:
                 set_issuer_group(sec['issuer'], group)
             except sqlite3.Error as e:

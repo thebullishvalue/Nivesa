@@ -18,7 +18,7 @@ import streamlit as st
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
 from core.views import add_weight_columns, is_empty_book, positions_export, positions_table
 from ui.book import load_book, paid_cashflows
-from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
+from ui.components import render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
 
@@ -147,6 +147,7 @@ def render_positions_page() -> None:
     cols = _COLS + ((_PNL,) if (filtered["realized_pnl"].abs() >= 0.005).any() else ())
     view = filtered[[c for c, _h, _f in cols]].reset_index(drop=True)
     view["maturity_date"] = pd.to_datetime(view["maturity_date"])
+    exp = positions_export(filtered)
     render_table_panel(
         view, "positions-table",
         context=f"{scope} · {plural(len(view), 'position')} · largest cost first",
@@ -154,11 +155,7 @@ def render_positions_page() -> None:
         col_labels={c: h for c, h, _f in cols},
         col_format={c: f for c, _h, f in cols if f is not None},
         sign_color_cols={"realized_pnl"},
+        footer="The file has yields in percent, and adds modified duration, interest received and days to maturity.",
+        actions=lambda: st.download_button("Download positions (CSV)", exp.to_csv(index=False), "nivesa_positions.csv",
+                                           "text/csv", key="dl-positions"),
     )
-    exp = positions_export(filtered)
-    st.download_button("Download positions (CSV)", exp.to_csv(index=False), "nivesa_positions.csv", "text/csv",
-                       key="dl-positions")
-    render_note(f"{scope} · {plural(len(exp), 'position')} · yields in percent · adds modified duration, "
-                f"interest received and days to maturity to the table's columns.")
-
-

@@ -16,7 +16,7 @@ import streamlit as st
 from core.audit import audit_entries
 from core.db import db_query
 from core.formatting import fmt_inr
-from ui.components import render_empty_state, render_note, render_section_header, render_table_panel
+from ui.components import render_empty_state, render_section_header, render_table_panel
 
 _LIMIT = 500
 _TABLE = {"transactions": "Transaction", "securities": "Security", "security_metadata": "Security details",
@@ -40,6 +40,9 @@ _FIELD = {
     "deal_ref": "Deal reference", "deal_yield": "Deal yield", "group_name": "Group", "received_date": "Credited on", "credited": "Bank credit",
     "as_of": "As of", "reason": "Reason", "since": "Since", "key": "Setting", "value": "Value",
 }
+#: What each setting is, by its key.
+_SETTING = {"coupon_tracking_from": "Coupons tracked from", "accounts": "Accounts", "policy": "Policy numbers",
+            "price_max_age_days": "Oldest price used, in days"}
 _HIDDEN = {"bond_id", "transaction_id", "schedule_id", "owns_face_adj", "receipt_id", "miss_id", "confirmed_at", "checked_at"}
 _MONEY = {"price", "amount", "face_value", "principal_per_unit", "accrued_paid", "settlement_amount", "credited"}
 
@@ -86,6 +89,10 @@ def _load(s) -> dict:
 def _subject(row, issuers: dict) -> str:
     """Which thing the entry is about, in words the ledger uses."""
     r = _load(row["new_row"]) or _load(row["old_row"])
+    if row["table_name"] == "book_settings":          # 4.3.0: by what it sets, not its key
+        return _SETTING.get(r.get("key"), str(r.get("key") or row["row_id"]).replace("_", " ").capitalize())
+    if row["table_name"] == "trade_details":          # its purchase, not that entry's id
+        return issuers.get(r.get("transaction_id")) or str(row["row_id"])[:12]
     issuer = issuers.get(r.get("bond_id"), "")
     if row["table_name"] == "transactions":
         kind = str(r.get("transaction_type", "")).replace("_", " ")
@@ -93,11 +100,30 @@ def _subject(row, issuers: dict) -> str:
     return issuer or str(row["row_id"])[:12]
 
 
+def _setting_value(v) -> str:
+    """A setting as it reads: a list or a table by its entries, not as the JSON it is kept in."""
+    try:
+        d = json.loads(v) if isinstance(v, str) and v[:1] in "[{" else v
+    except ValueError:
+        d = v
+    if isinstance(d, dict):
+        return " · ".join(f"{k.replace('_', ' ')} {x}" for k, x in d.items()) or "—"
+    return ", ".join(map(str, d)) if isinstance(d, list) else _value("value", d)
+
+
 def _changes(row) -> str:
+    if row["table_name"] == "book_settings":
+        was, now = (_load(row[c]).get("value") for c in ("old_row", "new_row"))
+        return (f"{_setting_value(was)} → {_setting_value(now)}" if row["action"] == "UPDATE"
+                else _setting_value(now if now is not None else was))
     old, new = _load(row["old_row"]), _load(row["new_row"])
     if row["action"] == "UPDATE":
-        return " · ".join(f"{_FIELD.get(k, k)}: {_value(k, old.get(k))} → {_value(k, new.get(k))}"
+        said = " · ".join(f"{_FIELD.get(k, k)}: {_value(k, old.get(k))} → {_value(k, new.get(k))}"
                           for k in new if k not in _HIDDEN and old.get(k) != new.get(k))
+        if not said and old.get("owns_face_adj") != new.get("owns_face_adj"):
+            return ("Carries the step-down of the bond's face value" if new.get("owns_face_adj")
+                    else "No longer carries the step-down of the bond's face value")
+        return said
     r = new or old
     keep = ("units", "price", "amount") if row["table_name"] == "transactions" else tuple(r)
     return " · ".join(_pair(k, r[k]) for k in keep if k in r and k not in _HIDDEN and r[k] not in (None, ""))
@@ -120,6 +146,14 @@ def render_audit_page() -> None:
         d = _load(r["old_row"]) or _load(r["new_row"])
         issuers.setdefault(d.get("bond_id"), d.get("issuer", ""))
 
+    # a contract note names its purchase, still in the ledger or since deleted
+    for _, r in log[log["table_name"] == "transactions"].iterrows():
+        d = _load(r["new_row"]) or _load(r["old_row"])
+        issuers.setdefault(d.get("transaction_id"), _subject(r, issuers))
+    for r in db_query("SELECT transaction_id, bond_id, account, transaction_type, trade_date FROM transactions").itertuples():
+        issuers[r.transaction_id] = " · ".join((issuers.get(r.bond_id, ""), r.account, r.transaction_type.replace("_", " "),
+                                                r.trade_date))
+
     render_section_header(
         "Audit Trail — What Changed, and When?",
         f"{len(log):,} most recent changes to the book, newest first. Entries are written by the database "
@@ -135,7 +169,9 @@ def render_audit_page() -> None:
     })
     render_table_panel(view, "audit", context=f"AUDIT TRAIL · last {len(view):,} · IST", max_height=640,
                        label_col="when", col_labels={"when": "When (IST)", "what": "What", "subject": "On",
-                                                     "changes": "Changes"})
-    st.download_button("Download the full audit trail (CSV)", audit_entries(10**9).to_csv(index=False),
-                       "nivesa_audit.csv", "text/csv", key="audit-csv", on_click="ignore")
-    render_note("A principal repayment leaves more than one entry: the transaction, and the step-down of the bond's face value it makes.")
+                                                     "changes": "Changes"},
+                       footer="A principal repayment leaves more than one entry: the transaction, and the step-down of "
+                              "the bond&#x27;s face value it makes.",
+                       actions=lambda: st.download_button(
+                           "Download the full audit trail (CSV)", audit_entries(10**9).to_csv(index=False),
+                           "nivesa_audit.csv", "text/csv", key="audit-csv", on_click="ignore"))

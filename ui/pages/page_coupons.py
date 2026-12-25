@@ -31,6 +31,7 @@ from core.formatting import fmt_inr
 from ui.components import (render_empty_state, render_kpi_strip, render_note, render_section_header,
                            render_sub_header, render_table_panel)
 from ui.notices import form_error, say_here, set_notification
+from ui.pages._forms import form_foot, form_panel
 from ui.pages._analytics import plural, remember, remembered
 from ui.pages._ticks import tick_table, tick_total
 
@@ -54,15 +55,13 @@ def _diff(v) -> str:
 
 
 def _tracking_form(since) -> None:
-    with st.form("coupon_tracking"):
-        c1, c2 = st.columns([2, 1], gap="small", vertical_alignment="bottom")   # 3.9.1: the button on the field's line
-        with c1:
-            d = st.date_input("Track Coupons From", format="DD/MM/YYYY", value=since or date.today().replace(day=1),
-                              max_value=date.today() + timedelta(days=366),
-                              help="Coupons dated from this day on are expected to be confirmed; earlier ones "
-                                   "are left alone. Pick the date your statements are checked up to, or a "
-                                   "date ahead to start then.")
-        with c2:
+    with form_panel("tracking", "Coupon tracking · where it starts"), st.form("coupon_tracking"):
+        d = st.date_input("Track Coupons From", format="DD/MM/YYYY", value=since or date.today().replace(day=1),
+                          max_value=date.today() + timedelta(days=366),
+                          help="Coupons dated from this day on are expected to be confirmed; earlier ones "
+                               "are left alone. Pick the date your statements are checked up to, or a "
+                               "date ahead to start then.")
+        with form_foot("tracking"):
             saved = st.form_submit_button("Save tracking date", type="primary" if since is None else "secondary")
         if saved:
             set_tracking_from(d)
@@ -96,10 +95,10 @@ _LOST_COLS = (
 )
 
 
-def _table(frame, cols, key, context, label="issuer") -> None:
+def _table(frame, cols, key, context, label="issuer", footer="") -> None:
     render_table_panel(frame[[c for c, _h, _f in cols]].reset_index(drop=True), key, context=context,
                        label_col=label, col_labels={c: h for c, h, _f in cols},
-                       col_format={c: f for c, _h, f in cols if f is not None})
+                       col_format={c: f for c, _h, f in cols if f is not None}, footer=footer)
 
 
 def _round() -> int:
@@ -159,19 +158,16 @@ def _act(hit: list) -> None:
             when = st.date_input("Credited On (optional)", format="DD/MM/YYYY", value=None, key=f"on-{_key(r)}",
                                  help="The day the money came, from the bank statement. Today's sign-off is recorded "
                                       "by itself.")
-    c0, c1, c2 = st.columns([2.6, 1.3, 0.9], gap="small", vertical_alignment="center")
-    with c0:
+    with st.container(horizontal=True, gap="small", vertical_alignment="center", horizontal_alignment="right"):
         if hit:
             tick_total(f"{plural(len(hit), 'coupon')} ticked", f"{fmt_inr(gross)} · {fmt_inr(sum(after_tds(r.amount) for r in hit))} "
                        f"after TDS · {', '.join(accts)}")
         else:
             tick_total("Nothing ticked")
-    back = bool(hit) and all(r.status == "missing" for r in hit)
-    with c1:
+        back = bool(hit) and all(r.status == "missing" for r in hit)
         yes = st.button(f"Confirm {plural(len(hit), 'coupon')} received" if hit else "Confirm received", type="primary",
-                        disabled=not hit, key="cpn-yes", width="stretch")
-    with c2:
-        no = st.button("Put back to check" if back else "Did not come", disabled=not hit, key="cpn-no", width="stretch",
+                        disabled=not hit, key="cpn-yes")
+        no = st.button("Put back to check" if back else "Did not come", disabled=not hit, key="cpn-no",
                        help="Not in the statement: the bond goes on the Watch List until the money comes.")
     if yes:
         _confirm(hit, credit, tds, when)
@@ -324,9 +320,9 @@ def _received(done, lost, who: str) -> None:
         lost = lost.rename(columns={"amount": "received_amount"})
         lost = lost.assign(signed=[_signed_off(r) for _, r in lost.iterrows()])
         render_sub_header("Confirmed, but no longer in the projection")
-        _table(lost, _LOST_COLS, "coupons-lost", plural(len(lost), "confirmation") + who)
-        render_note("The purchase or the terms behind these changed after they were confirmed. Check the ledger, or "
-                    "remove the confirmation below.")
+        _table(lost, _LOST_COLS, "coupons-lost", plural(len(lost), "confirmation") + who,
+               footer="The purchase or the terms behind these changed after they were confirmed. Check the ledger, or "
+                      "remove the confirmation below.")
     cols = ["receipt_id", "due_date", "issuer", "isin", "account", "received_amount", "confirmed_at"]
     every = pd.concat([f[cols] for f in (recent, lost) if len(f)], ignore_index=True)
     undo = {}
@@ -335,19 +331,18 @@ def _received(done, lost, who: str) -> None:
             undo[f"All {len(g)} confirmed on {_ist(stamp):%d %b %Y at %H:%M:%S} | "
                  f"{fmt_inr(g['received_amount'].sum())}{who}"] = list(g["receipt_id"])
     undo.update({_label(r): [r["receipt_id"]] for _, r in every.iterrows()})
-    with st.form("undo_coupon"):
-        c1, c2 = st.columns([3, 1], gap="small", vertical_alignment="bottom")
-        with c1:
-            u = st.selectbox("Undo a Confirmation", list(undo), index=None,
-                             placeholder="Choose one coupon, or everything saved together…")
-        with c2:
-            if st.form_submit_button("Remove confirmation"):
-                if u is None:
-                    form_error("Choose the confirmation to remove.")
-                    st.stop()
-                unconfirm(undo[u])
-                set_notification(f"{plural(len(undo[u]), 'confirmation')} removed.", "success")
-                st.rerun()
+    with form_panel("undo", "Undo · put a confirmed coupon back to check"), st.form("undo_coupon"):
+        u = st.selectbox("Undo a Confirmation", list(undo), index=None,
+                         placeholder="Choose one coupon, or everything saved together…")
+        with form_foot("undo"):
+            go = st.form_submit_button("Remove confirmation")
+        if go:
+            if u is None:
+                form_error("Choose the confirmation to remove.")
+                st.stop()
+            unconfirm(undo[u])
+            set_notification(f"{plural(len(undo[u]), 'confirmation')} removed.", "success")
+            st.rerun()
 
 
 def _tracking(since) -> None:

@@ -20,11 +20,11 @@ from core.config import ACCOUNTS, TRANSACTION_TYPES
 from core.db import (_connect, claim_repayment_step, db_query, face_claimed, release_repayment_step,
                      validate_ledger)
 from core.formatting import fmt_inr
-from ui.components import render_note, render_section_header
+from ui.components import render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from core.extras import delete_trade_detail, save_trade_detail, trade_detail
 from core.schedule import pending_instalments, restore_face_steps, units_on
-from ui.pages._forms import (_safe_index, deal_problem, render_deal_fields, render_no_transactions, render_terms,
+from ui.pages._forms import (_safe_index, deal_problem, form_foot, form_panel, readout, render_deal_fields, render_no_transactions, render_terms,
                              security_terms)
 
 
@@ -88,9 +88,8 @@ def render_edit_transaction_page():
 
     orig_type = txn['transaction_type']
 
-    with st.form(f"edit_txn-{tid}"):          # each entry its own fields and ticks (3.15.7)
-        st.text_input("Security", value=f"{txn['issuer']} ({txn['isin']})", disabled=True)
-
+    with form_panel("edit-txn", f"{orig_type.replace('_', ' ')} · {txn['issuer']} · {txn['isin']}"), \
+            st.form(f"edit_txn-{tid}"):          # each entry its own fields and ticks (3.15.7)
         c1, c2 = st.columns(2, gap="small")
         with c1:
             # 3.15.6: the entry's own account is always offered — one missing from the list had fallen to the first
@@ -107,7 +106,7 @@ def render_edit_transaction_page():
                 u = st.number_input("Units", min_value=1, step=1, value=max(1, int(abs(txn['units']))))
                 p = st.number_input("Price", min_value=0.0, format="%.4f", value=float(txn['price']))
                 a = u * p
-                render_note(f"Amount {fmt_inr(a)}")
+                readout("Amount", fmt_inr(a))
                 
                 # Fat-finger pricing check warning
                 price_dev = abs(p - sc['face_value']) / sc['face_value'] if sc['face_value'] > 0 else 0.0
@@ -125,11 +124,9 @@ def render_edit_transaction_page():
 
         # A delete cannot be undone from here (3.9.0: one click removed an entry): it asks first.
         sure = st.checkbox("Delete this entry for good", key=f"confirm_delete_edit-{tid}")
-        col_update, col_delete = st.columns([3, 1], gap="small")
-        with col_update:
-            update_btn = st.form_submit_button("Update transaction", type="primary", width='stretch')
-        with col_delete:
-            delete_btn = st.form_submit_button("Delete transaction", width='stretch')
+        with form_foot("edit-txn"):
+            update_btn = st.form_submit_button("Update transaction", type="primary")   # first: Enter presses it
+            delete_btn = st.form_submit_button("Delete transaction")
 
         # instalments due and unrecorded before this change (their face is not stepped down yet)
         pending = pending_instalments(txn['bond_id']) if (update_btn or delete_btn) else []

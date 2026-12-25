@@ -13,7 +13,9 @@ import streamlit as st
 
 from core.bonds import calc_days_to_maturity
 from core.formatting import fmt_inr, fmt_pct
-from ui.components import esc, render_empty_state, render_note
+from contextlib import contextmanager
+
+from ui.components import esc, panel, panel_foot, render_empty_state, render_sub_header
 
 
 def _safe_index(options, value, default=0):
@@ -22,6 +24,26 @@ def _safe_index(options, value, default=0):
         return options.index(value)
     except (ValueError, TypeError):
         return default
+
+
+@contextmanager
+def form_panel(key: str, context: str):
+    """A form as every other panel of the app (4.3.0): the context strip says what it is for, its fields stand in the
+    body, and ``form_foot`` closes it with the button. ``st.form`` goes inside; so may fields that must act at once."""
+    with panel(f"form-{key}", context=context), st.container(key=f"formbody-{key}"):
+        yield
+
+
+def form_foot(key: str, note: str = ""):
+    """The form's foot band: ``note`` on the left, the submit buttons the caller draws on the right. A refusal said
+    after it still shows above it (theme.css)."""
+    return panel_foot(f"form-{key}", esc(note))
+
+
+def readout(label: str, value: str) -> None:
+    """A figure the form works out, on the same line and at the same height as the fields it follows (4.3.0)."""
+    st.markdown(f'<div class="readout"><span class="k">{esc(label)}</span><span class="v">{esc(value)}</span></div>',
+                unsafe_allow_html=True)
 
 
 def render_terms(items: "list[tuple[str, str]]") -> None:
@@ -111,7 +133,7 @@ def render_deal_fields(cur: dict, settle_date=None) -> dict:
     def _num(v):
         return None if v is None or pd.isna(v) else float(v)
 
-    render_note("From the contract note — optional")
+    render_sub_header("From the contract note, optional")
     d1, d2 = st.columns(2, gap="small")
     with d1:
         accrued = st.number_input("Accrued Interest Paid", format="%.2f",

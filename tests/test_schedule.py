@@ -212,7 +212,7 @@ def test_rail_and_record_page_list_the_due_instalment_and_record_it(app_book, ap
     at = apptest().run()
     _goto(at, "record-transaction")
     md = " ".join(m.value for m in at.markdown)
-    assert "Scheduled repayments not recorded" in md
+    assert "Scheduled Repayments Not Recorded" in md
     assert "Repayments due" not in md            # 4.0.1: that notice is under Today on the Overview only
     assert not at.exception
     assert next(b for b in at.button if b.label == "Record repayments").disabled      # 4.2.0: nothing ticked
@@ -220,7 +220,7 @@ def test_rail_and_record_page_list_the_due_instalment_and_record_it(app_book, ap
     next(b for b in at.button if b.label.startswith("Record 2 repayments")).click().run()
     assert not at.exception
     md = " ".join(m.value for m in at.markdown)
-    assert "2 repayments recorded" in md and "Scheduled repayments not recorded" not in md
+    assert "2 repayments recorded" in md and "Scheduled Repayments Not Recorded" not in md
     assert sch.due_unrecorded().empty
 
 

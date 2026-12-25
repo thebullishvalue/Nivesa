@@ -29,8 +29,8 @@ from core.db import _connect, db_query
 from core.extras import rating_overrides, set_rating_override, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price
 from ui.book import load_book
-from ui.pages._forms import render_no_positions
-from ui.components import render_kpi_strip, render_note, render_section_header
+from ui.pages._forms import form_foot, form_panel, render_no_positions
+from ui.components import esc, render_kpi_strip, render_note, render_section_header
 from ui.components import render_sub_header
 from ui.components import render_table_panel
 from ui.notices import form_error, set_notification
@@ -106,19 +106,19 @@ def render_watch_page() -> None:
     ], key="watch-kpis")
     render_section_header("Bond by Bond", "Each bond held that meets a watch reason, heaviest first, with every "
                           "reason it meets.", icon="list", accent="rose")
+    why = (f"From the book: a rating of BB+ or lower; an adverse rating status entered with the rating; a "
+           f"repayment more than {WATCH_OVERDUE_DAYS} days past its date with nothing recorded; a coupon not "
+           f"confirmed {WATCH_COUPON_DAYS} days after its date, or marked as not received; a rating fixed by hand "
+           f"that an agency has since changed. From the sources: an NSDL default flag, a "
+           f"negative outlook or rating watch, an agency's withdrawal, a held issuer failing the policy's issuer "
+           f"checks, a call or put within {intel.OPTION_NOTICE_DAYS} days.")
     if w.empty:
-        render_note("No bond meets any watch reason.")
+        render_note("No bond meets any watch reason. " + why)
     else:
         render_table_panel(w[[c for c, _h, _f in _WATCH_COLS]], "watch-list", label_col="issuer",
                            context=f"WATCH LIST · {plural(len(w), 'bond')} · heaviest first",
                            col_labels={c: h for c, h, _f in _WATCH_COLS},
-                           col_format={c: f for c, _h, f in _WATCH_COLS if f is not None})
-    render_note(f"From the book: a rating of BB+ or lower; an adverse rating status entered with the rating; a "
-                f"repayment more than {WATCH_OVERDUE_DAYS} days past its date with nothing recorded; a coupon not "
-                f"confirmed {WATCH_COUPON_DAYS} days after its date, or marked as not received; a rating fixed by hand "
-                f"that an agency has since changed. From the sources: an NSDL default flag, a "
-                f"negative outlook or rating watch, an agency's withdrawal, a held issuer failing the policy's issuer "
-                f"checks, a call or put within {intel.OPTION_NOTICE_DAYS} days.")
+                           col_format={c: f for c, _h, f in _WATCH_COLS if f is not None}, footer=esc(why))
     if not has:
         return
     if len(ev):
@@ -146,11 +146,11 @@ def render_watch_page() -> None:
                            context=f"SOURCES · {plural(len(s), 'source')} · each one's last good read",
                            label_col="source",
                            col_labels={"source": "Source", "state": "Last run", "last_ok": "Last good read",
-                                       "last_try": "Last tried", "last_error": "Error"})
-        render_note("SMEST (every agency's rating and date, prices, offers, issuer reports), NSDL's debt list (terms, "
-                    "default flag, recorded ratings, put and call dates), GoldenPi (price, rating), CRISIL's rating "
-                    "actions, ICRA's company pages, Infomerics' press releases. Each daily feed is re-read ten days "
-                    "back, so a late filing is still caught.")
+                                       "last_try": "Last tried", "last_error": "Error"},
+                           footer=esc("SMEST (every agency's rating and date, prices, offers, issuer reports), NSDL's debt "
+                                      "list (terms, default flag, recorded ratings, put and call dates), GoldenPi (price, "
+                                      "rating), CRISIL's rating actions, ICRA's company pages, Infomerics' press releases. "
+                                      "Each daily feed is re-read ten days back, so a late filing is still caught."))
 
 
 # ── Ratings ──────────────────────────────────────────────────────────────────
@@ -201,9 +201,10 @@ def render_ratings_page() -> None:
                        context=f"RATINGS · {plural(len(view), 'bond')} · differences first",
                        col_labels={"issuer": "Issuer", "isin": "ISIN", "in_use": "In use", "source": "From",
                                    "outlook": "Outlook", "rated_on": "Rated on", "entered": "Entered",
-                                   "differs": "Differs", "agencies": "Every agency", "notes": "Notes"})
-    render_note("Per agency the newest rating wins; an agency that withdrew drops out; the lowest agency counts. "
-                "From names the agency whose rating is in use. A rating fixed by hand below wins over all of them.")
+                                   "differs": "Differs", "agencies": "Every agency", "notes": "Notes"},
+                       footer="Per agency the newest rating wins; an agency that withdrew drops out; the lowest agency "
+                              "counts. From names the agency whose rating is in use. A rating fixed by hand below wins "
+                              "over all of them.")
     _override_form(t)
 
 
@@ -222,14 +223,16 @@ def _override_form(t: pd.DataFrame) -> None:
         return
     bid = labels[pick]
     cur = ov.get(bid)
-    with st.form(f"rating-override-{bid}"):
+    with form_panel("override", f"Override · {pick}"), st.form(f"rating-override-{bid}"):
         grade = st.selectbox("Rating", ["(live rating)"] + list(CREDIT_RATINGS), key=f"ovr-grade-{bid}",
                              index=(list(CREDIT_RATINGS).index(cur["grade"]) + 1)
                              if cur and cur["grade"] in CREDIT_RATINGS else 0,
                              help="“(live rating)” clears an override, so the sources' rating applies again.")
         note = st.text_input("Why", value=(cur or {}).get("note") or "", key=f"ovr-why-{bid}",
                              help="Required with an override: the source you relied on, so it can be reviewed.")
-        if st.form_submit_button("Save", type="primary"):
+        with form_foot("override"):
+            go = st.form_submit_button("Save", type="primary")
+        if go:
             g = None if grade == "(live rating)" else grade
             if g and not note.strip():
                 form_error("Say why the rating is fixed by hand, so the override can be reviewed later.")
@@ -282,11 +285,11 @@ def render_terms_page() -> None:
                        context=f"TERMS CHECK · {plural(len(chk), 'difference')}",
                        col_labels={"issuer": "Issuer", "isin": "ISIN", "field": "Field", "ledger": "Ledger",
                                    "nsdl": "Source says", "source": "Source",
-                                   "file": "As of"})
-    render_note("A difference is for review, never applied by itself: correct the ledger under Records · Edit "
-                "Security when the source is right (it shows SMEST's terms beside NSDL's); the interest day is under "
-                "Payment terms there. Put and call dates are listed "
-                "on Maturity under Options Ahead.")
+                                   "file": "As of"},
+                       footer=esc("A difference is for review, never applied by itself: correct the ledger under Records · "
+                                  "Edit Security when the source is right (it shows SMEST's terms beside NSDL's); the "
+                                  "interest day is under Payment terms there. Put and call dates are listed on Maturity "
+                                  "under Options Ahead."))
 
 
 # ── Market Value ─────────────────────────────────────────────────────────────
@@ -326,6 +329,8 @@ def render_value_page() -> None:
                                                      "above count the whole book.")
     if acct != "All":
         priced, unpriced = intel.market_value(df[df["account"] == acct], max_age=max_age)
+    caveat = ("A platform's price is its offer price to buy, which is above what a sale would fetch; read the value as an "
+              "indication, not a bid. Nothing here changes the ledger or its yields.")
     if len(priced):
         v = priced.assign(as_of=[_d(x) for x in priced["as_of"]]).sort_values("market_value", ascending=False).reset_index(drop=True)
         render_table_panel(v[["issuer", "isin", "account", "face", "cost_basis", "price", "market_value", "unrealized",
@@ -342,7 +347,7 @@ def render_value_page() -> None:
                            sign_color_cols={"unrealized"},
                            footer=f"In this view: market value {fmt_inr(v['market_value'].sum())} against cost "
                                   f"{fmt_inr(v['cost_basis'].sum())}, unrealized {fmt_inr(v['unrealized'].sum())}, "
-                                  f"before accrued interest of {fmt_inr(v['accrued_interest'].sum())}.")
+                                  f"before accrued interest of {fmt_inr(v['accrued_interest'].sum())}. " + esc(caveat))
     if len(unpriced):
         render_sub_header("Not priced")
         u = unpriced.assign(last_priced=[_d(x) for x in unpriced["last_priced"]])
@@ -353,5 +358,3 @@ def render_value_page() -> None:
                            col_labels={"issuer": "Issuer", "isin": "ISIN", "account": "Acct", "face": "Face",
                                        "cost_basis": "Cost", "last_price": "Last price", "last_priced": "Last priced"},
                            col_format={"face": fmt_inr, "cost_basis": fmt_inr, "last_price": fmt_price})
-    render_note("A platform's price is its offer price to buy, which is above what a sale would fetch; read the value "
-                "as an indication, not a bid. Nothing here changes the ledger or its yields.")

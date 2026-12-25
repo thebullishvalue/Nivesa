@@ -166,17 +166,19 @@ def _record(at, units, price, tick=False):
 
 
 def test_the_same_deal_twice_asks_first(book, apptest):
-    at = apptest().run()
-    _goto(at, "record-transaction")
-    box = next(s for s in at.selectbox if s.label == "Select Security")
-    box.select(next(o for o in box.options if "Alder" in o)).run()
-    next(s for s in at.selectbox if s.label == "Account").select("REKHA").run()          # 4.2.0: none preselected
-    next(d for d in at.date_input if d.label == "Date").set_value(TODAY - _dt.timedelta(days=3))
-    at.run()
+    def form():                 # a new session each time: AppTest holds on to the fields a save has replaced
+        at = apptest().run()
+        _goto(at, "record-transaction")
+        box = next(s for s in at.selectbox if s.label == "Select Security")
+        box.select(next(o for o in box.options if "Alder" in o)).run()
+        next(s for s in at.selectbox if s.label == "Account").select("REKHA").run()          # 4.2.0: none preselected
+        next(d for d in at.date_input if d.label == "Date").set_value(TODAY - _dt.timedelta(days=3))
+        return at.run()
     n = lambda: len(core.db.db_query("SELECT 1 FROM transactions WHERE bond_id=?", (ALDER,)))
     before = n()
-    assert "Buy recorded" in _record(at, 4, 1000.0)
+    assert "Buy recorded" in _record(form(), 4, 1000.0)
     assert n() == before + 1
+    at = form()
     assert "already recorded" in _record(at, 4, 1000.0)          # the double click
     assert n() == before + 1
     assert "Buy recorded" in _record(at, 4, 1000.0, tick=True)   # a real second deal
@@ -219,7 +221,7 @@ def test_a_table_with_history_scrolls_inside_its_frame():
         c._components_html = orig
     import re
     mh = int(re.search(r"\.tt-scroll \{[^}]*max-height:(\d+)px", seen["html"]).group(1))
-    assert mh + 8 == seen["height"]
+    assert mh == seen["height"]                  # 4.3.0: no inset under the panel's header any more
 
 
 def test_deleting_the_repayment_that_took_a_step_puts_the_step_back(book, apptest):

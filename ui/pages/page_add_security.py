@@ -16,7 +16,7 @@ from datetime import date
 import streamlit as st
 
 from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, logger
-from ui.pages._forms import rating_status_field
+from ui.pages._forms import form_foot, form_panel, rating_status_field
 from core import schedule as sch
 from core.db import db_execute, db_query
 from core.formatting import fmt_inr
@@ -37,7 +37,7 @@ def render_add_security_page():
         render_note(f"{just[0]} ({just[1]}) is in the securities master. The form is clear for the next bond.")
         nav.link("record-transaction", f"Record the purchase of {just[0]}")
     _fill_from_isin()
-    with st.form("add_sec"):
+    with form_panel("add-sec", "New security · check each term against the term sheet"), st.form("add_sec"):
         c1, c2 = st.columns(2, gap="small")
         with c1:
             issuer = st.text_input("Issuer Name", **_kw("add_issuer"))
@@ -74,7 +74,8 @@ def render_add_security_page():
         render_sub_header("Payment terms")
         cday = interest_day_field("add_sched")
         sched = schedule_fields("add_sched")
-        submitted = st.form_submit_button("Add security", type="primary")
+        with form_foot("add-sec"):
+            submitted = st.form_submit_button("Add security", type="primary")
 
         if submitted:
             isin = normalise_isin(isin)
@@ -165,7 +166,7 @@ def _fill_from_isin() -> None:
                                       "frequency, face, issue and maturity dates, the repayment schedule, and the "
                                       "live rating. Check them against the term sheet before adding.")
         with b:
-            go = st.button("Fill", key="add_lookup_go", width="stretch")
+            go = st.button("Fill", key="add_lookup_go")
     filled = st.session_state.get("add_filled")
     if filled and not go:
         from ui.components import render_note

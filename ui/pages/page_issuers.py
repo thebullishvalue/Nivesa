@@ -204,8 +204,6 @@ def render_issuers_page() -> None:
     _table(idd, _DETAIL_COLS, "issuer-detail", f"{scope} · {plural(len(idd), 'security', 'securities')} · "
                                               f"issuer and ISIN, heaviest first")
     _render_credit(df)
-    render_note("Bonds that need watching — rating, repayments, coupons, and what the public sources say — are "
-                "listed under Watch · Watch List.")
 
 
 #: Issuer groups: issuers under one parent, counted together.
@@ -254,5 +252,7 @@ def _render_credit(df) -> None:
     per = " · ".join(f"{a} {fmt_pct(below_investment_grade_share(df, a))}" for a in accts)
     _share_table(rm, "rating-mix", "ALL ACCOUNTS · share of each account's cost · by rating band", "Rating",
                  footer=html.escape(f"BBB band or lower, or unrated, by account: {per}."))
-    _share_table(sector_mix(df), "sector-mix", "ALL ACCOUNTS · share of each account's cost · by sector", "Sector")
+    _share_table(sector_mix(df), "sector-mix", "ALL ACCOUNTS · share of each account's cost · by sector", "Sector",
+                 footer="Bonds that need watching (rating, repayments, coupons, and what the public sources say) are "
+                        "listed under Watch · Watch List.")
 

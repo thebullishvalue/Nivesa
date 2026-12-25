@@ -25,6 +25,7 @@ from core.statements import parse_statement, reconcile, statement_schedules, sta
 from ui.components import render_kpi_strip, render_note, render_section_header, render_table_panel
 from ui.notices import form_error, form_warning, set_notification
 from ui.pages._analytics import plural
+from ui.pages._forms import form_foot, form_panel
 
 #: How each status reads, and whether it needs the user (shown first).
 _STATUS = {"to confirm": ("Coupon to confirm", 1), "confirmed": ("Coupon already confirmed", 4),
@@ -96,7 +97,10 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
     ], max_cols=4, key="import-kpis")
 
     view = rec.assign(label=[_STATUS[s][0] for s in rec["status"]], rank=[_STATUS[s][1] for s in rec["status"]])
-    show_all = st.checkbox("Show future coupons and rows that already match", key="imp_all")
+    render_section_header("Row by Row", "Each payment in the file beside what the book says of it; what needs you first.",
+                          icon="list", accent="cobalt")
+    with st.container(key="filterbar-import"):
+        show_all = st.checkbox("Show future coupons and rows that already match", key="imp_all")
     if not show_all:
         view = view[view["rank"] <= 1]
     view = view.sort_values(["rank", "date"])
@@ -113,16 +117,20 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
     names = db_query("SELECT bond_id, issuer, isin, maturity_date, face_value FROM securities").set_index("bond_id")
     meta = db_query("SELECT bond_id, issue_date FROM security_metadata").set_index("bond_id")["issue_date"]
     off = int(to_confirm["note"].str.contains("differs").sum())
-    with st.form("apply_import"):
-        do_c = st.checkbox(f"Confirm {plural(len(to_confirm), 'coupon')} · {fmt_inr(to_confirm['amount'].sum())} "
-                           f"as received, at the file's amounts" + (f" ({off} differ from the projection)" if off else "") +
-                           ". The file lists what fell due, so tick this only after "
-                           "seeing the money in the bank", value=False, disabled=to_confirm.empty)
+    render_section_header("Apply", "Tick what the book should take from the file. The file lists what fell due, not what was "
+                          "paid: confirm coupons only after seeing the money in the bank.", icon="check-circle",
+                          accent="emerald")
+    with form_panel("import", f"{acct} · nothing changes until you press Apply"), st.form("apply_import"):
+        do_c = not to_confirm.empty and st.checkbox(
+            f"Confirm {plural(len(to_confirm), 'coupon')} · {fmt_inr(to_confirm['amount'].sum())} as received, at the "
+            "file's amounts" + (f" ({off} differ from the projection)" if off else ""), value=False)
         # 4.2.0: a box for each bond; one box had replaced them all together
-        do_s = [b for b in plans if st.checkbox(f"Replace the schedule of {names.loc[b, 'issuer']} {names.loc[b, 'isin']} "
-                                                "with the statement's future repayments, for every account holding it",
+        do_s = [b for b in plans if st.checkbox(f"Replace the schedule of {names.loc[b, 'issuer']} · {names.loc[b, 'isin']} "
+                                                "with the file's future repayments, for every account",
                                                 value=False, key=f"imp-sched-{b}")]
-        if st.form_submit_button("Apply", type="primary"):
+        with form_foot("import"):
+            go = st.form_submit_button("Apply", type="primary")
+        if go:
             done = []
             if do_c and not to_confirm.empty:
                 n = confirm_coupons([(r["bond_id"], acct, r["due_date"], r["amount"], None)

@@ -29,7 +29,7 @@ from core.config import ACCOUNTS, TRANSACTION_TYPES
 from core.formatting import fmt_inr
 from core.views import ledger_page, ledger_tab
 from ui.pages._analytics import matches, remember, remembered
-from ui.components import (WINDOWS, esc, panel, render_empty_state, render_note, render_section_header,
+from ui.components import (WINDOWS, esc, panel, render_empty_state, render_section_header,
                            render_table_panel, window_cutoff)
 
 #: On-screen cap (HTML tables put every row in the DOM); the exports carry every row.
@@ -158,9 +158,28 @@ def render_ledger_page() -> None:
         scope.append(f"“{search}”")
     context = " · ".join(scope + [tf, (f"{len(view):,} of {len(led):,} transactions" if len(view) != len(led)
                                        else _n(len(view), "transaction", "transactions"))])
+    xl = ledger_tab(acct)
+
+    def exports() -> None:
+        if not led.empty:
+            st.download_button(
+                "Download the filtered ledger (CSV)" if filtered else "Download the ledger (CSV)",
+                ledger_csv(led), "nivesa_ledger.csv", "text/csv", key="ledger-csv", on_click="ignore",
+                help="The rows the filters select, every date — the window and the row cap frame the screen only.")
+        if not xl.empty:
+            st.download_button(
+                "Download every transaction (Excel)" if acct == 'All'
+                else f"Download every {acct} transaction (Excel)",
+                ledger_xlsx(xl), f"nivesa_ledger_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="ledger-xlsx",
+                on_click="ignore",
+                help="Every transaction for the Account filter (type and search do not apply), with its "
+                     "security, ISIN and notes.")
+
+    foot = f"CSV: the rows the filters select, every date. Excel: every entry for {acct if acct != 'All' else 'every account'}."
     if view.empty:
         # The panel (and its window control) stays put, so the window is never lost to a filter.
-        with panel("ledger", context=context, window=True):
+        with panel("ledger", context=context, window=True, footer=foot, actions=exports):
             if led.empty:
                 render_empty_state("No transactions match", "No entry in the ledger matches these filters.",
                                    eyebrow="Ledger", action_label="Clear the search, or set Account and Type to All.")
@@ -177,26 +196,7 @@ def render_ledger_page() -> None:
             col_labels={c: h for c, h, _f in _COLS},
             col_format={c: f for c, _h, f in _COLS if f is not None},
             sign_color_cols={"units"},
-            footer=(esc(f"Showing the newest {CAP:,} of {len(view):,} — the export has all of them.")
-                    if len(view) > CAP else ""),
+            footer=(f"Showing the newest {CAP:,} of {len(view):,}; the files have all of them. "
+                    if len(view) > CAP else "") + foot,
+            actions=exports,
         )
-
-    xl = ledger_tab(acct)
-    with st.container(key="ledger-exports", horizontal=True, gap="small"):
-        if not led.empty:
-            st.download_button(
-                "Download the filtered ledger (CSV)" if filtered else "Download the ledger (CSV)",
-                ledger_csv(led), "nivesa_ledger.csv", "text/csv", key="ledger-csv", on_click="ignore",
-                help="The rows the filters select, every date — the window and the row cap frame the screen only.")
-        if not xl.empty:
-            st.download_button(
-                "Download every transaction (Excel)" if acct == 'All'
-                else f"Download every {acct} transaction (Excel)",
-                ledger_xlsx(xl), f"nivesa_ledger_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="ledger-xlsx",
-                on_click="ignore",
-                help="Every transaction for the Account filter (type and search do not apply), with its "
-                     "security, ISIN and notes.")
-    render_note(f"Full ledger · {len(full):,} {'entry' if len(full) == 1 else 'entries'} · CSV = the rows the filters select · Excel = every "
-                f"entry for {acct if acct != 'All' else 'every account'} · the window and the {CAP:,}-row cap "
-                f"apply to the screen, never to the exports.")

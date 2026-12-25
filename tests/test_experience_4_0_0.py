@@ -114,9 +114,9 @@ def test_coupon_sections_follow_the_work(book, apptest):  # noqa: F811
                  "Security by Security", "Credit Quality and Sectors"]),
     ("tax", ["What Is Taxable", "By account", "Interest by security", "Accrued interest paid on purchases",
              "Realized gains"]),
-    ("policy", ["Is the Book Within Policy?", "Limits and Targets", "Family and Accounts", "Policy Numbers", "In use",
-                "Change"]),
-    ("edit-security", ["Edit Security", "Correct This Bond", "Terms", "Payment terms", "Issuer group"]),
+    ("policy", ["Is the Book Within Policy?", "Limits and Targets", "Family and Accounts", "Policy Numbers", "IN USE",
+                "Change a number"]),
+    ("edit-security", ["Edit Security", "Correct This Bond", "Terms · ISIN", "Payment terms", "Issuer group"]),
 ])
 def test_sections_are_in_the_order_they_are_used(book, apptest, url, order):  # noqa: F811
     import html
@@ -128,7 +128,7 @@ def test_sections_are_in_the_order_they_are_used(book, apptest, url, order):  # 
         box.select(box.options[0]).run()
     assert not at.exception
     heads = [re.sub(r"<[^>]+>", " ", html.unescape(m.value)) for m in at.main.markdown
-             if 'class="section-hdr' in m.value or 'class="sub-head"' in m.value]
+             if 'class="section-hdr' in m.value or 'class="sub-head"' in m.value or 'class="panel-hdr' in m.value]
     at_ = [next((i for i, h in enumerate(heads) if h.strip() == x),
                 next((i for i, h in enumerate(heads) if x in h), None)) for x in order]
     assert None not in at_, (order, heads)

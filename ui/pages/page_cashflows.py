@@ -112,6 +112,7 @@ def _monthly_figure(mcf):
         vals = mcf[col].tolist()
         fig.add_trace(go.Bar(
             x=x, y=[v / div for v in vals], name=name, marker_color=chart_color(hue), marker_line_width=0,
+            xperiod="M1", xperiodalignment="middle",     # 4.3.0: over its month's name, not half a month before it
             customdata=[[fmt_inr(v)] for v in vals],
             hovertemplate=f"{name}: %{{customdata[0]}}<extra></extra>",
         ))
@@ -120,6 +121,8 @@ def _monthly_figure(mcf):
     style_axes(fig, y_title=f"₹ {word} per month")
     # One tick per month under its bar (3.14.0: auto ticks fell mid-month and named a month twice).
     fig.update_xaxes(type="date", hoverformat="%b %Y", tickformat="%b %Y", dtick="M1", ticklabelmode="period")
+    if len(x):                   # whole months, the first and the last included
+        fig.update_xaxes(range=[x.min(), x.max() + pd.offsets.MonthBegin(1)])
     return fig
 
 
@@ -193,7 +196,7 @@ def render_cashflows_page() -> None:
         fig = _monthly_figure(wm)
         if n_months:   # the whole window on the axis, a month without a payment included
             lo, hi = _window_bounds(wm, n_months)
-            fig.update_xaxes(range=[(lo.to_timestamp() - pd.Timedelta(days=16)), (hi.to_timestamp() + pd.Timedelta(days=16))])
+            fig.update_xaxes(range=[lo.to_timestamp(), (hi + 1).to_timestamp()])
         render_chart_panel(fig, "cashflow-monthly", context=ctx, footer=html.escape(foot),
                            window=True)
 
@@ -215,8 +218,15 @@ def render_cashflows_page() -> None:
         icon="activity", accent="cyan")
     cols = ["date", "issuer", "isin", "account", "type", "coupon", "principal", "total"]
     view = pd.concat([past[cols], n12[cols]], ignore_index=True) if not past.empty else n12[cols].reset_index(drop=True)
+    ics = cashflows_ics(cdf)
     render_table_panel(
         view, "cashflow-nearterm",
+        actions=(lambda: st.download_button(
+            "Add the projected payments to a calendar (.ics)", ics,
+            f"nivesa_cashflows{'' if acct == 'All' else '_' + acct.lower()}.ics", "text/calendar",
+            key="cashflow-ics", on_click="ignore",
+            help="One all-day event per date and account, naming each bond and amount — for "
+                 "Google Calendar, Outlook or Apple Calendar. Re-import after the book changes.")) if ics else None,
         context=f"{scope} · next 12 months · {plural(len(n12), 'payment')} · {len(past)} in the last 12 above",
         past_rows=len(past),
         today_label=f"Today · {date.today():%d %b %Y} · received above, due below",
@@ -229,10 +239,3 @@ def render_cashflows_page() -> None:
         col_format={"coupon": fmt_inr, "principal": lambda v: fmt_inr(v) if v > 0 else "—", "total": fmt_inr,
                     "type": lambda v: _TYPE.get(v, v)},
     )
-    ics = cashflows_ics(cdf)
-    if ics:
-        st.download_button("Add the projected payments to a calendar (.ics)", ics,
-                           f"nivesa_cashflows{'' if acct == 'All' else '_' + acct.lower()}.ics", "text/calendar",
-                           key="cashflow-ics", on_click="ignore",
-                           help="One all-day event per date and account, naming each bond and amount — for "
-                                "Google Calendar, Outlook or Apple Calendar. Re-import after the book changes.")

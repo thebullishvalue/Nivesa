@@ -2223,7 +2223,7 @@
    the container takes its height from the iframe, so a margin pushed the
    table 8px past its own box and the panel cut off its last 8px (measured). */
 [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(> [data-testid="stIFrame"]),
-[class*="st-key-panel-"] [data-testid="stElementContainer"]:has(> iframe) { padding-top: var(--s2) !important; }
+[class*="st-key-panel-"] [data-testid="stElementContainer"]:has(> iframe) { padding-top: 0 !important; }   /* 4.3.0: was 8px, with the heading row tucked under the band above it */
 
 /* The table iframe sits flush inside its panel — the frame, radius and
    header all belong to the panel, so the embed must contribute no chrome of
@@ -2806,6 +2806,7 @@
    The page grid's no-grow rule (§14) exists for wrapping card rows; under it
    Streamlit's basis (100%/n − gap) leaves one gap unfilled at the right edge. */
 [class*="st-key-filterbar"] [data-testid="stColumn"],
+[class*="st-key-formbody-"] [data-testid="stColumn"],
 [data-testid="stForm"] [data-testid="stColumn"] { flex-grow: 1 !important; }
 
 /* The terms strip is markdown, and Streamlit's -1rem bottom margin on every
@@ -3165,12 +3166,10 @@ html body [data-testid="stSidebar"] [data-testid="stButtonGroup"] button { lette
 [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.panel-hdr):has(+ [data-testid="stElementContainer"] .stPlotlyChart) [data-testid="stMarkdownContainer"]:has(> .panel-hdr) {
     margin-bottom: 0 !important;
 }
-/* A table under a header row that also holds the window strip started 10px
-   below the band (the iframe's 8px inset plus its scroller's 2px), where under
-   a plain header the inset tucks beneath the band. The same tuck here, so the
-   column headings sit directly on the band's rule in every panel. */
-[class*="st-key-panel-"] > [data-testid="stLayoutWrapper"]:has([class*="st-key-panelrow-"]) + [data-testid="stElementContainer"]:has(iframe) {
-    margin-top: calc(-1 * var(--s2)) !important;
+/* 4.3.0: a table's heading row starts where the band above it ends, in every panel. It had been drawn 8px higher, under
+   the band, so the headings sat against its rule with all their air below them. */
+[class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.panel-hdr):has(+ [data-testid="stElementContainer"] iframe) [data-testid="stMarkdownContainer"]:has(> .panel-hdr) {
+    margin-bottom: 0 !important;
 }
 
 /* ─── TYPOGRAPHY — every label in the system's own faces ───────────────
@@ -3757,3 +3756,41 @@ html body [data-testid^="stBaseButton-primary"]:disabled {
     background: var(--surface-1) !important; border-color: var(--line) !important; cursor: not-allowed;
 }
 html body [data-testid^="stBaseButton-primary"]:disabled p { color: var(--ink-tertiary) !important; }
+
+/* ── 4.3.0: one foot, one form ─────────────────────────────────────────────────────
+   Whatever is pressed in a panel stands on the band that closes it: a table's downloads, a form's button, the tick
+   table's (above). What it is about is on the left, the buttons on the right. */
+[class*="st-key-footband-"] {
+    padding: var(--s3) var(--s4) !important; border-top: 1px solid var(--line); background: var(--surface-2);
+    gap: var(--s3) !important; min-height: 0 !important;
+}
+[class*="st-key-footband-"] > [data-testid="stElementContainer"]:has(.foot-note) { flex: 1 1 20rem !important; min-width: 0 !important; width: auto !important; }
+[class*="st-key-footband-"] [data-testid="stMarkdownContainer"]:has(> .foot-note) { margin-bottom: 0 !important; }
+[class*="st-key-footband-"] > [data-testid="stElementContainer"],
+[class*="st-key-tickfoot-"] [data-testid="stElementContainer"]:has(> .stMarkdown .tick-total) { align-self: center !important; }
+.foot-note { font-family: var(--mono); font-size: var(--fs-2xs); line-height: 1.6; color: var(--ink-tertiary); text-wrap: pretty; max-width: 100ch; }
+
+/* A form in its panel: the panel is the frame, so the form draws none of its own. */
+[class*="st-key-formbody-"] { padding: var(--s4) !important; gap: var(--s4) !important; }
+[class*="st-key-formbody-"] [data-testid="stForm"] { border: 0 !important; border-radius: 0 !important; padding: 0 !important; background: transparent; }
+[class*="st-key-panel-form-"] [data-testid="stMarkdownContainer"]:has(> .panel-hdr) { margin-bottom: 0 !important; }
+[class*="st-key-formbody-"] [class*="st-key-footband-"] {
+    margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4)) !important; width: calc(100% + 2 * var(--s4)) !important; max-width: none !important;
+}
+/* Always last, so a refusal said after the button is read above it, beside the fields it is about. */
+[class*="st-key-formbody-"] [data-testid="stForm"] :has(> [class*="st-key-footband-"]) { order: 9; overflow: visible !important; }
+
+/* A figure the form works out: a field's caption and a field's height, with no well, as it is not typed. */
+.readout { padding-top: 2px; display: flex; flex-direction: column; gap: 6px; font-family: var(--mono); }
+.readout .k { font-size: var(--fs-3xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-quaternary); line-height: 20px; }
+.readout .v { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); height: 40px; display: flex; align-items: center; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+    [class*="st-key-footband-"] { flex-direction: column !important; align-items: stretch !important; }
+    [class*="st-key-footband-"] > [data-testid="stElementContainer"], [class*="st-key-footband-"] > [data-testid="stElementContainer"]:has(.foot-note),
+    [class*="st-key-footband-"] button, [class*="st-key-tickfoot-"] :is(.stButton, .stButton button), [class*="st-key-tickfoot-"] [data-testid="stElementContainer"]:has(> .stButton) {
+        width: 100% !important; flex: none !important;
+    }
+    /* A long value, such as the holdings of two accounts, wraps in its strip. */
+    .terms-strip .t-item { white-space: normal; flex-wrap: wrap; }
+}

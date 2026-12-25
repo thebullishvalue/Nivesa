@@ -18,15 +18,15 @@ import streamlit as st
 
 from core import schedule as sch
 from core.formatting import fmt_inr
-from ui.components import render_note, render_sub_header, render_table_panel
+from ui.components import render_section_header, render_table_panel
 from ui.notices import form_error, form_warning, set_notification
+from ui.pages._forms import form_foot, form_panel
 from ui.pages._ticks import tick_table, tick_total
 
 _EVERY = {"Monthly": 1, "Quarterly": 3, "Semi-Annual": 6, "Annual": 12}   # the coupon frequencies' words
 
 
 def render_schedule_editor(bid: str, sec, meta) -> None:
-    render_sub_header("Payment terms")
     face = sch.original_face(bid)
     maturity = pd.to_datetime(sec["maturity_date"]).date()
     issue = pd.to_datetime(meta["issue_date"]).date() if meta is not None and pd.notna(meta["issue_date"]) else None
@@ -34,11 +34,7 @@ def render_schedule_editor(bid: str, sec, meta) -> None:
     due = sch.due_unrecorded()
     due = due[due["bond_id"] == bid] if not due.empty else due
 
-    if cur.empty:
-        render_note(f"No schedule: the whole face ({fmt_inr(face)} per bond at issue) is treated as repaid at maturity, "
-                    f"or on the pattern of the repayments already recorded. If this bond repays in instalments, "
-                    f"enter them below from its offer document or the platform it was bought on.")
-    else:
+    if not cur.empty:
         today = date.today()
         due_dates = set(due["due_date"]) if not due.empty else set()
         view = pd.DataFrame({
@@ -60,13 +56,16 @@ def render_schedule_editor(bid: str, sec, meta) -> None:
     # 3.15.7: the fields are this bond's own. One key for every bond kept the last bond's instalments and
     # interest day on screen when another was chosen, and Save wrote them onto it.
     k = f"sched-{bid}"
-    with st.form("schedule_form"):
+    with form_panel("schedule", "Payment terms · when interest and principal are paid"), st.form("schedule_form"):
         day = interest_day_field(k, sch.coupon_days().get(bid))
         lines = "\n".join(f"{pd.to_datetime(r['due_date']):%Y-%m-%d}, {r['principal_per_unit']:.2f}"
                           for _, r in cur.iterrows())
         fields = schedule_fields(k, lines=lines,
                                  source=cur["source"].iloc[0] if not cur.empty and cur["source"].iloc[0] else "")
-        saved = st.form_submit_button("Save payment terms", type="primary")
+        with form_foot("schedule", "" if not cur.empty else
+                       f"No schedule yet: the whole face, {fmt_inr(face)} per bond at issue, counts as repaid at maturity, "
+                       "or on the pattern of the repayments recorded."):
+            saved = st.form_submit_button("Save payment terms", type="primary")
 
     if not saved:
         return
@@ -139,13 +138,13 @@ def schedule_rows(fields: dict, face_at_issue: float) -> "list[tuple]":
     return sch.parse_lines(fields["text"])
 
 
-def render_due_repayments() -> None:
+def render_due_repayments() -> bool:
+    """The scheduled repayments with no entry yet, to tick; whether there were any."""
     due = sch.due_unrecorded()
     if due.empty:
-        return
-    render_sub_header("Scheduled repayments not recorded")
-    render_note("Past their scheduled date, with no repayment recorded for an account that held the bond then. Tick what "
-                "your bank statement shows. Amounts are principal only: the credit may include the last interest, after TDS.")
+        return False
+    render_section_header("Scheduled Repayments Not Recorded", "Past their scheduled date, with no repayment recorded for an account that held the bond then. Tick what "
+                "your bank statement shows. Amounts are principal only: the credit may include the last interest, after TDS.", icon="activity", accent="amber")
     # 4.2.0: a box for each, none ticked. One click had recorded every one of them, seen in the bank or not.
     n = int(st.session_state.get("due_n", 0))
     rows = list(due.sort_values(["due_date", "issuer", "account"]).itertuples())
@@ -156,16 +155,14 @@ def render_due_repayments() -> None:
         return "Due today" if k == 0 else f"{k} day{'s' if k != 1 else ''} ago"
 
     def actions(hit: list) -> None:
-        c0, c1 = st.columns([3, 1], gap="small", vertical_alignment="center")
-        with c0:
+        with st.container(horizontal=True, gap="small", vertical_alignment="center", horizontal_alignment="right"):
             if hit:
                 tick_total(f"{len(hit)} repayment{'s' if len(hit) != 1 else ''} ticked",
                            f"{fmt_inr(sum(r.amount for r in hit))} · {', '.join(sorted({r.account for r in hit}))}")
             else:
-                tick_total("Nothing ticked")
-        with c1:
+                tick_total("Nothing ticked", "Each is recorded on its scheduled date, at its scheduled amount")
             go = st.button(f"Record {len(hit)} repayment{'s' if len(hit) != 1 else ''}" if hit else "Record repayments",
-                           type="primary", key="due_record", disabled=not hit, width="stretch")
+                           type="primary", key="due_record", disabled=not hit)
         if go:
             ok, msg = sch.record_due(due.loc[[r.Index for r in hit]])
             if ok:
@@ -180,5 +177,4 @@ def render_due_repayments() -> None:
                heads=("Due", "Issuer", "ISIN", "Acct", "Waiting", "Bonds × each", "Principal"),
                cells=lambda r: (f"{pd.to_datetime(r.due_date):%d %b %Y}", r.issuer, r.isin, r.account, ago(r),
                                 f"{r.units:,.0f} × {fmt_inr(r.principal_per_unit)}", fmt_inr(r.amount)))
-    render_note("Each is recorded on its scheduled date and at its scheduled amount. If yours came on another day or at "
-                "another amount, record it below instead.")
+    return True

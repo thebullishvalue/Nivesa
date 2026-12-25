@@ -370,8 +370,12 @@ def panel(
     chip: "tuple[str, str] | None" = None,
     footer: str = "",
     window: bool = False,
+    actions=None,
 ):
     """Context manager wrapping any content in the shared panel chrome.
+
+    ``actions`` (4.3.0) draws the buttons that act on what the panel holds, such as a table's downloads, on
+    the panel's foot band; ``footer`` then stands on the same band, to their left.
 
     ``with panel("fvo-fairvalue", context="GOLD · 6M"): st.plotly_chart(...)``
 
@@ -395,9 +399,23 @@ def panel(
         else:
             render_panel_header(title, context=context, meta=meta, chip=chip)
         yield
-        if footer:
+        if actions:
+            with panel_foot(key, footer):
+                actions()
+        elif footer:
             from core.formatting import nice_dates
             st.markdown(f'<div class="panel-foot">{nice_dates(footer)}</div>', unsafe_allow_html=True)
+
+
+def panel_foot(key: str, note: str = ""):
+    """The band that closes a panel holding something to press: ``note`` (escaped HTML) on the left, what the
+    caller draws on the right (4.3.0). One foot for tables' downloads and for forms' submit buttons."""
+    from core.formatting import nice_dates
+    foot = st.container(key=f"footband-{key}", horizontal=True, gap="small", vertical_alignment="center",
+                        horizontal_alignment="right")
+    if note:
+        foot.markdown(f'<div class="foot-note">{nice_dates(note)}</div>', unsafe_allow_html=True)
+    return foot
 
 
 def default_chart_context(units: str = "", windowed: bool = True) -> str:
@@ -525,6 +543,7 @@ def render_table_panel(
     footer: str = "",
     window: bool = False,
     windowed: bool = True,
+    actions=None,
     **table_kwargs,
 ) -> None:
     """Render a DataFrame inside the shared panel chrome.
@@ -541,7 +560,7 @@ def render_table_panel(
     """
     ctx = default_chart_context(units, windowed) if context is None else context
     with panel(key, title, context=ctx, meta=meta, chip=chip, footer=footer,
-               window=window):
+               window=window, actions=actions):
         render_data_table(df, **table_kwargs)
 
 
@@ -1305,10 +1324,9 @@ def render_data_table(
     }})();
     </script></body></html>"""
 
-    # +8: the panel pads the table's element container by --s2 (8px) under its
-    # header (theme.css); the container's height is the one given here, so the
-    # padding must be added to it or it comes out of the table.
-    _components_html(table_html, height=iframe_h + 8, scrolling=False)
+    # 4.3.0: exactly the table's height. The 8px once added for an inset under the panel's header are gone with
+    # the inset, which had tucked the top of every heading row beneath the band above it.
+    _components_html(table_html, height=iframe_h, scrolling=False)
 
 
 def render_warning_box(title: str, content: str) -> None:
