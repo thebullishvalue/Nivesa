@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.2.1] — 2026-12-25
+
+### Changed
+- **Coupons, To Confirm** and **Record Transaction, scheduled repayments** are now tables like every other one in the
+  app: a panel with its context line, a heading row and aligned columns, the total and the buttons in the panel's foot.
+  A row is ticked anywhere on it, and the box in the heading ticks them all. They had been loose lines on the page.
+- Notices no longer have a coloured bar on their left; the title and a faint tint carry the severity.
+
 ## [4.2.0] — 2026-12-25
 
 Every page read the way Coupons was in 4.1.0: what each control seems to say, what it does, and where the value ends up.

@@ -35,6 +35,11 @@ def _state(key):
     return cs[[k == key for k in zip(cs["bond_id"], cs["account"], cs["due_date"])]].iloc[0]
 
 
+def _is_row(c) -> bool:
+    """A coupon's row: seven cells, the last of them an amount (the heading has eight)."""
+    return c.label.count("`") == 14
+
+
 def _btn(at, label):
     return next(b for b in at.button if b.label == label)
 
@@ -164,10 +169,9 @@ def test_ticks_then_what_happened(open_book, apptest):  # noqa: F811
     from core.coupons import coupon_status
     at = apptest().run()
     _goto(at, "coupons")
-    rows = [c for c in at.checkbox if c.label.count(" · ") == 3]
-    assert "after TDS" in rows[0].label
+    rows = [c for c in at.checkbox if _is_row(c)]
     rows[0].check().run()
-    rows = [c for c in at.checkbox if c.label.count(" · ") == 3]
+    rows = [c for c in at.checkbox if _is_row(c)]
     rows[1].check().run()
     assert "2 coupons ticked" in _md(at) and not at.date_input[0].label.startswith("Credited")
     _btn(at, "Did not come").click().run()
@@ -175,8 +179,8 @@ def test_ticks_then_what_happened(open_book, apptest):  # noqa: F811
     assert (coupon_status()["status"] == "missing").sum() == 2
     at = apptest().run()
     _goto(at, "coupons")
-    assert "**Not received** · 2 coupons" in _md(at)
-    next(c for c in at.checkbox if c.label.count(" · ") == 3).check().run()
+    assert sum("**`Not received`**" in c.label for c in at.checkbox) == 2
+    next(c for c in at.checkbox if _is_row(c)).check().run()
     _btn(at, "Put back to check").click().run()
     assert (coupon_status()["status"] == "missing").sum() == 1
 
@@ -186,11 +190,11 @@ def test_a_group_box_follows_its_coupons(open_book, apptest):  # noqa: F811
     _goto(at, "coupons")
 
     def master():
-        return next(c for c in at.checkbox if c.label.startswith("Tick all "))
-    n = int(master().label.split()[2].rstrip(","))
+        return next(c for c in at.checkbox if "`Tick all " in c.label)
+    n = int(master().label.split("Tick all ")[1].rstrip("`"))
     master().check().run()
     assert f"{n} coupons ticked" in _md(at)
-    next(c for c in at.checkbox if c.label.count(" · ") == 3).uncheck().run()
+    next(c for c in at.checkbox if _is_row(c)).uncheck().run()
     assert f"{n - 1} coupons ticked" in _md(at) and not master().value
 
 
@@ -198,7 +202,7 @@ def test_one_coupon_at_another_amount(open_book, apptest):  # noqa: F811
     from core.coupons import coupon_status
     at = apptest().run()
     _goto(at, "coupons")
-    next(c for c in at.checkbox if c.label.count(" · ") == 3).check().run()
+    next(c for c in at.checkbox if _is_row(c)).check().run()
     next(c for c in at.checkbox if c.label.startswith("It came at")).check().run()
     next(x for x in at.number_input if x.label.startswith("Bank Credit")).set_value(1.0).run()
     _btn(at, "Confirm 1 coupon received").click().run()
@@ -220,7 +224,7 @@ def test_a_coupon_still_in_its_grace_days_has_not_failed_to_come(open_book, appt
         pytest.skip("no coupon of the sample book is inside its grace days today")
     at = apptest().run()
     _goto(at, "coupons")
-    [c for c in at.checkbox if c.label.count(" · ") == 3][-1].check().run()
+    [c for c in at.checkbox if _is_row(c)][-1].check().run()
     _btn(at, "Did not come").click().run()
     assert "may still come" in _md(at) and cp.coupon_misses().empty
 

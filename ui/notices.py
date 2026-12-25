@@ -82,7 +82,8 @@ def post_notice(kind: str, title: str, body: str) -> None:
     _draw()
 
 
-def _say_here(kind: str, title: str, message: str) -> None:
+def say_here(kind: str, title: str, message: str) -> None:
+    """The message beside the control it is about."""
     from core.formatting import nice_dates
     st.markdown(f'<div class="said said-{kind}"><b>{title}</b> {html.escape(nice_dates(plain(message)))}</div>',
                 unsafe_allow_html=True)
@@ -91,7 +92,7 @@ def _say_here(kind: str, title: str, message: str) -> None:
 def form_error(message) -> None:
     """A rejected entry — the 2.8.0 ``st.error`` text, as a danger notice."""
     post_notice("danger", "Not saved", message)
-    _say_here("danger", "Not saved", message)
+    say_here("danger", "Not saved", message)
 
 
 def form_warning(message) -> None:
@@ -100,4 +101,4 @@ def form_warning(message) -> None:
     text = str(message)
     text = text[len("Warning: "):] if text.startswith("Warning: ") else text
     post_notice("warning", "Check", text)
-    _say_here("warning", "Check", text)
+    say_here("warning", "Check", text)

@@ -73,7 +73,7 @@ def test_an_empty_journal_is_not_a_change(book):  # noqa: F811
 def _heads(at):
     import re
     md = _md(at)
-    return [x for x in ("Did the Interest Arrive?", "To Confirm", "**Past 7 days** · ", "**Within 7 days** · ",
+    return [x for x in ("Did the Interest Arrive?", "To Confirm",
                         "The coupons confirmed as received", "Tracking Date") if re.search(re.escape(x), md)], md
 
 
@@ -99,11 +99,12 @@ def test_coupon_sections_follow_the_work(book, apptest):  # noqa: F811
     at = apptest().run()
     _goto(at, "coupons")
     seen, md = _heads(at)
-    want = [x for x in ("Did the Interest Arrive?", "To Confirm", "**Past 7 days** · ", "**Within 7 days** · ",
-                        "The coupons confirmed as received", "Tracking Date")
-            if x != "**Within 7 days** · " or (cs["status"] == "due").any()]
+    want = ["Did the Interest Arrive?", "To Confirm", "The coupons confirmed as received", "Tracking Date"]
     assert not at.exception and seen == want
     assert [md.index(x) for x in want] == sorted(md.index(x) for x in want)
+    # 4.2.1: one table; those past the grace days stand above those inside them
+    late = ["*`" in c.label for c in at.checkbox if c.label.count("`") == 14]
+    assert late and late == sorted(late, reverse=True)
 
 
 # ── every other page: the general before the detail, the read before the change (4.0.3) ─────────────────────

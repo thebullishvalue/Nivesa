@@ -517,7 +517,7 @@
    predictors) used to render at the very top of the page, ABOVE the command
    bar — so on a lagging source the first thing on screen was an apology
    rather than the instrument. They now sit directly beneath the chrome, as a
-   compact row per notice: severity rule, title, then the explanation inline.
+   compact row per notice: title in the colour of its severity on a faint tint, then the explanation inline.
    Same information, one third of the vertical cost. */
 .notice-rail { display: flex; flex-direction: column; gap: var(--s2); margin-bottom: var(--s5); }
 .notice {
@@ -525,7 +525,7 @@
     align-items: baseline;
     padding: var(--s2) var(--s4);
     background: var(--surface-1);
-    border: 1px solid var(--line); border-left: 2px solid var(--neutral);
+    border: 1px solid var(--line);
     border-radius: var(--r-md);
 }
 .notice .n-title {
@@ -537,9 +537,9 @@
     font-family: var(--sans); font-size: var(--fs-sm); line-height: 1.55;
     color: var(--ink-tertiary);
 }
-.notice.warning { border-left-color: var(--caution); background: var(--caution-fill); }
+.notice.warning { background: var(--caution-fill); }
 .notice.warning .n-title { color: var(--caution); }
-.notice.info    { border-left-color: var(--system); }
+.notice.info    { background: var(--system-fill); }
 .notice.info .n-title { color: var(--system); }
 
 .app-footer {
@@ -2661,9 +2661,9 @@
    (two more severities: danger for a rejected entry, success for a saved
    one). Tokens only — Paper stays a token swap.
    ───────────────────────────────────────────────────────────────────────── */
-.notice.danger  { border-left-color: var(--short); background: var(--short-fill); }
+.notice.danger  { background: var(--short-fill); }
 .notice.danger .n-title { color: var(--short); }
-.notice.success { border-left-color: var(--long); }
+.notice.success { background: var(--long-fill); }
 .notice.success .n-title { color: var(--long); }
 
 /* The form is a panel: hairline border, one tonal step, the panel radius. */
@@ -3663,21 +3663,94 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
     .metric-card { padding: var(--s3) !important; }
 }
 
-/* Coupons (4.1.0): what the ticked coupons add up to, and what can be said of them, stay in view under a long list. */
-[data-testid="stLayoutWrapper"]:has(> .st-key-cpn-bar) { position: sticky; bottom: 0; z-index: 5; }
-.st-key-cpn-bar { background: var(--bg); border-top: 1px solid var(--line-strong); padding: 12px 0; }
-@media (max-width: 819px) { [data-testid="stLayoutWrapper"]:has(> .st-key-cpn-bar) { position: static; } }
-/* A button that cannot be pressed yet does not look ready. */
-.st-key-cpn-bar button:disabled { opacity: .45; cursor: not-allowed; }
+/* Tick table (4.2.1, ui/pages/_ticks.py): a house table with a box on each row. The rows are checkboxes, because the
+   tables are iframes and cannot hold one; each `code` in a label is a cell. Measures are the table's own
+   (ui/components.py render_data_table): 11px data face, 10px caps heading, hairline rows, 12px cell padding. */
+[class*="st-key-ticks-"], [data-testid="stLayoutWrapper"]:has(> [class*="st-key-ticks-"]) {
+    gap: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; scrollbar-width: thin;
+}
+[class*="st-key-ticks-"] [data-testid="stElementContainer"], [class*="st-key-ticks-"] [data-testid="stCheckbox"] { width: 100% !important; }
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label {
+    display: flex; width: 100%; min-height: 32px; align-items: center; margin: 0;
+    padding: 0 var(--s4); gap: var(--s1); border-bottom: 1px solid var(--line-faint);
+    transition: background var(--fast) var(--ease);
+}
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label:hover,
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label:has(input:checked) { background: var(--accent-fill); }
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label[data-baseweb="checkbox"] > span:first-child { margin-top: 0 !important; flex: none; }
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label > div:last-child,
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stWidgetLabel"],
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] { flex: 1 1 auto; width: 100%; min-width: 0; }
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p {
+    display: grid; align-items: center; column-gap: var(--s5); width: 100%; margin: 0 !important;
+    grid-template-columns: 6.5em minmax(0, 2.4fr) 8.5em minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
+    font-family: var(--mono) !important; font-size: var(--fs-xs) !important; font-weight: 400 !important;
+}
+[class*="st-key-ticks-"] label p :is(strong, em) { display: contents; font-style: normal; }
+[class*="st-key-ticks-"] label p code {
+    background: none !important; border: 0 !important; padding: 0 !important; margin: 0;
+    font: inherit !important; font-variant-numeric: tabular-nums; color: var(--ink-tertiary) !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label p code { font-family: var(--mono) !important; font-size: var(--fs-xs) !important; font-weight: 400 !important; }
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label p > code:nth-child(2) { font-weight: 600 !important; color: var(--ink) !important; }
+[class*="st-key-ticks-"] label p > :nth-child(6) { text-align: right; }
+[class*="st-key-ticks-"] label p > :nth-child(7) { text-align: right; color: var(--ink) !important; }
+[class*="st-key-ticks-"] label p strong code { color: var(--short) !important; }
+[class*="st-key-ticks-"] label p em code { color: var(--caution) !important; }
+
+/* The context strip above ends in its own rule, as over every table (Streamlit's -16px on markdown pulled the rows over it). */
+[class*="st-key-panel-tick-"] [data-testid="stMarkdownContainer"]:has(> .panel-hdr) { margin-bottom: 0 !important; }
+
+/* Its heading row: the box ticks every row; the label's eighth cell says so where the columns do not show. */
+[class*="st-key-ticks-"] > :has([class*="st-key-tickhead-"]), [class*="st-key-ticks-"] > [class*="st-key-tickhead-"] {
+    position: sticky; top: 0; z-index: 2; background: var(--surface-2);
+}
+[class*="st-key-tickhead-"] [data-testid="stCheckbox"] label { min-height: 34px !important; background: var(--surface-2) !important; border-bottom-color: var(--line) !important; }
+[class*="st-key-ticks-"] [class*="st-key-tickhead-"] [data-testid="stCheckbox"] label p > code {
+    font-size: var(--fs-2xs) !important; font-weight: 600 !important; text-transform: uppercase; letter-spacing: 0.12em !important;
+    color: var(--ink-tertiary) !important;
+}
+[class*="st-key-tickhead-"] label p > :nth-child(8) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+
+/* Its foot: what is ticked on the left, what can be done with it on the right. */
+[class*="st-key-tickfoot-"] { padding: var(--s3) var(--s4) !important; border-top: 1px solid var(--line); background: var(--surface-2); gap: var(--s3) !important; }
+.tick-total { font-family: var(--mono); font-size: var(--fs-xs); color: var(--ink-tertiary); display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
+.tick-total b { font-weight: 600; color: var(--ink); }
+
+html body [class*="st-key-tickfoot-"] [data-testid^="stBaseButton"]:disabled { background: transparent !important; border-color: var(--line) !important; cursor: not-allowed; }
+[class*="st-key-tickfoot-"] button:disabled p { color: var(--ink-quaternary) !important; }
+
+/* On a phone a row is three short lines: issuer and amount, date and account, ISIN and how it stands. */
+@media (max-width: 760px) {
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label { padding: var(--s2) var(--s3); gap: var(--s2); }
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p {
+        grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s3);
+        grid-template-areas: "iss iss amt" "due acct sub" "isin isin st";
+    }
+    [class*="st-key-ticks-"] label p > :nth-child(1) { grid-area: due; }
+    [class*="st-key-ticks-"] label p > :nth-child(2) { grid-area: iss; }
+    [class*="st-key-ticks-"] label p > :nth-child(3) { grid-area: isin; }
+    [class*="st-key-ticks-"] label p > :nth-child(4) { grid-area: acct; }
+    [class*="st-key-ticks-"] label p > :nth-child(5), [class*="st-key-ticks-"] label p > :nth-child(5) code { grid-area: st; text-align: right; }
+    [class*="st-key-ticks-"] label p > :nth-child(6) { grid-area: sub; }
+    [class*="st-key-ticks-"] label p > :nth-child(7) { grid-area: amt; }
+    [class*="st-key-tickhead-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p { display: block; }
+    [class*="st-key-tickhead-"] label p > code:not(:nth-child(8)) { display: none; }
+    [class*="st-key-tickfoot-"] [data-testid="stHorizontalBlock"] { flex-direction: column; align-items: stretch !important; gap: var(--s2) !important; }
+    [class*="st-key-tickfoot-"] [data-testid="stColumn"] { width: 100% !important; flex: none !important; min-width: 0 !important; }
+    [class*="st-key-tickhead-"] label p > :nth-child(8) { position: static; width: auto; height: auto; clip-path: none; }
+}
 
 /* 4.2.0: a refusal or a check, said beside the control it is about (it is in the notice rail as well). */
 .said {
     font-family: var(--sans); font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-secondary); text-wrap: pretty;
-    border-left: 2px solid var(--said, var(--line-strong)); padding: 0 0 0 var(--s3); margin: var(--s1) 0 var(--s3);
+    margin: var(--s1) 0 var(--s3);
 }
 .said b { color: var(--said); font-weight: 600; margin-right: var(--s1); }
 .said-danger { --said: var(--short); }
 .said-warning { --said: var(--caution); }
+.said-success { --said: var(--long); }
 
 /* 4.2.0: a primary button with nothing to act on reads as off, in both appearances. */
 html body [data-testid^="stBaseButton-primary"]:disabled {

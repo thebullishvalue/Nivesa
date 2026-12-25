@@ -30,8 +30,9 @@ from core.coupons import (GRACE_DAYS, after_tds, confirm_coupons, coupon_status,
 from core.formatting import fmt_inr
 from ui.components import (render_empty_state, render_kpi_strip, render_note, render_section_header,
                            render_sub_header, render_table_panel)
-from ui.notices import form_error, set_notification
+from ui.notices import form_error, say_here, set_notification
 from ui.pages._analytics import plural, remember, remembered
+from ui.pages._ticks import tick_table, tick_total
 
 
 def _label(r) -> str:
@@ -101,10 +102,6 @@ def _table(frame, cols, key, context, label="issuer") -> None:
                        col_format={c: f for c, _h, f in cols if f is not None})
 
 
-#: The open states, the most serious first, and how each group is named.
-_GROUPS = (("missing", "Not received"), ("late", f"Past {GRACE_DAYS} days"), ("due", f"Within {GRACE_DAYS} days"))
-
-
 def _round() -> int:
     """New boxes after every save, so no browser brings an old tick back."""
     return int(st.session_state.get("cpn_n", 0))
@@ -114,44 +111,28 @@ def _key(r) -> str:
     return f"cpn{_round()}-{r.bond_id}-{r.account}-{r.due_date}"
 
 
-def _set_all(master: str, keys: "list[str]") -> None:
-    for k in keys:
-        st.session_state[k] = st.session_state[master]
-
-
-def _follow(master: str, keys: "list[str]") -> None:
-    """A group's own box is ticked exactly when every coupon in it is."""
-    st.session_state[master] = all(st.session_state.get(k) for k in keys)
+def _stands(r) -> "str | tuple[str, str]":
+    if r.status == "missing":
+        return "Not received", "danger"
+    n = int(r.days_past)
+    ago = "Due today" if n == 0 else f"{plural(n, 'day')} ago"
+    return (ago, "warning") if r.status == "late" else ago
 
 
 @st.fragment
-def _tick_list(open_) -> None:
+def _tick_list(open_, who: str) -> None:
     """Each open coupon with a box, nothing ticked to begin with: only a statement shows that money came. A
-    fragment, so a tick redraws the list and its total and not the page. A line leads with the amount, the way
-    a line of a bank statement is matched, before and after TDS; the ISIN is on it because one issuer can pay
-    twice in a day."""
-    rows = open_.sort_values(["due_date", "issuer", "account", "isin"])
-    for s, name in _GROUPS:
-        g = rows[rows["status"] == s]
-        if g.empty:
-            continue
-        keys = [_key(r) for r in g.itertuples()]
-        st.markdown(f"**{name}** · {plural(len(g), 'coupon')} · {fmt_inr(g['amount'].sum())}")
-        master = f"cpn-all-{s}-{_round()}"
-        if len(g) > 1:
-            st.checkbox(f"Tick all {len(g)}, then untick any you do not see", key=master, on_change=_set_all,
-                        args=(master, keys))
-        for d, day in g.groupby("due_date", sort=True):
-            past = int(day["days_past"].iloc[0])
-            render_sub_header(f"{d:%d %b %Y} · {'today' if past == 0 else plural(past, 'day') + ' ago'} · "
-                              f"{fmt_inr(day['amount'].sum())}")
-            cols = st.columns(2, gap="small")
-            for i, r in enumerate(day.itertuples()):
-                with cols[i % 2]:
-                    st.checkbox(f"**{fmt_inr(r.amount)}** ({fmt_inr(after_tds(r.amount))} after TDS) · {r.issuer} · "
-                                f"{r.account} · {r.isin}", key=_key(r), on_change=_follow, args=(master, keys))
-    with st.container(key="cpn-bar"):
-        _act([r for r in rows.itertuples() if st.session_state.get(_key(r))])
+    fragment, so a tick redraws the table and its total and not the page. The last column is the figure a bank
+    statement shows; the ISIN is there because one issuer can pay twice in a day."""
+    rows = open_.assign(_o=open_["status"].map({"missing": 0, "late": 1, "due": 2})).sort_values(
+        ["_o", "due_date", "issuer", "account", "isin"]).drop(columns="_o")
+    gone = (rows["status"] == "missing").any()
+    tick_table("coupons", list(rows.itertuples()), turn=_round(), row_key=_key, actions=_act,
+               context=f"To confirm · {plural(len(rows), 'coupon')}{who} · {fmt_inr(rows['amount'].sum())} · "
+                       + ("not received, then oldest first" if gone else "oldest first"),
+               heads=("Due", "Issuer", "ISIN", "Acct", "Waiting", "Interest", "After TDS"),
+               cells=lambda r: (f"{r.due_date:%d %b %Y}", r.issuer, r.isin, r.account, _stands(r), fmt_inr(r.amount),
+                                fmt_inr(after_tds(r.amount))))
 
 
 def _act(hit: list) -> None:
@@ -161,13 +142,7 @@ def _act(hit: list) -> None:
     credit = tds = when = None
     said = st.session_state.pop("cpn_said", None)       # the rail under the command bar is out of sight from here
     if said:
-        st.markdown(f"**{said[0]}** · {said[1]}")
-    if not hit:
-        if not said:
-            render_note("Nothing ticked yet. Tick what your bank statement shows, then say what happened.")
-    else:
-        st.markdown(f"**{plural(len(hit), 'coupon')} ticked** · {fmt_inr(gross)} · "
-                    f"{fmt_inr(sum(after_tds(r.amount) for r in hit))} after TDS · {', '.join(accts)}")
+        say_here("success" if said[0] == "Saved" else "danger", *said)
     if len(hit) == 1 and st.checkbox("It came at a different amount, or note the day it came",
                                      key=f"more-{_key(hit[0])}"):
         r = hit[0]
@@ -184,13 +159,17 @@ def _act(hit: list) -> None:
             when = st.date_input("Credited On (optional)", format="DD/MM/YYYY", value=None, key=f"on-{_key(r)}",
                                  help="The day the money came, from the bank statement. Today's sign-off is recorded "
                                       "by itself.")
-    elif len(hit) > 1:
-        render_note("To note a different amount or the day the money came, tick that coupon alone.")
-    c1, c2, _c3 = st.columns([1.4, 1, 1.6], gap="small")
+    c0, c1, c2 = st.columns([2.6, 1.3, 0.9], gap="small", vertical_alignment="center")
+    with c0:
+        if hit:
+            tick_total(f"{plural(len(hit), 'coupon')} ticked", f"{fmt_inr(gross)} · {fmt_inr(sum(after_tds(r.amount) for r in hit))} "
+                       f"after TDS · {', '.join(accts)}")
+        else:
+            tick_total("Nothing ticked")
+    back = bool(hit) and all(r.status == "missing" for r in hit)
     with c1:
         yes = st.button(f"Confirm {plural(len(hit), 'coupon')} received" if hit else "Confirm received", type="primary",
                         disabled=not hit, key="cpn-yes", width="stretch")
-    back = bool(hit) and all(r.status == "missing" for r in hit)
     with c2:
         no = st.button("Put back to check" if back else "Did not come", disabled=not hit, key="cpn-no", width="stretch",
                        help="Not in the statement: the bond goes on the Watch List until the money comes.")
@@ -203,7 +182,7 @@ def _act(hit: list) -> None:
         early = [r for r in hit if r.status == "due"]
         if early:
             _refuse(f"{plural(len(early), 'ticked coupon')} fell due in the last {GRACE_DAYS} days and may still come. "
-                    "Untick what is under Within " + f"{GRACE_DAYS} days.")
+                    "Untick those first.")
         mark_missing([(r.bond_id, r.account, r.due_date) for r in hit])
         _saved(f"{plural(len(hit), 'coupon')} marked as not received: {fmt_inr(gross)}. "
                     f"{'It stays' if len(hit) == 1 else 'They stay'} at the top of this page and on the Watch List "
@@ -310,15 +289,15 @@ def render_coupons_page() -> None:
     ], max_cols=4, key="coupon-kpis")
 
     open_ = cs[cs["status"] != "received"]
-    render_section_header("To Confirm", "Tick, then say what happened. "
+    render_section_header("To Confirm", "Tick what the bank statement shows, or did not show, then say which. "
                           + ("Choose one account above to work beside its bank statement. " if acct == "All" and
                              open_["account"].nunique() > 1 else "")
-                          + "Your sign-off is dated today by itself; it is not the day the money came.",
+                          + "To note another amount or the day the money came, tick that coupon alone.",
                           icon="activity", accent="amber")
     if open_.empty:
         render_note(f"Every coupon that fell due is confirmed.{_next_coupon(acct, since)}")
     else:
-        _tick_list(open_)
+        _tick_list(open_, who)
     _received(done, unmatched_receipts(flt=acct), who)
     _tracking(since)
 

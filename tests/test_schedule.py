@@ -216,7 +216,7 @@ def test_rail_and_record_page_list_the_due_instalment_and_record_it(app_book, ap
     assert "Repayments due" not in md            # 4.0.1: that notice is under Today on the Overview only
     assert not at.exception
     assert next(b for b in at.button if b.label == "Record repayments").disabled      # 4.2.0: nothing ticked
-    next(c for c in at.checkbox if c.label.startswith("Tick all 2")).check().run()
+    next(c for c in at.checkbox if "`Tick all 2`" in c.label).check().run()
     next(b for b in at.button if b.label.startswith("Record 2 repayments")).click().run()
     assert not at.exception
     md = " ".join(m.value for m in at.markdown)

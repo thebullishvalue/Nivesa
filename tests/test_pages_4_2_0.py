@@ -146,9 +146,10 @@ def test_only_the_ticked_repayments_are_recorded(apptest):   # noqa: F811
     at = _page(apptest, "record-transaction")
     assert _by(at.button, "Record repayments").disabled
     next(c for c in at.checkbox if "HEMANG" in c.label).check().run()
-    next(b for b in at.button if b.label.startswith("Record 1 repayment ·")).click().run()
+    next(b for b in at.button if b.label == "Record 1 repayment").click().run()
     assert _repaid().account.tolist() == ["HEMANG"] and "1 repayment" in _md(at)
-    assert not any(c.value for c in at.checkbox if "MANTHAN" in c.label)
+    at = _page(apptest, "record-transaction")               # the other is still waiting, with nothing ticked
+    assert [c.value for c in at.checkbox if "MANTHAN" in c.label] == [False]
 
 
 def test_no_account_is_chosen_for_you(apptest):   # noqa: F811

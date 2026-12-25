@@ -20,6 +20,7 @@ from core import schedule as sch
 from core.formatting import fmt_inr
 from ui.components import render_note, render_sub_header, render_table_panel
 from ui.notices import form_error, form_warning, set_notification
+from ui.pages._ticks import tick_table, tick_total
 
 _EVERY = {"Monthly": 1, "Quarterly": 3, "Semi-Annual": 6, "Annual": 12}   # the coupon frequencies' words
 
@@ -143,43 +144,41 @@ def render_due_repayments() -> None:
     if due.empty:
         return
     render_sub_header("Scheduled repayments not recorded")
-    n_b = due["bond_id"].nunique()
-    render_note(f"{len(due)} instalment entr{'ies' if len(due) != 1 else 'y'} across {n_b} securit{'ies' if n_b != 1 else 'y'} "
-                f"({fmt_inr(due['amount'].sum())}) are past their scheduled date with no repayment recorded for an account "
-                f"that held the bond then. Tick what your bank statement shows, then record it. Amounts are principal only: "
-                f"the credit may include the last interest, after TDS.")
+    render_note("Past their scheduled date, with no repayment recorded for an account that held the bond then. Tick what "
+                "your bank statement shows. Amounts are principal only: the credit may include the last interest, after TDS.")
     # 4.2.0: a box for each, none ticked. One click had recorded every one of them, seen in the bank or not.
     n = int(st.session_state.get("due_n", 0))
     rows = list(due.sort_values(["due_date", "issuer", "account"]).itertuples())
+    today = date.today()
 
-    def key(r) -> str:
-        return f"due{n}-{r.bond_id}-{r.account}-{r.due_date}"
+    def ago(r) -> str:
+        k = (today - pd.to_datetime(r.due_date).date()).days
+        return "Due today" if k == 0 else f"{k} day{'s' if k != 1 else ''} ago"
 
-    def all_() -> None:
-        for r in rows:
-            st.session_state[key(r)] = st.session_state[f"due-all-{n}"]
+    def actions(hit: list) -> None:
+        c0, c1 = st.columns([3, 1], gap="small", vertical_alignment="center")
+        with c0:
+            if hit:
+                tick_total(f"{len(hit)} repayment{'s' if len(hit) != 1 else ''} ticked",
+                           f"{fmt_inr(sum(r.amount for r in hit))} · {', '.join(sorted({r.account for r in hit}))}")
+            else:
+                tick_total("Nothing ticked")
+        with c1:
+            go = st.button(f"Record {len(hit)} repayment{'s' if len(hit) != 1 else ''}" if hit else "Record repayments",
+                           type="primary", key="due_record", disabled=not hit, width="stretch")
+        if go:
+            ok, msg = sch.record_due(due.loc[[r.Index for r in hit]])
+            if ok:
+                st.session_state["due_n"] = n + 1
+                set_notification(f"Scheduled repayments: {msg}.", "success")
+                st.rerun()
+            form_error(f"Not recorded: {msg}.")
 
-    def follow() -> None:
-        st.session_state[f"due-all-{n}"] = all(st.session_state.get(key(r)) for r in rows)
-
-    if len(rows) > 1:
-        st.checkbox(f"Tick all {len(rows)}, then untick any you do not see", key=f"due-all-{n}", on_change=all_)
-    for d, day in due.groupby("due_date", sort=True):
-        render_sub_header(f"{pd.to_datetime(d):%d %b %Y} · {fmt_inr(day['amount'].sum())}")
-        cols = st.columns(2, gap="small")
-        for i, r in enumerate(day.sort_values(["issuer", "account"]).itertuples()):
-            with cols[i % 2]:
-                st.checkbox(f"**{fmt_inr(r.amount)}** ({r.units:,.0f} × {fmt_inr(r.principal_per_unit)}) · {r.issuer} · "
-                            f"{r.account} · {r.isin}", key=key(r), on_change=follow)
-    hit = [r for r in rows if st.session_state.get(key(r))]
-    go = st.button(f"Record {len(hit)} repayment{'s' if len(hit) != 1 else ''} · {fmt_inr(sum(r.amount for r in hit))}"
-                   if hit else "Record repayments", type="primary", key="due_record", disabled=not hit)
+    tick_table("repayments", rows, turn=n, actions=actions,
+               row_key=lambda r: f"due{n}-{r.bond_id}-{r.account}-{r.due_date}",
+               context=f"Repayments · {len(rows)} not recorded · {fmt_inr(due['amount'].sum())} · oldest first",
+               heads=("Due", "Issuer", "ISIN", "Acct", "Waiting", "Bonds × each", "Principal"),
+               cells=lambda r: (f"{pd.to_datetime(r.due_date):%d %b %Y}", r.issuer, r.isin, r.account, ago(r),
+                                f"{r.units:,.0f} × {fmt_inr(r.principal_per_unit)}", fmt_inr(r.amount)))
     render_note("Each is recorded on its scheduled date and at its scheduled amount. If yours came on another day or at "
                 "another amount, record it below instead.")
-    if go:
-        ok, msg = sch.record_due(due.loc[[r.Index for r in hit]])
-        if ok:
-            st.session_state["due_n"] = n + 1
-            set_notification(f"Scheduled repayments: {msg}.", "success")
-            st.rerun()
-        form_error(f"Not recorded: {msg}.")
