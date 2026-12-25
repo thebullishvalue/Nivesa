@@ -47,7 +47,6 @@ from ui.auth import open_notice, render_device_cookie, render_sign_in, render_si
 from ui.notices import drain_notifications, open_rail  # noqa: E402
 from ui.pages.page_audit import render_audit_page  # noqa: E402
 from ui.pages.page_add_security import render_add_security_page  # noqa: E402
-from ui.pages._analytics import plural  # noqa: E402
 from ui.pages.page_cashflows import render_cashflows_page  # noqa: E402
 from ui.pages.page_edit_security import render_edit_security_page  # noqa: E402
 from ui.pages.page_edit_transaction import render_edit_transaction_page  # noqa: E402
@@ -300,16 +299,10 @@ def _top_bar(ctx: dict, *, windowed: bool = False, overview: bool = False) -> No
     audit = [] if _AUDIT_OK else [{"kind": "danger", "title": "Audit off",
                                    "body": "The audit trail could not be switched on; changes are not being "
                                            "recorded. See the log."}]
-    # 4.0.0: a standing notice is read in full once, under Today on the Overview; every other page carries one
-    # line that leads there. What just happened (a save, a refusal, a failed upload) and a default show everywhere.
-    standing = list(ctx["notices"])
-    urgent = [n for n in standing if n["kind"] == "danger"]
+    # 4.0.1: a standing notice is read under Today on the Overview and nowhere else. What just happened (a save, a
+    # refusal, a failed upload) and a default show everywhere.
+    urgent = [n for n in ctx["notices"] if n["kind"] == "danger"]
     open_rail(drain_notifications() + storage.notices() + audit + open_notice() + ([] if overview else urgent))
-    rest = [n for n in standing if n["kind"] == "warning"]
-    if rest and not overview:
-        with st.container(key="attention"):
-            nav.link("overview", f"{plural(len(rest), 'thing')} to act on: " + " · ".join(n["title"] for n in rest),
-                     icon=":material/notifications:")
 
 
 def _safe_render(name: str, fn) -> None:

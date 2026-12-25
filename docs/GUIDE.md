@@ -54,7 +54,7 @@ One set of rules, applied on every page, so a reader learns the app once:
 11. **No dead ends (3.14.0).** An empty page says why and links to the page that fills it; a page that waits
     for the collector says so in one sentence, the same everywhere; a save says, in words, what was saved and
     links to where it now shows. A count reads "1 account", never "1 accounts".
-12. **A notice is read once,** under Today on the Overview; other pages carry one line.
+12. **A notice is read once,** under Today on the Overview, and on no other page.
 13. **A chart's unit fits its figures:** ₹ lakh for a book of lakhs, ₹ thousand below one lakh.
 
 ### The pages

@@ -51,8 +51,7 @@ def test_notices_are_read_in_full_on_the_overview_only(book, apptest):  # noqa: 
     _goto(at, "positions")
     md = _md(at)
     assert not any(n["title"] in md for n in acts)
-    lines = [e.proto.label for e in at.main.get("page_link")]
-    assert (len([x for x in lines if "to act on" in x]) == 1) is bool(acts)
+    assert not at.main.get("page_link")
 
 
 def test_an_empty_journal_is_not_a_change(book):  # noqa: F811

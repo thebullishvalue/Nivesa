@@ -175,7 +175,7 @@ _TO_BOOK = ("Matured, not redeemed", "Repayments due", "Coupons not confirmed")
 
 def _render_today(df) -> None:
     """4.0.0: what needs doing today, and the money due this week. The
-    standing notices are read here in full; every other page carries one line."""
+    standing notices are read here and on no other page."""
     from ui.book import coming_cashflows, shell_context
     items = list(shell_context()["notices"])
     w = watch_list(df)

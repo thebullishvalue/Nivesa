@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **Find a bond** and the page for each bond.
 - The buttons under a pick. The note under it says where a bond is added and a buy recorded.
 - The buttons beside the items under Today. Each item names the page where it is dealt with, where there is one.
+- The line with a bell on every other page. Standing notices are under Today only; a default, a refused entry and
+  a failed save still show everywhere.
 
 ## [4.0.0] — 2026-12-25
 
