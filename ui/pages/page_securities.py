@@ -16,6 +16,7 @@ import streamlit as st
 
 from core.formatting import fmt_inr, fmt_pct
 from core.views import securities_master
+from ui.pages._analytics import matches
 from ui.components import render_empty_state, render_note, render_section_header, render_table_panel
 
 #: The table's columns: (source column, header, formatter or None) — the 2.8.0 registry's ten columns.
@@ -34,7 +35,7 @@ _COLS = (
 )
 
 #: The CSV export: the same rows and columns at full precision, the coupon in percent to match its label.
-_EXPORT = {"issuer": "Issuer", "isin": "ISIN", "bond_type": "Type", "credit_rating": "Rating",
+_EXPORT = {"issuer": "Issuer", "isin": "ISIN", "bond_type": "Type", "grade_in_use": "Rating in Use", "credit_rating": "Rating Entered",
            "coupon_rate": "Coupon (%)", "face_value": "Face Value", "frequency": "Frequency",
            "maturity_date": "Maturity Date", "days": "Days to Maturity", "sector": "Sector", "listing": "Listing"}
 
@@ -71,11 +72,12 @@ def _filters(secs: pd.DataFrame) -> tuple[str, str, str]:
             type_opts = ['All'] + sorted(secs['bond_type'].dropna().unique().tolist())
             sm_type = st.selectbox("Bond Type", type_opts, key="sm_type", help="One bond type; All shows every one.")
         with f2:
-            rating_opts = ['All'] + sorted(secs['credit_rating'].dropna().unique().tolist())
-            sm_rating = st.selectbox("Credit Rating", rating_opts, key="sm_rating", help="The rating as entered with the bond.")
+            rating_opts = ['All'] + sorted(secs['grade_in_use'].dropna().unique().tolist())
+            sm_rating = st.selectbox("Rating in Use", rating_opts, key="sm_rating",
+                                     help="The rating every page uses: a hand override, else the live one, else as entered.")
         with f3:
-            sm_search = st.text_input("Search", key="sm_search", placeholder="Filter by issuer name…",
-                                      help="Part of an issuer name.")
+            sm_search = st.text_input("Search", key="sm_search", placeholder="An issuer name or an ISIN",
+                                      help="Part of an issuer name or of an ISIN.")
     return sm_type, sm_rating, sm_search
 
 
@@ -89,22 +91,31 @@ def render_securities_page() -> None:
                            go=(("add-security", "Add Security"),))
         return
 
+    from core.extras import rating_overrides
+    from core.intel import live_ratings
+    live, over = live_ratings(), rating_overrides()
+    secs = secs.assign(grade_in_use=[over[b]["grade"] if b in over else live[i]["grade"] if i in live else _text(r, "Unrated")
+                                     for b, i, r in zip(secs["bond_id"], secs["isin"], secs["credit_rating"])])
     render_section_header("Securities — Which Bonds Are Registered?", _answer(secs), icon="cube")
     sm_type, sm_rating, sm_search = _filters(secs)
-    filtered = securities_master(sm_type, sm_rating, sm_search)
+    # 4.2.0: the rating filtered on is the one in use (it had been the one entered, beside a column showing the other)
+    filtered = securities_master(sm_type)
+    use = dict(zip(secs["bond_id"], secs["grade_in_use"]))
+    filtered = filtered.assign(grade_in_use=[use.get(b) for b in filtered["bond_id"]])
+    if sm_rating != "All":
+        filtered = filtered[filtered["grade_in_use"] == sm_rating]
+    if sm_search.strip():
+        filtered = filtered[matches(filtered, sm_search)]
     if filtered.empty:
         render_empty_state("No securities match", "No security in the master matches these filters.",
-                           eyebrow="Securities", action_label="Clear the search, or set Bond Type and Credit "
-                                                             "Rating to All.")
+                           eyebrow="Securities", action_label="Clear the search, or set Bond Type and Rating "
+                                                             "in Use to All.")
         return
 
     view = filtered.copy()
     view["bond_type"] = view["bond_type"].map(lambda v: _text(v, "NCD"))
     view["credit_rating"] = view["credit_rating"].map(lambda v: _text(v, "Unrated"))
     # 3.12.0: the rating the book uses — a hand override, else the live one from the sources, else as entered.
-    from core.extras import rating_overrides
-    from core.intel import live_ratings
-    live, over = live_ratings(), rating_overrides()
     view["live_rating"] = [
         f"{over[b]['grade']} (override)" if b in over else
         (f"{live[i]['grade']} ({live[i]['agency']})" if i in live else "as entered")

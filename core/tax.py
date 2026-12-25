@@ -53,9 +53,10 @@ def fy_choices() -> "list[int]":
 
 # ── interest ─────────────────────────────────────────────────────────────────
 def interest_rows(start: int, df: "pd.DataFrame | None" = None) -> pd.DataFrame:
-    """Every coupon in the year: date, account, issuer, isin, amount, basis (confirmed · computed ·
-    projected)."""
+    """Every coupon in the year: date, account, issuer, isin, amount, basis (confirmed · computed · not received ·
+    projected). A coupon marked as not received still counts, as interest due in the year."""
     from core.coupons import coupon_receipts, match_records
+    from core.extras import coupon_misses
     from core.views import cashflow_projection, past_cashflows
     lo, hi = fy_bounds(start)
     today = date.today()
@@ -70,11 +71,12 @@ def interest_rows(start: int, df: "pd.DataFrame | None" = None) -> pd.DataFrame:
             # 4.1.0: a confirmation follows its coupon when a corrected term moves the date
             keys = [(ids.get(i), a, pd.to_datetime(d).date()) for i, a, d in zip(pc["isin"], pc["account"], pc["date"])]
             got = {} if rc.empty else {k: float(rc["amount"].iloc[n]) for k, n in match_records(keys, rc).items()}
+            missed = set(match_records(keys, coupon_misses()))
             for _, r in pc.iterrows():
                 k = (ids.get(r["isin"]), r["account"], pd.to_datetime(r["date"]).date())
                 rows.append({"date": pd.to_datetime(r["date"]).date(), "account": r["account"], "issuer": r["issuer"],
                              "isin": r["isin"], "amount": float(got.get(k, r["coupon"])),
-                             "basis": "confirmed" if k in got else "computed"})
+                             "basis": "confirmed" if k in got else "not received" if k in missed else "computed"})
     if hi > today:
         if df is None:
             from core.book import get_positions_dataframe
@@ -222,12 +224,13 @@ def fy_summary(start: int, df: "pd.DataFrame | None" = None) -> "dict[str, pd.Da
         rest = i.loc[i["basis"] == "projected", "amount"].sum()
         rows.append({"account": a, "interest_to_date": got, "interest_to_come": rest, "interest": got + rest,
                      "tds": (got + rest) * TDS_RATE, "after_tds": (got + rest) * (1 - TDS_RATE),
+                     "not_received": i.loc[i["basis"] == "not received", "amount"].sum(),
                      "accrued_paid": ac.loc[ac["account"] == a, "accrued"].sum(),
                      "short_term": e.loc[e["term"] == "Short-term", "gain"].sum(),
                      "long_term": e.loc[e["term"] == "Long-term", "gain"].sum(),
                      "unlisted": e.loc[e["term"] == "Unlisted", "gain"].sum()})
     by = pd.DataFrame(rows, columns=["account", "interest_to_date", "interest_to_come", "interest", "tds",
-                                     "after_tds", "accrued_paid", "short_term", "long_term", "unlisted"])
+                                     "after_tds", "not_received", "accrued_paid", "short_term", "long_term", "unlisted"])
     per_sec = (it.groupby(["account", "issuer", "isin"]).agg(amount=("amount", "sum"), coupons=("amount", "count"),
                                                              projected=("basis", lambda s: (s == "projected").sum()))
                .reset_index().sort_values(["account", "amount"], ascending=[True, False])) if not it.empty else \

@@ -195,6 +195,23 @@ def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> 
     return out.sort_values(["date", "isin", "kind"]).reset_index(drop=True)
 
 
+def statement_owner(rows: pd.DataFrame, account: str) -> "str | None":
+    """Another account this file fits better than ``account`` (4.2.0), or None: each past or present holding of an
+    ISIN at the units the file names counts one. A statement filed under the wrong account would confirm that
+    account's coupons on somebody else's payments."""
+    lots = db_query("SELECT s.isin, t.account, t.units, t.trade_date FROM transactions t JOIN securities s USING (bond_id) "
+                    "WHERE t.transaction_type IN ('Buy','Sell')")
+    if lots.empty or rows.empty:
+        return None
+    lots["trade_date"] = pd.to_datetime(lots["trade_date"]).dt.date
+    today = date.today()
+    named = {(r.isin, min(r.date, today), float(r.units)) for r in rows.itertuples() if r.units}
+    score = {a: sum(abs(g.loc[(g["isin"] == i) & (g["trade_date"] <= d), "units"].sum() - u) < 1e-6 for i, d, u in named)
+             for a, g in lots.groupby("account")}
+    best = max(score, key=score.get)
+    return best if score[best] > score.get(account, 0) else None
+
+
 def statement_schedules(rec: pd.DataFrame, today: "date | None" = None) -> "dict[str, list[tuple[date, float]]]":
     """For each bond whose future repayments differ from its schedule: the schedule the statement implies —
     instalments already past kept from the current schedule, the future ones per bond from the statement."""

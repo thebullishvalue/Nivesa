@@ -565,8 +565,31 @@ def test_write_path_matches_the_original(case, tmp_path, monkeypatch):
             o_out["check"] = []
         assert n_out == o_out, (where, "what the user is told differs", o_out, n_out)
         assert n_db.keys() == o_db.keys(), (where, sorted(n_db.keys() ^ o_db.keys()))
+        if case.name == "edit-repayment-move-date":
+            # 4.2.0: another account's share stays on the old day, so this is one instalment on two days: the face
+            # steps down once. The original stepped it down a second time, which is what is put right here.
+            _one_step_not_two(o_db, n_db, where)
+            continue
         for t in o_db:
             assert n_db[t] == o_db[t], (where, f"table {t} differs from the original's")
+
+
+def _one_step_not_two(o_db: dict, n_db: dict, where: str) -> None:
+    """The two books differ only in who owns the step and in that bond's face, by one instalment."""
+    for t in o_db:
+        if t not in ("securities", "transactions"):
+            assert n_db[t] == o_db[t], (where, t)
+    (cols, o_rows), (_c, n_rows) = o_db["transactions"], n_db["transactions"]
+    own, price, bond = (cols.index(c) for c in ("owns_face_adj", "price", "bond_id"))
+    differ = [(o, n) for o, n in zip(o_rows, n_rows) if o != n]
+    assert len(o_rows) == len(n_rows) and len(differ) == 1, (where, differ)
+    o, n = differ[0]
+    assert (o[own], n[own]) == (1, 0) and [x for i, x in enumerate(o) if i != own] == [x for i, x in enumerate(n) if i != own]
+    (cols, o_secs), (_c, n_secs) = o_db["securities"], n_db["securities"]
+    face, sid = cols.index("face_value"), cols.index("bond_id")
+    for a, b in zip(o_secs, n_secs):
+        want = a[face] + (o[price] if a[sid] == o[bond] else 0)
+        assert abs(b[face] - want) < 1e-9 and a[:face] == b[:face], (where, a, b)
 
 
 # ── the ledger's exports ─────────────────────────────────────────────────────

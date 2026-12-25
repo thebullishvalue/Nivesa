@@ -3669,3 +3669,18 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
 @media (max-width: 819px) { [data-testid="stLayoutWrapper"]:has(> .st-key-cpn-bar) { position: static; } }
 /* A button that cannot be pressed yet does not look ready. */
 .st-key-cpn-bar button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* 4.2.0: a refusal or a check, said beside the control it is about (it is in the notice rail as well). */
+.said {
+    font-family: var(--sans); font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-secondary); text-wrap: pretty;
+    border-left: 2px solid var(--said, var(--line-strong)); padding: 0 0 0 var(--s3); margin: var(--s1) 0 var(--s3);
+}
+.said b { color: var(--said); font-weight: 600; margin-right: var(--s1); }
+.said-danger { --said: var(--short); }
+.said-warning { --said: var(--caution); }
+
+/* 4.2.0: a primary button with nothing to act on reads as off, in both appearances. */
+html body [data-testid^="stBaseButton-primary"]:disabled {
+    background: var(--surface-1) !important; border-color: var(--line) !important; cursor: not-allowed;
+}
+html body [data-testid^="stBaseButton-primary"]:disabled p { color: var(--ink-tertiary) !important; }

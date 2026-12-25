@@ -215,8 +215,9 @@ def test_rail_and_record_page_list_the_due_instalment_and_record_it(app_book, ap
     assert "Scheduled repayments not recorded" in md
     assert "Repayments due" not in md            # 4.0.1: that notice is under Today on the Overview only
     assert not at.exception
-    btn = next(b for b in at.button if b.label == "Record repayments")
-    btn.click().run()
+    assert next(b for b in at.button if b.label == "Record repayments").disabled      # 4.2.0: nothing ticked
+    next(c for c in at.checkbox if c.label.startswith("Tick all 2")).check().run()
+    next(b for b in at.button if b.label.startswith("Record 2 repayments")).click().run()
     assert not at.exception
     md = " ".join(m.value for m in at.markdown)
     assert "2 repayments recorded" in md and "Scheduled repayments not recorded" not in md
@@ -345,7 +346,7 @@ def test_record_repayment_shows_what_is_scheduled(app_book, apptest):
     next(s for s in at.selectbox if s.label == "Account").select("MANTHAN").run()
     next(d for d in at.date_input if d.label == "Date").set_value(D(2026, 9, 12)).run()
     md = " ".join(m.value for m in at.markdown)
-    assert "Scheduled 10 Sep 2026: ₹100.00 per bond · ₹1,000.00 for 10 bonds in MANTHAN" in md
+    assert "Expected ₹1,000.00: ₹100.00 per bond, scheduled for 10 Sep 2026" in md
 
 
 def test_a_bond_repaid_in_full_leaves_the_book(book):

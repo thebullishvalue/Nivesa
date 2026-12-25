@@ -204,7 +204,9 @@ def render_cashflows_page() -> None:
                               accent="cyan")
         return
     n_cpn, n_prin, n_tot = cashflow_totals(n12) if not n12.empty else (0.0, 0.0, 0.0)
-    p_tot = float(past["total"].sum()) if not past.empty else 0.0
+    p_tot = float(past["total"].sum() - past.loc[past["missing"], "coupon"].sum()) if not past.empty else 0.0
+    if not past.empty:
+        past = past.assign(type=[f"{_TYPE.get(t, t)}, not received" if m else t for t, m in zip(past["type"], past["missing"])])
     render_section_header(
         "Near-term Cashflows",
         f"Every payment due in the next twelve months, soonest first: {fmt_inr_short(n_tot)} — "
@@ -219,7 +221,8 @@ def render_cashflows_page() -> None:
         past_rows=len(past),
         today_label=f"Today · {date.today():%d %b %Y} · received above, due below",
         footer=html.escape("Above today: principal as recorded; coupons worked out from what each account held on "
-                           "each date (interest is not recorded), ex-interest when bought within 15 days of a coupon."),
+                           "each date (interest is not recorded), ex-interest when bought within 15 days of a coupon. One marked as not "
+                           "received under Coupons is listed and left out of the total."),
         label_col="date",
         col_labels={"date": "Date", "issuer": "Issuer", "isin": "ISIN", "account": "Acct", "type": "Type", "coupon": "Coupon",
                     "principal": "Principal", "total": "Total"},

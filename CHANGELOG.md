@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.2.0] — 2026-12-25
+
+Every page read the way Coupons was in 4.1.0: what each control seems to say, what it does, and where the value ends up.
+
+### Fixed — principal repayments
+- One instalment credited to two accounts on different days lowered the face per bond twice. It now does so once, and
+  deleting or moving either entry keeps it right.
+- A repayment entered after a later sale was divided by the bonds left, not by those held on its date.
+- The same repayment could be saved twice. The same day is refused; within 20 days it asks.
+- A bank credit with interest in it was taken as principal. The expected principal is shown, and another amount asks.
+
+### Changed — entering things
+- A refusal or a check is said beside the button or field it is about, on every form, as well as at the top of the page.
+- **Scheduled repayments not recorded**: a box for each, none ticked. One click had recorded them all.
+- **Record Transaction** no longer picks the first account for you, and reads back what is about to be saved.
+- **Add Security** no longer saves today as the maturity or 0% as the coupon when they were left alone, and spells an
+  issuer as the book already does.
+- **Edit Security**: a renamed issuer keeps its group, and the rename can cover its other bonds. The Credit Rating field
+  says when it is not the one in use.
+- **Import Statement** warns when the file fits another account, and asks per bond before replacing a schedule, which
+  applies to every account holding it.
+
+### Changed — reading things
+- **Ratings** and the **Watch List** flag a rating fixed by hand that an agency has since changed. The override still wins.
+- A coupon marked as not received is no longer in "Received to date" on Positions or in Cashflows' total. The **Tax
+  Report** still counts it, and says how much that is.
+- **Ledger** and **Securities** search takes an ISIN too; a bracket in the search stopped the Securities page. Securities
+  filters by the rating in use.
+
+### Fixed — policy numbers
+- Changing one entry of a table (one rating's limit) dropped all the others.
+- Numbers that cannot work, such as a lowest price above the highest, are refused. Back to POLICY.md asks first.
+- **Pick**: the amount asked for is face value, and now says so.
+
 ## [4.1.0] — 2026-12-25
 
 ### Changed — Coupons: tick, then say what happened

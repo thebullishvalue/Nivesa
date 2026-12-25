@@ -17,13 +17,13 @@ import pandas as pd
 import streamlit as st
 
 from core.config import ACCOUNTS, TRANSACTION_TYPES
-from core.db import (_connect, claim_repayment_step, db_query, face_claimed, release_face_adjustment,
+from core.db import (_connect, claim_repayment_step, db_query, face_claimed, release_repayment_step,
                      validate_ledger)
 from core.formatting import fmt_inr
 from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from core.extras import delete_trade_detail, save_trade_detail, trade_detail
-from core.schedule import pending_instalments, restore_face_steps
+from core.schedule import pending_instalments, restore_face_steps, units_on
 from ui.pages._forms import (_safe_index, deal_problem, render_deal_fields, render_no_transactions, render_terms,
                              security_terms)
 
@@ -117,7 +117,8 @@ def render_edit_transaction_page():
             else:
                 u = 0
                 p = 0.0
-                a = st.number_input("Amount", min_value=0.0, format="%.2f", value=float(txn['amount']))
+                a = st.number_input("Amount", min_value=0.0, format="%.2f", value=float(txn['amount']),
+                                    help="For a repayment, the principal only: leave out any interest in the same bank credit.")
 
         deal = render_deal_fields(trade_detail(tid), settle_date=td) if orig_type == "Buy" else {}
         notes = st.text_area("Notes", value=txn['notes'] or '')
@@ -187,14 +188,8 @@ def render_edit_transaction_page():
                 elif tt == 'Principal_Repayment':
                     final_amount = a
                     final_units = 0.0
-                    held = db_query(
-                        "SELECT SUM(units) as total FROM transactions "
-                        "WHERE bond_id=? AND account=? AND transaction_id!=? AND transaction_type IN ('Buy', 'Sell')",
-                        (bond_id, acct, tid),
-                    )
-                    raw = held['total'].iloc[0] if not held.empty else 0
-                    current_units = float(raw) if pd.notna(raw) else 0.0
-                    
+                    current_units = units_on(bond_id, acct, td)        # 4.2.0: held on its date, not today
+
                     # 4. Repayment cap check
                     # face_value = current outstanding face per unit; max
                     # repayable is units*face_value (see record-transaction path).
@@ -202,7 +197,7 @@ def render_edit_transaction_page():
                     # this row's own, if it currently owns one (face_value
                     # already reflects it), and any other owner in the group this
                     # row is moving TO.
-                    face_before = sc['face_value'] + face_claimed(bond_id, td.isoformat(), exclude_tid=tid)
+                    face_before = sc['face_value'] + face_claimed(bond_id, td.isoformat(), exclude_tid=tid, account=acct)
                     if int(txn['owns_face_adj']) == 1:
                         face_before += float(txn['price'])
                     outstanding_face = current_units * face_before
@@ -244,7 +239,7 @@ def render_edit_transaction_page():
                                     )
                             else:
                                 if was_owner:
-                                    release_face_adjustment(c, bond_id, old_date, tid, float(txn['price']))
+                                    release_repayment_step(c, bond_id, old_date, tid, float(txn['price']))
                                 claim_repayment_step(c, bond_id, td.isoformat(), tid, final_price)
 
                         if orig_type == "Buy":
@@ -281,7 +276,7 @@ def render_edit_transaction_page():
                     # exists) BEFORE deleting the row, since the promotion
                     # query needs to see the sibling rows still in the table.
                     if orig_type == 'Principal_Repayment' and int(txn['owns_face_adj']) == 1:
-                        release_face_adjustment(c, bond_id, txn['trade_date'], tid, float(txn['price']))
+                        release_repayment_step(c, bond_id, txn['trade_date'], tid, float(txn['price']))
 
                     delete_trade_detail(c, tid)
                     c.execute("DELETE FROM transactions WHERE transaction_id=?", (tid,))

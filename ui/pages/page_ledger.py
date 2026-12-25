@@ -28,7 +28,7 @@ import streamlit as st
 from core.config import ACCOUNTS, TRANSACTION_TYPES
 from core.formatting import fmt_inr
 from core.views import ledger_page, ledger_tab
-from ui.pages._analytics import remember, remembered
+from ui.pages._analytics import matches, remember, remembered
 from ui.components import (WINDOWS, esc, panel, render_empty_state, render_note, render_section_header,
                            render_table_panel, window_cutoff)
 
@@ -118,8 +118,8 @@ def _filters() -> tuple[str, str, str]:
             typ = st.selectbox("Type", ['All'] + TRANSACTION_TYPES, key="lt", format_func=_type_label,
                                help="One kind of entry: buys, sales or repayments.")
         with f3:
-            search = st.text_input("Search", key="ls", placeholder="Filter by issuer name…",
-                                   help="Part of an issuer name.")
+            search = st.text_input("Search", key="ls", placeholder="An issuer name or an ISIN",
+                                   help="Part of an issuer name or of an ISIN.")
     return acct, typ, search
 
 
@@ -136,7 +136,9 @@ def render_ledger_page() -> None:
     render_section_header("Ledger — What Has Been Recorded?", _answer(full), icon="database", accent="cyan")
     acct, typ, search = _filters()
     filtered = bool(acct != 'All' or typ != 'All' or search)
-    led = ledger_page(acct, typ, search)
+    led = ledger_page(acct, typ)
+    if search.strip():                      # 4.2.0: an ISIN finds its entries too, as on Edit Transaction
+        led = led[matches(led, search)].reset_index(drop=True)
 
     tf = st.session_state.get("tf_selected")
     tf = tf if tf in WINDOWS else "6M"

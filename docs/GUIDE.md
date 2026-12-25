@@ -71,13 +71,13 @@ One set of rules, applied on every page, so a reader learns the app once:
 | | **Market Value** | What would the book fetch? Each position at the newest platform price. |
 | | **Tax Report** | Interest, TDS and gains by financial year. |
 | Watch | **Watch List** | What needs attention? Every bond meeting a watch reason — from the book and from the sources — what changed, and whether each source answered. |
-| | **Ratings** | What is each bond rated today? The rating in use, where it comes from, and an override. |
+| | **Ratings** | What is each bond rated today? The rating in use, where it comes from, and an override, flagged once an agency changes its rating after it. |
 | | **Issuer Health** | Are the issuers still sound? Each held issuer's SMEST report against the policy's checks. |
 | | **Terms Check** | Does the ledger match the sources? Coupon, maturity and frequency against NSDL, the interest day against SMEST; each difference, for review. |
 | Invest | **Pick** | With ₹X for an account, what to buy under the policy, and the book before and after. |
 | | **Candidates** | What could we buy today? Every monthly SMEST offer against every check. |
 | | **Policy Monitor** | Is the book within policy? Every limit and target, and the policy's numbers. |
-| Operations | **Record Transaction** | A buy, sale or principal repayment, with the day's SMEST offer for reference. |
+| Operations | **Record Transaction** | A buy, sale or principal repayment, with the day's SMEST offer for reference; scheduled repayments to tick off against the bank statement. |
 | | **Add Security** | A new bond, filled from its ISIN (SMEST) and checked by hand. |
 | | **Import Statement** | A platform's cashflow statement, checked against the book before it is applied. |
 | | **Coupons** | Did the interest arrive? Tick coupons against the bank statement, then say what happened: received, or did not come. Your sign-off and the day the money came are kept apart, and so are the interest before tax and the bank credit. |
@@ -148,8 +148,9 @@ included.
 With a schedule, the bond's projected principal, yield to cost and duration follow it; without one, the
 principal is projected at maturity (or on the pattern of repayments already recorded). An instalment
 whose date has passed with no repayment recorded (within 20 days) for an account that held the bond
-then is shown in the notice rail and on **Record Transaction**, where one button records them all —
-each through the same face step-down and balance check as the form.
+then is shown in the notice rail and on **Record Transaction**, to be ticked against the bank statement and
+recorded, each through the same face step-down and balance check as the form. One instalment credited to
+several accounts within 20 days steps the face down once.
 
 ### `audit_log` — Append-only Change Record
 Written by triggers on the three tables above; UPDATE and DELETE on it are refused.

@@ -232,6 +232,17 @@ def set_issuer_group(issuer: str, group: "str | None") -> None:
                          "DO UPDATE SET group_name=excluded.group_name", (issuer, group.strip()))
 
 
+def carry_issuer_group(conn, old: str, new: str) -> None:
+    """A renamed issuer keeps its group (4.2.0), inside the caller's transaction. The old name's row goes once no bond
+    is left under it; a group the new name already has stays."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='issuer_groups'").fetchone():
+        return
+    conn.execute("INSERT INTO issuer_groups (issuer, group_name) SELECT ?, group_name FROM issuer_groups WHERE issuer=? "
+                 "ON CONFLICT (issuer) DO NOTHING", (new, old))
+    conn.execute("DELETE FROM issuer_groups WHERE issuer=? AND NOT EXISTS (SELECT 1 FROM securities WHERE issuer=?)",
+                 (old, old))
+
+
 def group_of(issuer: str, groups: "dict[str, str] | None" = None) -> str:
     """The issuer's group, or the issuer itself when it stands alone."""
     groups = issuer_groups() if groups is None else groups

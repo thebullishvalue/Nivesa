@@ -50,3 +50,11 @@ def scope_of(acct: str) -> str:
 
 def plural(n: int, word: str, many: str | None = None) -> str:
     return f"{n:,} {word if n == 1 else (many or word + 's')}"
+
+
+def matches(df, text: str):
+    """Which rows' issuer or ISIN contain ``text`` as typed (4.2.0). The Securities search read it as a pattern, so an
+    opening bracket, as in "(India)", stopped the page."""
+    q = " ".join(text.split()).casefold()
+    return (df["issuer"].astype(str).str.casefold().str.contains(q, regex=False)
+            | df["isin"].astype(str).str.casefold().str.contains(q, regex=False))

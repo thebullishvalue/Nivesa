@@ -222,11 +222,17 @@ def _settings(p: dict) -> None:
                      placeholder='{"issuer_limit": {"BBB-": 3}}', key="policy-settings-text",
                      help="The policy's tables (issuer_limit, haircut, account_issuer, account_group, buckets, "
                           "weights, agencies) as JSON. The table above lists every one in use.")
+        custom = json.loads(setting("policy") or "{}")
+        sure = bool(custom) and st.checkbox(f"Drop the {plural(len(custom), 'changed number')} and go back to POLICY.md",
+                                            key="policy-reset-sure")
         # One row, side by side (as the Ledger's exports): in [1, 4] columns the form grid evened the tracks and
         # set the second button at the form's middle, apart from Save.
         with st.container(key="policy-actions", horizontal=True, gap="small"):
             go = st.form_submit_button("Save", type="primary")
             reset = st.form_submit_button("Back to POLICY.md")
+    if reset and custom and not sure:                 # 4.2.0: one click had dropped every change
+        form_error("Tick the box above the buttons first, then press Back to POLICY.md.")
+        st.stop()
     if reset:
         set_setting("policy", None)
         for _s, items in _NUMBERS:
@@ -280,6 +286,8 @@ def save_policy_numbers(text: str) -> "str | None":
             return f"{k} must be a number."
         if isinstance(dv, (dict, list, str)) and not isinstance(v, type(dv)):
             return f"{k} must be a {type(dv).__name__}."
+    if problem := policy.params_problem(d):
+        return problem + "."
     set_setting("policy", json.dumps(d))
     return None
 
@@ -389,7 +397,8 @@ def render_pick_page() -> None:
         render_section_header(title, icon="crosshair", accent="amber")
         render_no_positions("Pick")
         return
-    render_section_header(title, "Give an amount for one or more accounts. The policy tests every set of today's "
+    render_section_header(title, "Give the face value to buy for one or more accounts. It is not the cash: the bonds may cost more or less than "
+                          "their face, and the accrued interest is paid on top. The policy tests every set of today's "
                           "passing offers and chooses, in its own order: every rule kept, the fewest bends of the "
                           "return and credit targets, then the highest return, then the book's health and the "
                           "maturity ladder.", icon="crosshair", accent="amber")
@@ -402,7 +411,7 @@ def render_pick_page() -> None:
         cols = st.columns(len(accounts))
         for col, a in zip(cols, accounts):
             with col:
-                st.number_input(f"{a} (₹ lakh)", min_value=0.0, max_value=500.0, step=float(p["step"]), value=0.0,
+                st.number_input(f"{a} (₹ lakh of face)", min_value=0.0, max_value=500.0, step=float(p["step"]), value=0.0,
                                 key=f"pick-amt-{a}",
                                 help=f"Face value to buy for {a}, in steps of ₹{p['step']:g} lakh; 0 leaves the "
                                      "account out.")
@@ -479,7 +488,7 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
          "subtext": f"floor {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}%",
          "color_class": "success" if floor_ok else "danger"},
         {"label": "Pick ELY", "value": fmt_points(e.ely), "subtext": "yield less rating haircut", "color_class": "info"},
-        {"label": "Cost", "value": fmt_inr_short(cost), "subtext": f"{fmt_inr(cost)} clean, before accrued",
+        {"label": "Cost", "value": fmt_inr_short(cost), "subtext": f"for {fmt_inr_short(r.amount)} of face, plus accrued interest",
          "color_class": "neutral"},
         {"label": "Bends", "value": str(nb), "subtext": "targets missed by more than their band",
          "color_class": "warning" if nb else "success"},

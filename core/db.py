@@ -204,7 +204,13 @@ def claim_repayment_step(c, bond_id, trade_date, tid, price):
     An instalment paid while no account held the bond stepped the face down by itself
     (core.schedule face_steps). A repayment recorded near it shows an account did hold the bond: unless
     another repayment already owns the (bond, date) step, the instalment's step is undone and this
-    repayment claims the step-down in its place — the face goes down once, not twice."""
+    repayment claims the step-down in its place — the face goes down once, not twice.
+
+    4.2.0: nor twice when two accounts are credited for one instalment on different days: the later entry
+    joins the step the first one made (``_step_to_join``)."""
+    if _step_to_join(c, bond_id, trade_date, tid) is not None:
+        c.execute("UPDATE transactions SET owns_face_adj=0 WHERE transaction_id=?", (tid,))
+        return
     owner = c.execute(
         "SELECT 1 FROM transactions WHERE bond_id=? AND trade_date=? AND "
         "transaction_type='Principal_Repayment' AND owns_face_adj=1 AND transaction_id!=?",
@@ -218,10 +224,58 @@ def claim_repayment_step(c, bond_id, trade_date, tid, price):
     claim_face_adjustment(c, bond_id, trade_date, tid, price)
 
 
-def face_claimed(bond_id, trade_date, exclude_tid=None):
+def _step_to_join(c, bond_id, trade_date, tid=None, account=None):
+    """``(trade_date, per unit)`` of the step-down another account's repayment already made for the instalment
+    this one is a share of, when it is dated on another day (within _STEP_DAYS); else None. An account that has
+    already recorded as many repayments around that date as there are steps is recording a new instalment."""
+    if account is None:
+        r = c.execute("SELECT account FROM transactions WHERE transaction_id=?", (tid,)).fetchone()
+        if r is None:
+            return None
+        account = r[0]
+    near = c.execute(
+        "SELECT account, trade_date, price, owns_face_adj FROM transactions WHERE bond_id=? AND "
+        "transaction_type='Principal_Repayment' AND transaction_id IS NOT ? AND "
+        "ABS(julianday(trade_date) - julianday(?)) <= ? ORDER BY ABS(julianday(trade_date) - julianday(?))",
+        (bond_id, tid, trade_date, _STEP_DAYS, trade_date)).fetchall()
+    if any(own and d[:10] == str(trade_date)[:10] for _a, d, _p, own in near):
+        return None                                   # one on the day itself: the (bond, date) rule holds
+    steps = [(d, p) for a, d, p, own in near if own]
+    others = [(d, p) for a, d, p, own in near if own and a != account]
+    mine = sum(a == account for a, *_ in near)
+    return others[0] if others and mine < len(steps) else None
+
+
+def release_repayment_step(c, bond_id, trade_date, tid, price):
+    """``release_face_adjustment``, and when no repayment of the same day takes the step over, the nearest one
+    that had joined it from another day does (4.2.0)."""
+    release_face_adjustment(c, bond_id, trade_date, tid, price)
+    day = str(trade_date)[:10]
+    if c.execute("SELECT 1 FROM transactions WHERE bond_id=? AND trade_date=? AND owns_face_adj=1 AND transaction_id!=? "
+                 "AND transaction_type='Principal_Repayment'", (bond_id, trade_date, tid)).fetchone():
+        return
+    for f_tid, f_day, f_price in c.execute(
+            "SELECT transaction_id, trade_date, price FROM transactions WHERE bond_id=? AND owns_face_adj=0 AND "
+            "transaction_type='Principal_Repayment' AND transaction_id!=? AND ABS(julianday(trade_date) - julianday(?)) <= ? "
+            "ORDER BY ABS(julianday(trade_date) - julianday(?)), trade_date", (bond_id, tid, day, _STEP_DAYS, day)).fetchall():
+        if c.execute("SELECT 1 FROM transactions WHERE bond_id=? AND owns_face_adj=1 AND transaction_id!=? AND "
+                     "transaction_type='Principal_Repayment' AND ABS(julianday(trade_date) - julianday(?)) <= ?",
+                     (bond_id, tid, f_day, _STEP_DAYS)).fetchone():
+            continue                                  # it still has a step to belong to
+        c.execute("UPDATE securities SET face_value = face_value - ? WHERE bond_id=?", (f_price, bond_id))
+        c.execute("UPDATE transactions SET owns_face_adj=1 WHERE transaction_id=?", (f_tid,))
+        return
+
+
+def face_claimed(bond_id, trade_date, exclude_tid=None, account=None):
     """``face_step_claimed``, or failing that the step an unheld instalment made near ``trade_date``
     (3.9.0): the face a repayment there is measured against had that step added back."""
     got = face_step_claimed(bond_id, trade_date, exclude_tid)
+    if got == 0.0 and account is not None:
+        with closing(_connect()) as conn:
+            joined = _step_to_join(conn, bond_id, str(trade_date)[:10], exclude_tid, account)
+        if joined is not None:
+            return float(joined[1])
     if got == 0.0:
         with closing(_connect()) as conn:
             step = _face_step_near(conn, bond_id, str(trade_date)[:10])

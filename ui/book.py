@@ -151,11 +151,27 @@ def coming_cashflows(acct: str = "All") -> tuple:
 
 @st.cache_data(show_spinner=False, max_entries=24)
 def _paid(sig: tuple, acct: str, days: int):  # noqa: ARG001 — the cache key
-    return views.past_cashflows(acct, days=days)
+    from core.coupons import coupon_receipts, match_records
+    from core.extras import coupon_misses
+    pc = views.past_cashflows(acct, days=days)
+    ms = coupon_misses()
+    if pc.empty or ms.empty:
+        return pc.assign(missing=False)
+    ids = dict(core_ids())
+    keys = [(ids.get(i), a, pd.Timestamp(d).date()) for i, a, d in zip(pc["isin"], pc["account"], pc["date"])]
+    due = [k for k, c in zip(keys, pc["coupon"]) if c > 0.005]
+    gone = set(match_records(due, ms)) - set(match_records(due, coupon_receipts()))
+    return pc.assign(missing=[k in gone for k in keys])
+
+
+def core_ids() -> "list[tuple[str, str]]":
+    s = _db.db_query("SELECT isin, bond_id FROM securities")
+    return list(s.itertuples(index=False, name=None))
 
 
 def paid_cashflows(acct: str = "All", days: int = 36500):
-    """``core.views.past_cashflows``, once per book state, account and span (4.0.0)."""
+    """``core.views.past_cashflows``, once per book state, account and span (4.0.0). ``missing`` marks a coupon the
+    user looked for and did not find (4.2.0): it was due, so it is listed, and it is not money received."""
     return _paid(_signature(), acct, days)
 
 

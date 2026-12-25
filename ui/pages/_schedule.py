@@ -5,8 +5,8 @@ Nivesa — the redemption schedule in the Operations pages.
     when, per bond — with what has been paid, what is due and not recorded, and what is to come; entered
     as lines (``date, ₹ per bond``) or filled as N equal instalments, checked against the bond's terms.
   · ``render_due_repayments`` (Record Transaction): every scheduled instalment whose date has passed
-    with no repayment recorded for an account that held the bond then — recorded for all of them, or for
-    one security, in one step.
+    with no repayment recorded for an account that held the bond then — ticked against the bank statement
+    and recorded together (4.2.0).
 """
 
 from __future__ import annotations
@@ -146,28 +146,40 @@ def render_due_repayments() -> None:
     n_b = due["bond_id"].nunique()
     render_note(f"{len(due)} instalment entr{'ies' if len(due) != 1 else 'y'} across {n_b} securit{'ies' if n_b != 1 else 'y'} "
                 f"({fmt_inr(due['amount'].sum())}) are past their scheduled date with no repayment recorded for an account "
-                f"that held the bond then. Check each against your bank statement, then record them here.")
-    view = due.assign(due_date=pd.to_datetime(due["due_date"]))[
-        ["issuer", "isin", "due_date", "account", "units", "principal_per_unit", "amount"]]
-    render_table_panel(
-        view.reset_index(drop=True), "due-repayments",
-        context=f"DUE, NOT RECORDED · {len(view)} {'entry' if len(view) == 1 else 'entries'} · {fmt_inr(due['amount'].sum())}",
-        max_height=360, label_col="issuer",
-        col_labels={"issuer": "Issuer", "isin": "ISIN", "due_date": "Due", "account": "Account", "units": "Bonds",
-                    "principal_per_unit": "Per bond", "amount": "Amount"},
-        col_format={"principal_per_unit": fmt_inr, "amount": fmt_inr, "units": lambda v: f"{v:,.0f}"},
-    )
-    groups = {f"{r.issuer} — {r.isin}": r.bond_id for r in due.drop_duplicates("bond_id").itertuples()}
-    with st.container(key="filterbar-due"):
-        c1, c2 = st.columns([3, 1], gap="small")
-        with c1:
-            pick = st.selectbox("Record for", ["All securities above", *groups], key="due_pick")
-        with c2:
-            go = st.button("Record repayments", type="primary", width="stretch", key="due_record")
+                f"that held the bond then. Tick what your bank statement shows, then record it. Amounts are principal only: "
+                f"the credit may include the last interest, after TDS.")
+    # 4.2.0: a box for each, none ticked. One click had recorded every one of them, seen in the bank or not.
+    n = int(st.session_state.get("due_n", 0))
+    rows = list(due.sort_values(["due_date", "issuer", "account"]).itertuples())
+
+    def key(r) -> str:
+        return f"due{n}-{r.bond_id}-{r.account}-{r.due_date}"
+
+    def all_() -> None:
+        for r in rows:
+            st.session_state[key(r)] = st.session_state[f"due-all-{n}"]
+
+    def follow() -> None:
+        st.session_state[f"due-all-{n}"] = all(st.session_state.get(key(r)) for r in rows)
+
+    if len(rows) > 1:
+        st.checkbox(f"Tick all {len(rows)}, then untick any you do not see", key=f"due-all-{n}", on_change=all_)
+    for d, day in due.groupby("due_date", sort=True):
+        render_sub_header(f"{pd.to_datetime(d):%d %b %Y} · {fmt_inr(day['amount'].sum())}")
+        cols = st.columns(2, gap="small")
+        for i, r in enumerate(day.sort_values(["issuer", "account"]).itertuples()):
+            with cols[i % 2]:
+                st.checkbox(f"**{fmt_inr(r.amount)}** ({r.units:,.0f} × {fmt_inr(r.principal_per_unit)}) · {r.issuer} · "
+                            f"{r.account} · {r.isin}", key=key(r), on_change=follow)
+    hit = [r for r in rows if st.session_state.get(key(r))]
+    go = st.button(f"Record {len(hit)} repayment{'s' if len(hit) != 1 else ''} · {fmt_inr(sum(r.amount for r in hit))}"
+                   if hit else "Record repayments", type="primary", key="due_record", disabled=not hit)
+    render_note("Each is recorded on its scheduled date and at its scheduled amount. If yours came on another day or at "
+                "another amount, record it below instead.")
     if go:
-        rows = due if pick == "All securities above" else due[due["bond_id"] == groups[pick]]
-        ok, msg = sch.record_due(rows)
+        ok, msg = sch.record_due(due.loc[[r.Index for r in hit]])
         if ok:
+            st.session_state["due_n"] = n + 1
             set_notification(f"Scheduled repayments: {msg}.", "success")
             st.rerun()
         form_error(f"Not recorded: {msg}.")

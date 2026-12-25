@@ -383,6 +383,47 @@ def due_unrecorded(today: "date | None" = None) -> pd.DataFrame:
     return pd.DataFrame(out, columns=cols)
 
 
+def units_on(bond_id: str, account: str, day: date, exclude: "str | None" = None) -> float:
+    """The bonds ``account`` was repaid on at ``day`` (4.2.0): those held at the start of it, a sale on the day
+    still counting, or failing that at its end. A repayment entered after a later sale was divided by the bonds
+    left, so the face per bond fell by too much."""
+    q = ("SELECT COALESCE(SUM(units), 0) AS u FROM transactions WHERE bond_id=? AND account=? AND "
+         "transaction_type IN ('Buy','Sell') AND transaction_id IS NOT ? AND trade_date {} ?")
+    for op in ("<", "<="):
+        u = db_query(q.format(op), (bond_id, account, exclude, day.isoformat()))
+        if not u.empty and float(u["u"].iloc[0]) > 1e-9:
+            return float(u["u"].iloc[0])
+    return 0.0
+
+
+def expected_principal(bond_id: str, day: date, exclude: "str | None" = None) -> "tuple[float, str] | None":
+    """What one bond pays back around ``day`` and how that is known (4.2.0): the schedule, what the other holders
+    were recorded as repaid, or the whole face at maturity; None when nothing says."""
+    plan = [(abs((d - day).days), a, d) for d, a in schedules().get(bond_id, []) if abs((d - day).days) <= MATCH_DAYS]
+    if plan:
+        _n, a, d = min(plan)
+        return a, f"scheduled for {d:%d %b %Y}"
+    r = db_query("SELECT price, trade_date, account FROM transactions WHERE bond_id=? AND "
+                 "transaction_type='Principal_Repayment' AND transaction_id IS NOT ? AND "
+                 "ABS(julianday(trade_date) - julianday(?)) <= ? ORDER BY ABS(julianday(trade_date) - julianday(?)) LIMIT 1",
+                 (bond_id, exclude, day.isoformat(), MATCH_DAYS, day.isoformat()))
+    if not r.empty:
+        return float(r["price"].iloc[0]), f"recorded for {r['account'].iloc[0]} on {pd.to_datetime(r['trade_date'].iloc[0]):%d %b %Y}"
+    m = db_query("SELECT maturity_date, face_value FROM securities WHERE bond_id=?", (bond_id,))
+    if not m.empty and float(m["face_value"].iloc[0]) > 0.005 and \
+            abs((pd.to_datetime(m["maturity_date"].iloc[0]).date() - day).days) <= MATCH_DAYS:
+        return float(m["face_value"].iloc[0]), "the whole face, at maturity"
+    return None
+
+
+def same_account_repayments(bond_id: str, account: str, day: date, exclude: "str | None" = None) -> pd.DataFrame:
+    """The account's own repayments recorded within MATCH_DAYS of ``day``: the same credit entered again, unless
+    the user says otherwise (4.2.0)."""
+    return db_query("SELECT trade_date, amount FROM transactions WHERE bond_id=? AND account=? AND "
+                    "transaction_type='Principal_Repayment' AND transaction_id IS NOT ? AND "
+                    "ABS(julianday(trade_date) - julianday(?)) <= ? ORDER BY trade_date", (bond_id, account, exclude, day.isoformat(), MATCH_DAYS))
+
+
 def due_note(basis: str, due: date, maturity: date) -> str:
     """What a repayment recorded from Repayments due says it is (3.7.4): the instalment's own nature."""
     if due == maturity:

@@ -34,7 +34,7 @@ TOOLTIPS = {
              "cashflows, nominal at its own coupon frequency. Positions whose yield cannot be solved are "
              "left out of the average.",
     "accrued": "Coupon earned since each position's last coupon date and not yet paid, at today's face. "
-               "Received: every coupon paid since each purchase, worked out from the bonds held on each date "
+               "Received: every coupon paid since each purchase, worked out from the bonds held on each date, less any marked as not received "
                "(interest is not recorded; the Cashflows history lists them).",
     "pnl": "Realized P&L on sales (against the running average cost at the time of sale) and on capital "
            "returned beyond cost — positions since sold or repaid in full included.",
@@ -128,7 +128,7 @@ def render_positions_page() -> None:
 
     render_section_header("Positions — What Exactly Do We Hold?", _answer(df, totals), icon="layers")
     _paid = paid_cashflows()
-    render_kpi_strip(positions_kpis(totals, float(_paid["coupon"].sum()) if not _paid.empty else 0.0),
+    render_kpi_strip(positions_kpis(totals, float(_paid.loc[~_paid["missing"], "coupon"].sum()) if not _paid.empty else 0.0),
                      max_cols=6, key="positions-kpis")
 
     render_section_header(

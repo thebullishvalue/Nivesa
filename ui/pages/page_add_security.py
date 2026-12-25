@@ -42,11 +42,12 @@ def render_add_security_page():
         with c1:
             issuer = st.text_input("Issuer Name", **_kw("add_issuer"))
             isin = st.text_input("ISIN", **_kw("add_isin"))
-            mat = st.date_input("Maturity Date", format="DD/MM/YYYY", **_kw("add_mat"))
+            mat = st.date_input("Maturity Date", format="DD/MM/YYYY", **_kw("add_mat", value=None))
             freq = st.selectbox("Coupon Frequency", FREQUENCIES,
                                 **_kw("add_freq", index=_at(FREQUENCIES, dflt.get("frequency"))))
         with c2:
-            cpn = st.number_input("Coupon Rate (%)", 0.0, 100.0, step=0.01, format="%.2f", **_kw("add_cpn"))
+            cpn = st.number_input("Coupon Rate (%)", 0.0, 100.0, step=0.01, format="%.2f", **_kw("add_cpn", value=None),
+                                  placeholder="0 for a zero-coupon bond")
             fv = st.number_input("Face Value at Issue (per bond)", min_value=0.0, step=100.0,
                                  **_kw("add_fv", value=float(dflt.get("face_value") or 1000.0)),
                                  help="The face of one bond when it was issued, before any instalment was "
@@ -77,12 +78,19 @@ def render_add_security_page():
 
         if submitted:
             isin = normalise_isin(isin)
+            issuer = _known_issuer(issuer)
             if not issuer or not isin:
                 form_error("Issuer and ISIN are required.")
             elif not db_query("SELECT 1 FROM securities WHERE isin=?", (isin,)).empty:
                 form_error(f"ISIN **{isin}** already exists in the securities master.")
             elif (bad_isin := isin_problem(isin)) is not None:
                 form_error(f"ISIN **{isin}** is not valid: {bad_isin}.")
+            elif mat is None:                     # 4.2.0: left alone, it had been saved as today
+                form_error("Enter the maturity date.")
+            elif cpn is None:
+                form_error("Enter the coupon rate, or 0 for a zero-coupon bond.")
+            elif fv <= 0:
+                form_error("Enter the face value of one bond at issue.")
             elif idate is not None and mat <= idate:
                 form_error("Maturity date must be after the issue date.")
             elif (bad := _schedule_problem(sched, fv, idate, mat)) is not None:
@@ -223,6 +231,16 @@ def _fill_from_isin() -> None:
         set_notification(f"**{got['issuer']}** ({isin}) has options filed: {', '.join(opts)}. The ledger counts it "
                          "to maturity; the dates are listed on Maturity under Options Ahead once it is held.", "info")
     st.rerun()
+
+
+def _known_issuer(name: str) -> str:
+    """The issuer's name as the book already spells it (4.2.0): "ABC  Finance" beside "ABC FINANCE" would be counted
+    as two issuers against every limit."""
+    name = " ".join((name or "").split())
+    for known in db_query("SELECT DISTINCT issuer FROM securities")["issuer"]:
+        if " ".join(str(known).split()).casefold() == name.casefold():
+            return known
+    return name
 
 
 def _at(options, value) -> int:

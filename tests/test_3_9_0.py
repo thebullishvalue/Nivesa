@@ -170,6 +170,7 @@ def test_the_same_deal_twice_asks_first(book, apptest):
     _goto(at, "record-transaction")
     box = next(s for s in at.selectbox if s.label == "Select Security")
     box.select(next(o for o in box.options if "Alder" in o)).run()
+    next(s for s in at.selectbox if s.label == "Account").select("REKHA").run()          # 4.2.0: none preselected
     next(d for d in at.date_input if d.label == "Date").set_value(TODAY - _dt.timedelta(days=3))
     at.run()
     n = lambda: len(core.db.db_query("SELECT 1 FROM transactions WHERE bond_id=?", (ALDER,)))

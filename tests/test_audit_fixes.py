@@ -89,6 +89,7 @@ def _add(at, isin, maturity=D(2028, 6, 15), issue=None):
     if issue:
         next(d for d in at.date_input if d.label == "Issue Date").set_value(issue)
     next(n for n in at.number_input if n.label == "Face Value at Issue (per bond)").set_value(10000.0)
+    next(n for n in at.number_input if n.label.startswith("Coupon")).set_value(10.0)     # 4.2.0: no silent 0%
     next(b for b in at.button if b.label == "Add security").click().run()
     return _md(at)
 
@@ -197,6 +198,7 @@ def test_record_transaction_hides_matured_bonds_with_nothing_outstanding(book, a
     next(c for c in at.checkbox if c.label == "Include matured bonds").check().run()
     box = _record_box(at)
     box.select(next(o for o in box.options if "Fir Leasing" in o)).run()
+    next(s for s in at.selectbox if s.label == "Account").select("REKHA").run()          # 4.2.0: none preselected
     next(n for n in at.number_input if n.label == "Units").set_value(1)
     next(n for n in at.number_input if n.label == "Price").set_value(1000.0)
     next(b for b in at.button if b.label == "Record transaction").click().run()

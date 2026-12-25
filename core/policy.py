@@ -88,8 +88,48 @@ def params(overrides: "dict | str | None" = None) -> dict:
             overrides = {}
     for k, v in (overrides or {}).items():
         if k in p:
-            p[k] = v
+            # 4.2.0: a table changes only the entries given; giving one rating's limit had dropped all the others'
+            p[k] = {**p[k], **v} if isinstance(p[k], dict) and isinstance(v, dict) else v
     return p
+
+
+#: Numbers that are a lowest and a highest of the same thing.
+_PAIRS = (("family_floor", "family_cushion"), ("floor_min", "floor_max"), ("price_min", "price_max"),
+          ("term_min_months", "term_max_months"), ("new_position_min", "new_position_aim"), ("bucket_low", "bucket_high"))
+
+
+def params_problem(changes: dict) -> "str | None":
+    """Why these changes cannot be the policy's numbers, or None (4.2.0). They steer every page, so a value that
+    cannot work is refused when it is saved, not found when a page breaks."""
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+    for k, v in changes.items():
+        dv = DEFAULTS[k]
+        if num(dv):
+            if v < 0 or (v == 0 and k in ("step", "max_bonds", "search_budget")):
+                return f"{k} must be above zero" if k in ("step", "max_bonds", "search_budget") else f"{k} cannot be negative"
+        elif isinstance(dv, dict):
+            for name, x in v.items():
+                if name not in dv:
+                    return f"{k} has no entry {name}"
+                want = dv[name]
+                if num(want) and (not num(x) or x < 0):
+                    return f"{k} {name} must be a number, zero or more"
+                if isinstance(want, list) and not (isinstance(x, list) and len(x) == len(want) and all(num(i) for i in x)):
+                    return f"{k} {name} must be a list of {len(want)} numbers"
+        elif k == "buckets":
+            if not v or not all(isinstance(b, list) and len(b) == 2 and num(b[0]) and num(b[1]) and b[0] < b[1] for b in v):
+                return "buckets must be pairs of months, the lower first"
+            if any(a[1] > b[0] for a, b in zip(v, v[1:])):
+                return "buckets must follow each other without overlapping"
+        elif isinstance(dv, list) and not all(isinstance(x, str) for x in v):
+            return f"{k} must be a list of names"
+    if changes.get("min_rating", DEFAULTS["min_rating"]) not in grades.SCALE:
+        return "min_rating is not a rating"
+    p = params(changes)
+    for lo, hi in _PAIRS:
+        if p[lo] > p[hi]:
+            return f"{lo} ({p[lo]:g}) is above {hi} ({p[hi]:g})"
+    return None
 
 
 def saved_params() -> dict:

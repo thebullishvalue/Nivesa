@@ -115,7 +115,8 @@ def render_watch_page() -> None:
                            col_format={c: f for c, _h, f in _WATCH_COLS if f is not None})
     render_note(f"From the book: a rating of BB+ or lower; an adverse rating status entered with the rating; a "
                 f"repayment more than {WATCH_OVERDUE_DAYS} days past its date with nothing recorded; a coupon not "
-                f"confirmed {WATCH_COUPON_DAYS} days after its date. From the sources: an NSDL default flag, a "
+                f"confirmed {WATCH_COUPON_DAYS} days after its date, or marked as not received; a rating fixed by hand "
+                f"that an agency has since changed. From the sources: an NSDL default flag, a "
                 f"negative outlook or rating watch, an agency's withdrawal, a held issuer failing the policy's issuer "
                 f"checks, a call or put within {intel.OPTION_NOTICE_DAYS} days.")
     if not has:
@@ -166,11 +167,16 @@ def render_ratings_page() -> None:
     live = int(t["live"].notna().sum())
     diff = int(t["differs"].sum())
     over = int((t["basis"] == "Override").sum())
+    old = intel.outdated_overrides(t)
+    if old:                                       # 4.2.0: first, whatever their issuer is called
+        t = t.assign(_o=~t["bond_id"].isin(set(old))).sort_values("_o", kind="stable").drop(columns="_o").reset_index(drop=True)
     newer = int((t["newer_action"] != "").sum())
     wd = int((t["withdrawn"] != "").sum())
     render_section_header(title, f"{live} of {plural(len(t), 'bond')} carry a live rating from the sources; "
                           f"{diff} differ from the rating entered with the bond, {newer} {'has' if newer == 1 else 'have'} an "
-                          f"agency action newer than the rating on file and {wd} an agency's withdrawal. This is the rating every page "
+                          f"agency action newer than the rating on file and {wd} an agency's withdrawal. "
+                          + (f"{len(old)} fixed by hand {'has' if len(old) == 1 else 'have'} since been rated differently by an "
+                             "agency: see Notes. " if old else "") + "This is the rating every page "
                           "of the book uses.", icon="shield", accent="violet")
     render_kpi_strip([
         {"label": "Rated from sources", "value": f"{live} of {len(t)}", "subtext": "bonds with a live rating",
@@ -179,12 +185,14 @@ def render_ratings_page() -> None:
          "color_class": "warning" if diff else "success"},
         {"label": "Agency action newer", "value": str(newer), "subtext": "published after the rating on file",
          "color_class": "warning" if newer else "success"},
-        {"label": "Overrides", "value": str(over), "subtext": "fixed by hand", "color_class": "neutral"},
+        {"label": "Overrides", "value": str(over), "subtext": f"{len(old)} older than the agency's rating" if old
+         else "fixed by hand", "color_class": "warning" if old else "neutral"},
     ], key="rating-kpis")
     render_section_header("Bond by Bond", "The rating in use and where it comes from, what was entered, and every "
                           "agency's rating with its date; differences first.", icon="list", accent="violet")
-    notes = [" · ".join(x for x in (f"withdrawn: {w}" if w else "", f"newer action: {n}" if n else "") if x)
-             for w, n in zip(t["withdrawn"], t["newer_action"])]
+    notes = [" · ".join(x for x in (f"withdrawn: {w}" if w else "", f"newer action: {n}" if n else "",
+                                    old.get(b, "")) if x)
+             for w, n, b in zip(t["withdrawn"], t["newer_action"], t["bond_id"])]
     view = t.assign(rated_on=[_d(x) for x in t["rated_on"]], differs=["Yes" if x else "" for x in t["differs"]],
                     source=[("Override" if b == "Override" else (a or "Entered")) for b, a in zip(t["basis"], t["agency"])],
                     notes=notes)

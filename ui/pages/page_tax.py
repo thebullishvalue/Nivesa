@@ -112,11 +112,13 @@ def render_tax_page() -> None:
     tot_int = by["interest"].sum() if not by.empty else 0.0
     to_come = by["interest_to_come"].sum() if not by.empty else 0.0
     open_year = hi > date.today()
+    gone = by["not_received"].sum() if not by.empty else 0.0
     with head:
         render_section_header(
             f"Tax Report — What Is Taxable in {label}?{who}",
             f"{lo:%d %b %Y} to {hi:%d %b %Y}. Interest {fmt_inr(tot_int)}"
             + (f", of which {fmt_inr(to_come)} is still to come" if open_year and to_come > 0.005 else "")
+            + (f" and {fmt_inr(gone)} was due but not received" if gone > 0.005 else "")
             + f"; TDS at {TDS_RATE:.0%} would be {fmt_inr(tot_int * TDS_RATE)}; "
             + (f"{plural(len(gains), 'realized event')} net {fmt_inr(gains['gain'].sum())}." if not gains.empty
                else "no gain or loss realized."),
@@ -148,7 +150,8 @@ def render_tax_page() -> None:
     render_sub_header("By account")
     _table(by, _ACCT_COLS, "tax-accounts", f"{label}{who} · {plural(len(by), 'account')}", "account",
            footer=html.escape("Interest is the book's count by coupon date, not the bank's: confirm coupons under "
-                              "Operations → Coupons to use the amounts received. Gains: listed bonds held over "
+                              "Operations → Coupons to use the amounts received. One marked as not received "
+                              "still counts here, as interest due in the year; ask your adviser whether to leave it out. Gains: listed bonds held over "
                               "12 months are long-term; gains on unlisted bonds are taxed as income."))
     render_sub_header("Interest by security")
     _table(parts["interest"], _INT_COLS, "tax-interest", f"{label}{who} · {plural(len(parts['interest']), 'holding')}",

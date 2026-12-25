@@ -22,7 +22,7 @@ from ui.notices import form_error, set_notification
 from ui.pages._forms import _safe_index, rating_status_field, render_no_securities, render_terms
 from ui.pages._schedule import render_schedule_editor
 from core.schedule import face_steps, terms_conflicts
-from core.extras import issuer_groups, rating_statuses, set_issuer_group, set_rating_status
+from core.extras import carry_issuer_group, issuer_groups, rating_statuses, set_issuer_group, set_rating_status
 
 
 def render_edit_security_page():
@@ -79,7 +79,11 @@ def render_edit_security_page():
 
         c1, c2 = st.columns(2, gap="small")
         with c1:
+            others = int((secs[secs['bond_id'] != bid]['issuer'] == sec['issuer']).sum())
             issuer = st.text_input("Issuer", value=sec['issuer'])
+            every = others > 0 and st.checkbox(
+                f"If renamed, rename its {others} other bond{'s' if others != 1 else ''} too", key=f"rename_all-{bid}",
+                help="Leave unticked when only this bond has the wrong issuer. Limits count each spelling apart.")
             mat = st.date_input("Maturity", format="DD/MM/YYYY", value=pd.to_datetime(sec['maturity_date']).date())
             freq = st.selectbox("Frequency", FREQUENCIES, index=FREQUENCIES.index(sec['frequency']))
         with c2:
@@ -89,7 +93,7 @@ def render_edit_security_page():
             # 3.9.0: so has an instalment applied while no account held the bond (core.schedule face_steps).
             stepped = not db_query("SELECT 1 FROM transactions WHERE bond_id=? AND transaction_type='Principal_Repayment' "
                                    "LIMIT 1", (bid,)).empty or bool(face_steps().get(bid))
-            fv = st.number_input("Face Value", step=100.0, value=sec['face_value'], disabled=stepped,
+            fv = st.number_input("Face Value", min_value=0.0, step=100.0, value=sec['face_value'], disabled=stepped,
                                  help=("Set by the principal repaid on this bond — to change it, edit or delete "
                                        "the repayments under Edit Transaction, or the repayment schedule.") if stepped
                                  else ("Face value per bond today." + (
@@ -105,6 +109,7 @@ def render_edit_security_page():
             cr = st.selectbox(
                 "Credit Rating", CREDIT_RATINGS,
                 index=_safe_index(CREDIT_RATINGS, meta['credit_rating'] if meta is not None else None, len(CREDIT_RATINGS) - 1),
+                help=_rating_help(bid, sec['isin']),
             )
             status = rating_status_field(rating_statuses().get(bid))
             sector = st.text_input("Sector", value=meta['sector'] if meta is not None else 'Financials')
@@ -126,8 +131,11 @@ def render_edit_security_page():
         # changed; what it said is now the face field's help, where it applies.
 
         if st.form_submit_button("Update security", type="primary"):
+            issuer = " ".join(issuer.split())
             if not issuer:
                 form_error("Issuer required.")
+            elif fv <= 0 and not stepped:
+                form_error("Enter the face value of one bond.")
             elif idate is not None and mat <= idate:
                 form_error("Maturity date must be after the issue date.")
             elif conflicts := terms_conflicts(bid, idate, mat, float(fv)):
@@ -147,11 +155,18 @@ def render_edit_security_page():
                             (btype, cr, dc, idate.isoformat() if idate else None, listing, sector, notes, bid),
                         )
                         set_rating_status(conn.cursor(), bid, status)
+                        if issuer != sec['issuer']:
+                            if every:
+                                conn.execute("UPDATE securities SET issuer=? WHERE issuer=?", (issuer, sec['issuer']))
+                            carry_issuer_group(conn, sec['issuer'], issuer)
                 except sqlite3.Error as e:
                     form_error(f"Update failed: {e}")
                     logger.error(f"Security update failed: {e}")
                     st.stop()
-                set_notification(f"**{issuer}** updated!", "success")
+                left = others if issuer != sec['issuer'] and not every else 0
+                set_notification(f"**{issuer}** updated!" + (
+                    f" {left} other bond{'s are' if left != 1 else ' is'} still under {sec['issuer']}, counted as a separate "
+                    "issuer." if left else ""), "success")
                 logger.info(f"Updated security: {bid}")
                 st.rerun()
 
@@ -162,6 +177,19 @@ def render_edit_security_page():
     # (3.8.0). One with entries cannot: its history is the ledger's, and the entries go first.
     if int(txn_count) == 0:
         _render_remove_security(bid, sec)
+
+
+def _rating_help(bid: str, isin: str) -> str:
+    """The rating typed here is the fallback; say so, and what is in use instead (4.2.0)."""
+    from core.extras import rating_overrides
+    from core.intel import live_ratings
+    ov, live = rating_overrides().get(bid), live_ratings().get(isin)
+    if ov:
+        return f"Not in use now: Watch · Ratings holds an override, {ov['grade']}. Change or clear it there."
+    if live:
+        return (f"Not in use now: the live rating is {live['grade']} ({live['agency']}). This one is kept as the fallback. "
+                "To fix a rating by hand, use Override under Watch · Ratings.")
+    return "In use until a source rates the bond."
 
 
 def _render_remove_security(bid: str, sec) -> None:

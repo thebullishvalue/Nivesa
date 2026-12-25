@@ -11,13 +11,15 @@ one notice rail under the command bar.
     draws the notices it already has.
   · ``post_notice`` / ``form_error`` / ``form_warning`` — a message raised LATER in the same run (a form
     rejecting its input, then ``st.stop()``) is appended and the slot redrawn in place, so it still
-    appears under the command bar, not where the form happened to be.
+    appears under the command bar. 4.2.0: it is said again where it was raised, beside the button or the box it
+    is about, because on a long form the rail is a screen or more above.
 
 The run's notice list and slot live in session state, keyed per run, so two sessions never share them.
 """
 
 from __future__ import annotations
 
+import html
 import re
 
 import streamlit as st
@@ -80,13 +82,22 @@ def post_notice(kind: str, title: str, body: str) -> None:
     _draw()
 
 
+def _say_here(kind: str, title: str, message: str) -> None:
+    from core.formatting import nice_dates
+    st.markdown(f'<div class="said said-{kind}"><b>{title}</b> {html.escape(nice_dates(plain(message)))}</div>',
+                unsafe_allow_html=True)
+
+
 def form_error(message) -> None:
     """A rejected entry — the 2.8.0 ``st.error`` text, as a danger notice."""
     post_notice("danger", "Not saved", message)
+    _say_here("danger", "Not saved", message)
 
 
 def form_warning(message) -> None:
     """A check the entry should pass before it is saved — the 2.8.0 ``st.warning`` text (its leading
     "Warning: " is the notice's own title now)."""
     text = str(message)
-    post_notice("warning", "Check", text[len("Warning: "):] if text.startswith("Warning: ") else text)
+    text = text[len("Warning: "):] if text.startswith("Warning: ") else text
+    post_notice("warning", "Check", text)
+    _say_here("warning", "Check", text)

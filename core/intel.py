@@ -148,6 +148,24 @@ def apply_live_ratings(df: pd.DataFrame, overrides: "dict[str, dict] | None" = N
     return df
 
 
+def outdated_overrides(df: pd.DataFrame) -> "dict[str, str]":
+    """bond_id → why the hand override of a bond in ``df`` (the bonds held) needs another look (4.2.0): an agency has
+    since given a different rating. The override still wins, which is what it is for; without this it could hide a
+    downgrade for good."""
+    from core.extras import rating_overrides
+    ov = rating_overrides()
+    if not ov:
+        return {}
+    ids = dict(zip(df["bond_id"], df["isin"]))
+    live, out = live_ratings(), {}
+    for bid, o in ov.items():
+        lv = live.get(ids.get(bid)) or {}
+        on, was = str(lv.get("rating_date") or "")[:10], str(o.get("set_on") or "")[:10]
+        if lv.get("grade") and lv["grade"] != o["grade"] and on > was:
+            out[bid] = f"rated {lv['grade']} by {lv['agency']} on {on}, after it was fixed by hand at {o['grade']} on {was}"
+    return out
+
+
 def rating_table(df: pd.DataFrame) -> pd.DataFrame:
     """One row per bond held: live rating with agency, date and since; every agency's rating; what the
     ledger has entered; whether they differ; any agency action newer than the rating on file."""
@@ -561,6 +579,8 @@ def watch_reasons(df: pd.DataFrame, today: "date | None" = None) -> "dict[str, l
             if text not in why.setdefault(bid, []):
                 why[bid].append(text)
 
+    for bid, text in outdated_overrides(df).items():
+        why.setdefault(bid, []).append(text)
     ins = {r["isin"]: r for r in _rows("SELECT isin, defaulted FROM instrument")}
     live = live_ratings()
     for isin in by_isin:

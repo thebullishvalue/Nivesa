@@ -21,9 +21,9 @@ from core.coupons import confirm_coupons
 from core.db import db_query
 from core.formatting import fmt_inr
 from core.schedule import check, replace_schedule
-from core.statements import parse_statement, reconcile, statement_schedules
+from core.statements import parse_statement, reconcile, statement_schedules, statement_owner
 from ui.components import render_kpi_strip, render_note, render_section_header, render_table_panel
-from ui.notices import form_error, set_notification
+from ui.notices import form_error, form_warning, set_notification
 from ui.pages._analytics import plural
 
 #: How each status reads, and whether it needs the user (shown first).
@@ -70,6 +70,8 @@ def render_import_page() -> None:
     if rows.empty:
         form_error("The statement holds no payment rows.")
         return
+    if (whose := statement_owner(rows, acct)):
+        form_warning(f"The bonds and units in this file fit {whose}, not {acct}. Check the account before applying anything.")
     rec = reconcile(rows, acct)
     render_import_preview(rec, acct)
 
@@ -110,13 +112,16 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
         return
     names = db_query("SELECT bond_id, issuer, isin, maturity_date, face_value FROM securities").set_index("bond_id")
     meta = db_query("SELECT bond_id, issue_date FROM security_metadata").set_index("bond_id")["issue_date"]
+    off = int(to_confirm["note"].str.contains("differs").sum())
     with st.form("apply_import"):
         do_c = st.checkbox(f"Confirm {plural(len(to_confirm), 'coupon')} · {fmt_inr(to_confirm['amount'].sum())} "
-                           f"as received, at the file's amounts. The file lists what fell due, so tick this only after "
-                           f"seeing the money in the bank", value=False, disabled=to_confirm.empty)
-        do_s = st.checkbox("Replace the schedule of " + (", ".join(
-            f"{names.loc[b, 'issuer']} {names.loc[b, 'isin']}" for b in plans) or "no bond") +
-            " with the statement's future repayments", value=False, disabled=not plans)
+                           f"as received, at the file's amounts" + (f" ({off} differ from the projection)" if off else "") +
+                           ". The file lists what fell due, so tick this only after "
+                           "seeing the money in the bank", value=False, disabled=to_confirm.empty)
+        # 4.2.0: a box for each bond; one box had replaced them all together
+        do_s = [b for b in plans if st.checkbox(f"Replace the schedule of {names.loc[b, 'issuer']} {names.loc[b, 'isin']} "
+                                                "with the statement's future repayments, for every account holding it",
+                                                value=False, key=f"imp-sched-{b}")]
         if st.form_submit_button("Apply", type="primary"):
             done = []
             if do_c and not to_confirm.empty:
@@ -124,7 +129,7 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
                                      for _, r in to_confirm.iterrows()], source="statement")
                 done.append(f"{plural(n, 'coupon')} confirmed")
             if do_s:
-                for bid, sched in plans.items():
+                for bid, sched in ((b, plans[b]) for b in do_s):
                     s = names.loc[bid]
                     issue = pd.to_datetime(meta.get(bid)).date() if pd.notna(meta.get(bid)) else None
                     errors, _w = check(sched, face=float(s["face_value"]), issue=issue,
@@ -135,6 +140,8 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
                     replace_schedule(bid, sched, source="statement",
                                      notes=f"from the {acct} statement, {date.today():%d %b %Y}")
                     done.append(f"{s['issuer']} schedule replaced")
+            if not (do_c and len(to_confirm)) and not do_s:
+                form_error("Nothing is ticked, so nothing was applied.")
             if done:
                 set_notification("Statement applied: " + "; ".join(done) + ".", "success")
                 st.rerun()

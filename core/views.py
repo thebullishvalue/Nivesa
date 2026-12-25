@@ -862,7 +862,7 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
     def rank(t: str) -> int:
         s = t.lower()
         for i, keys in enumerate((("default",), ("repayment due",), ("not received",), ("not confirmed",), ("withdr",),
-                                  ("negative", "watch", "not cooperating"), ("issuer check", "fails"),
+                                  ("negative", "watch", "not cooperating", "fixed by hand"), ("issuer check", "fails"),
                                   ("below investment grade",))):
             if any(k in s for k in keys):
                 return i

@@ -24,8 +24,8 @@ from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from core.extras import save_trade_detail
 from ui.pages._forms import deal_problem, render_deal_fields, render_no_securities, render_terms, security_terms
-from core.schedule import (MATCH_DAYS, apply_face_steps, pending_instalments, restore_face_steps, schedules,
-                           unheld_instalments)
+from core.schedule import (apply_face_steps, expected_principal, pending_instalments, restore_face_steps,
+                           same_account_repayments, unheld_instalments, units_on)
 from core.views import retired_securities
 from ui import nav
 from ui.pages._analytics import _ACCOUNT
@@ -103,11 +103,19 @@ def render_record_transaction_page():
                                  key="rec_type",
                                  format_func=lambda t: t.replace("_", " "))
         with sel_c2:
-            account = st.selectbox("Account", ACCOUNTS, key="rec_acct")
+            account = st.selectbox("Account", ACCOUNTS, key="rec_acct", **({} if "rec_acct" in st.session_state
+                                                                                    else {"index": None}),
+                                   placeholder="Choose…", help="Whose bonds these are.")
         with sel_c3:
             tdate = st.date_input("Date", format="DD/MM/YYYY", max_value=date.today(), key="rec_date",
                                   help="The settlement date: the day the bonds and the money changed hands "
                                        "(on a contract note, its settlement date, not the trade date).")
+
+    if account is None:           # 4.2.0: no account is chosen for you; the first in the list had been
+        render_note("Choose whose account this is for.")
+        return
+
+    just = st.session_state.pop("rec_just", "")
 
     # Units and price outside the form, so the amount follows them as they are typed
     # (3.9.0: inside the form the amount stayed ₹0.00 until saved).
@@ -123,7 +131,6 @@ def render_record_transaction_page():
         amount = units * price
         render_note(f"Amount {fmt_inr(amount)}")
         # The same deal entered twice (a double click, a re-run of the same contract note) is caught here.
-        just = st.session_state.pop("rec_just", "")
         same = db_query("SELECT COUNT(*) AS n FROM transactions WHERE bond_id=? AND account=? AND trade_date=? AND "
                         "transaction_type=? AND ABS(ABS(units) - ?) < 1e-9 AND ABS(price - ?) < 1e-6 "
                         "AND transaction_id != ?",
@@ -131,15 +138,16 @@ def render_record_transaction_page():
         dup = int(same['n'].iloc[0]) if not same.empty else 0
 
     # For principal repayment, show live units context (reactive to account change)
-    units_by_account = pd.Series(dtype='float64')
-    total_units_all = 0.0
     if ttype == 'Principal_Repayment':
-        acct_txns = db_query("SELECT account, units FROM transactions WHERE bond_id=?", (bid,))
-        if not acct_txns.empty:
-            units_by_account = acct_txns.groupby('account')['units'].sum()
-            total_units_all = acct_txns['units'].sum()
-        current_units = units_by_account.get(account, 0.0)
-        render_note(f"{account} holds {current_units:.0f} units · all accounts {total_units_all:.0f} units")
+        # 4.2.0: the bonds held on the repayment's date, not today's: a later sale does not change what was repaid
+        current_units = units_on(bid, account, tdate)
+        expect = expected_principal(bid, tdate)
+        again = same_account_repayments(bid, account, tdate, just)
+        render_note(f"{account} held {current_units:.0f} bonds on {tdate:%d %b %Y}")
+        amount = st.number_input("Total Amount", min_value=0.0, format="%.2f", key=f"rec_total-{saves}",
+                                 help="The principal only. On a repayment date the bank credit often includes the "
+                                      "last interest, after TDS: leave that out, it is confirmed under Coupons.")
+        off = expect is not None and current_units > 0 and amount > 0 and abs(amount - expect[0] * current_units) > 1.0
 
     # 3.15.7: a new form after each save — the last deal's accrued interest, reference, notes and ticked
     # confirmations had stayed in the fields, ready to be saved with the next purchase.
@@ -158,16 +166,18 @@ def render_record_transaction_page():
                 form_warning(f"Warning: Price {fmt_inr(price)} deviates by >50% from par value {fmt_inr(si['face_value'])}.")
                 st.checkbox("Confirm this price deviation is correct", key=f"confirm_price_rec-{saves}")
         elif ttype == 'Principal_Repayment':
-            current_units = units_by_account.get(account, 0.0)
-            # What the bond's schedule has due around this date (core.schedule), as a guide to the amount.
-            _due = [(d, a) for d, a in schedules().get(bid, []) if abs((d - tdate).days) <= MATCH_DAYS]
-            if _due:
-                d0, a0 = min(_due, key=lambda x: abs((x[0] - tdate).days))
-                render_note(f"Scheduled {d0:%d %b %Y}: {fmt_inr(a0)} per bond · {fmt_inr(a0 * current_units)} for "
-                            f"{current_units:.0f} bonds in {account}")
-            amount = st.number_input("Total Amount", min_value=0.0, format="%.2f")
+            if expect is not None and current_units > 0:
+                render_note(f"Expected {fmt_inr(expect[0] * current_units)}: {fmt_inr(expect[0])} per bond, {expect[1]}")
             if current_units > 0 and amount > 0:
-                render_note(f"Per unit (this account) {fmt_inr(amount / current_units)}")
+                render_note(f"This is {fmt_inr(amount / current_units)} per bond")
+            if off:
+                form_warning(f"{fmt_inr(amount)} is not the expected {fmt_inr(expect[0] * current_units)}. If the bank "
+                             "credit included interest, enter the principal alone.")
+                st.checkbox("The principal alone is this amount", key=f"confirm_principal_rec-{saves}")
+            if len(again):
+                form_warning(f"{account} already has a repayment of {fmt_inr(again['amount'].iloc[0])} on "
+                             f"{pd.to_datetime(again['trade_date'].iloc[0]):%d %b %Y}.")
+                st.checkbox("This is another repayment, not the same one again", key=f"confirm_rep_rec-{saves}")
             units = 0.0
             price = 0.0
         else:
@@ -177,6 +187,12 @@ def render_record_transaction_page():
 
         notes = st.text_area("Notes")
 
+        # 4.2.0: what is about to be saved, read back in one line: the account and the date are easy to leave as they were
+        what = (f"{ttype.lower()} of {units:,.0f} at {fmt_inr(price)}, {fmt_inr(amount)}" if ttype in ["Buy", "Sell"]
+                else f"repayment of {fmt_inr(amount)} of principal")
+        if amount > 0:
+            render_note(f"To be saved: {what} · {sel} · {account} · {'settled' if ttype in ['Buy', 'Sell'] else 'paid'} on "
+                        f"{tdate:%d %b %Y}")
         if st.form_submit_button("Record transaction", type="primary"):
             # 1. Date boundaries check
             issue_date = pd.to_datetime(si['issue_date']).date() if pd.notna(si['issue_date']) else None
@@ -208,6 +224,19 @@ def render_record_transaction_page():
                 form_error("This entry is already recorded. Tick the box if it is a separate deal.")
                 st.stop()
 
+            # 2c. A repayment that is not the expected principal, or one already recorded (4.2.0)
+            if ttype == 'Principal_Repayment':
+                if len(again) and (pd.to_datetime(again['trade_date']).dt.date == tdate).any():
+                    form_error(f"{account} already has a repayment of this bond on {tdate:%d %b %Y}. If more was repaid that "
+                               "day, change that entry's amount under Edit Transaction.")
+                    st.stop()
+                if len(again) and not st.session_state.get(f"confirm_rep_rec-{saves}", False):
+                    form_error("This repayment looks already recorded. Tick the box if it is another one.")
+                    st.stop()
+                if off and not st.session_state.get(f"confirm_principal_rec-{saves}", False):
+                    form_error("The amount is not the expected principal. Correct it, or tick the box if it is right.")
+                    st.stop()
+
             # 3. Sell validation: check sufficient units
             if ttype == 'Sell':
                 held = db_query(
@@ -222,13 +251,6 @@ def render_record_transaction_page():
 
             # 4. Repayment cap check
             if ttype == 'Principal_Repayment':
-                held = db_query(
-                    "SELECT SUM(units) as total FROM transactions WHERE bond_id=? AND account=? AND transaction_type IN ('Buy', 'Sell')",
-                    (bid, account),
-                )
-                raw = held['total'].iloc[0] if not held.empty else 0
-                current_units = float(raw) if pd.notna(raw) else 0.0
-
                 # face_value holds the CURRENT outstanding face per unit, so the
                 # maximum still repayable is units*face_value. (Subtracting the
                 # prior repaid total here as well double-counted amortization and
@@ -242,7 +264,7 @@ def render_record_transaction_page():
                 # never record anything. Add the claimed step-down back so every
                 # account in the group is checked against the same pre-redemption
                 # face.
-                outstanding_face = current_units * (si['face_value'] + face_claimed(bid, tdate.isoformat()))
+                outstanding_face = current_units * (si['face_value'] + face_claimed(bid, tdate.isoformat(), account=account))
                 if amount > outstanding_face + 1e-2:
                     form_error(f"Repayment amount ({fmt_inr(amount)}) cannot exceed outstanding face value ({fmt_inr(outstanding_face)}).")
                     st.stop()
