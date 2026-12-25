@@ -917,7 +917,9 @@
 .hero-card.buy  .hero-signal, .hero-card.bull .hero-signal { color: var(--long); }
 .hero-card.sell .hero-signal, .hero-card.bear .hero-signal { color: var(--short); }
 
-.hero-conviction-block { text-align: right; }
+.hero-conviction-block { text-align: right; margin-left: auto; }
+/* The corner keeps to the right edge when it wraps under the signal (a tablet with the rail open); it had
+   wrapped to the left, right-aligned inside its own width, the chip centred over left-set prose. */
 .hero-chip {
     display: inline-block; padding: 3px 10px; border-radius: var(--r-pill);
     font-family: var(--mono); font-size: var(--fs-3xs); font-weight: 700;
@@ -2521,7 +2523,7 @@
 
 @media (max-width: 720px) {
     .hero-top { flex-direction: column; gap: var(--s3); }
-    .hero-conviction-block { text-align: left; }
+    .hero-conviction-block { text-align: left; margin-left: 0; }
     .hero-signal { font-size: var(--fs-2xl); }
     .hero-gate { grid-template-columns: 1fr; gap: 2px; }
     .hero-gate-detail { padding-left: 0; }

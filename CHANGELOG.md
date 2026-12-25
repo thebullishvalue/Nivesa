@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
-## [3.15.1] — 2026-12-25
+## [3.15.2] — 2026-12-25
 
 ### Fixed
 - **Call and put dates read from NSDL by field.** An NSDL put/call cell holds the option date first and its
@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   ledger's maturity. If they are the same date, the ledger already repays the bond then (a put needs
   exercising). If the maturity is later, the notice says to set the maturity to the option date and record
   the repayment if the option is used. A notice is also raised when an NSDL notice date is within 30 days.
+
+## [3.15.1] — 2026-12-25
+
+### Fixed
+- **The read card's corner lines up at tablet width.** With the rail open on a tablet, the corner (the record
+  chip, what to do, and why) wrapped under the signal to the left edge, right-aligned inside its own width:
+  the chip sat centred over left-set prose. It now keeps to the right edge, as on a desktop. Desktop and phone
+  are unchanged.
+- **Aarambh joins the family.** The README's family table lists twelve applications, Aarambh among them: fair
+  value for the NIFTY 50 PE, how unusual the gap is, and what that has been worth.
 
 ## [3.15.0] — 2026-12-24
 
