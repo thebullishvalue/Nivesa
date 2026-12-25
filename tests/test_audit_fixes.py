@@ -654,3 +654,30 @@ def test_the_new_sections_render(book, apptest):
         assert text in _md(at), url
     _goto(at, "positions")
     assert "Market Value" not in _md(at)                     # 3.9.0: market prices are gone
+
+
+# ── 3.15.6: the accounts when the ledger arrives after the import ────────────
+def test_accounts_are_read_again_once_the_ledger_has_been_downloaded(tmp_path):
+    """A hosted cold start: core.config is imported on an empty disk, then the stored ledger is put in place."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    code = """
+import json, sqlite3
+import core.config as c
+from core.config import ACCOUNTS
+assert ACCOUNTS == ["ACCOUNT 1"], ACCOUNTS
+con = sqlite3.connect(c.DB_FILE)
+con.execute("CREATE TABLE book_settings (key TEXT PRIMARY KEY, value TEXT)")
+con.execute("CREATE TABLE transactions (account TEXT, trade_date TEXT)")
+con.execute("INSERT INTO book_settings VALUES ('accounts', ?)", (json.dumps(["ONE", "TWO"]),))
+con.execute("INSERT INTO transactions VALUES ('THREE', '2026-01-01')")
+con.commit(); con.close()
+c.refresh_accounts()
+assert ACCOUNTS == ["ONE", "TWO", "THREE"], ACCOUNTS
+"""
+    env = {k: v for k, v in os.environ.items() if k != "NIVESA_ACCOUNTS"} | {"NIVESA_DATA_DIR": str(tmp_path)}
+    r = subprocess.run([sys.executable, "-c", code], env=env, cwd=Path(__file__).resolve().parents[1],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

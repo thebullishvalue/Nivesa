@@ -10,7 +10,7 @@ VERSION / BUILD changed. ``NIVESA_DATA_DIR`` is read once, at import.
 import logging
 import os
 
-VERSION = "3.15.5"
+VERSION = "3.15.6"
 BUILD = "2026.11.GRAPHITE"
 PRODUCT_NAME = "Nivesa"
 PRODUCT_DEVANAGARI = "निवेसा"
@@ -56,7 +56,7 @@ logging.basicConfig(
 logger = logging.getLogger(PRODUCT_NAME)
 
 
-def _accounts() -> list:
+def _accounts(db_file: "str | None" = None) -> list:
     """The book's accounts (3.15.4), from the data, not the code: ``NIVESA_ACCOUNTS`` (comma-separated) if
     set, else the ``accounts`` book setting (a JSON list, in the order the forms offer them), then any
     other account the ledger already holds. A new book with neither offers one placeholder account."""
@@ -67,7 +67,7 @@ def _accounts() -> list:
         return env
     out = []
     try:
-        con = sqlite3.connect(f"file:{DB_FILE}?mode=ro", uri=True)
+        con = sqlite3.connect(f"file:{db_file or DB_FILE}?mode=ro", uri=True)
         try:
             row = con.execute("SELECT value FROM book_settings WHERE key='accounts'").fetchone()
             out = [str(a).upper() for a in json.loads(row[0])] if row and row[0] else []
@@ -86,3 +86,12 @@ def _accounts() -> list:
 
 
 ACCOUNTS = _accounts()
+
+
+def refresh_accounts(db_file: "str | None" = None) -> None:
+    """Re-read ``ACCOUNTS`` in place (3.15.6), on every run once the book is loaded: on a host the ledger is
+    downloaded AFTER this module is imported, so the list read at import was the empty book's placeholder and
+    the forms offered "ACCOUNT 1" for the life of the process. In place, so every page's import sees it."""
+    now = _accounts(db_file)
+    if now != ACCOUNTS:
+        ACCOUNTS[:] = now

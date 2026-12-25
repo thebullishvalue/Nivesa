@@ -93,7 +93,9 @@ def render_edit_transaction_page():
 
         c1, c2 = st.columns(2, gap="small")
         with c1:
-            acct = st.selectbox("Account", ACCOUNTS, index=_safe_index(ACCOUNTS, txn['account']))
+            # 3.15.6: the entry's own account is always offered — one missing from the list had fallen to the first
+            accts = ACCOUNTS if txn['account'] in ACCOUNTS else [txn['account'], *ACCOUNTS]
+            acct = st.selectbox("Account", accts, index=accts.index(txn['account']))
             td = st.date_input("Date", format="DD/MM/YYYY", max_value=date.today(), value=pd.to_datetime(txn['trade_date']).date(),
                                help="The settlement date (on a contract note, its settlement date).")
             # The type is fixed once recorded (the save rejects a change): shown, not offered.

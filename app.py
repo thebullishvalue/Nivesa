@@ -31,9 +31,10 @@ if str(PROJECT_ROOT) in sys.path:
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.config import (  # noqa: E402
-    ACCOUNTS, BOND_TYPES, COMPANY, DAY_COUNT_CONVENTIONS, PRODUCT_NAME, TAGLINE, VERSION,
+    ACCOUNTS, BOND_TYPES, COMPANY, DAY_COUNT_CONVENTIONS, PRODUCT_NAME, TAGLINE, VERSION, refresh_accounts,
 )
 from core.audit import audit_init  # noqa: E402
+import core.db as _db  # noqa: E402
 from core.db import db_init  # noqa: E402
 from core.schedule import schedule_init  # noqa: E402
 from core.extras import extras_init  # noqa: E402
@@ -372,6 +373,7 @@ def main() -> None:
         extras_init()               # purchase details, issuer groups, coupon confirmations, marks (3.8.0)
         global _AUDIT_OK
         _AUDIT_OK = audit_init()
+        refresh_accounts(_db.DB_FILE)       # 3.15.6: the ledger may have arrived after the import
         ctx = book.shell_context()
         _render_rail(ctx)
         _render_pages()

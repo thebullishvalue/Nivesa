@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.15.6] — 2026-12-25
+
+### Fixed
+- **The forms offer the book's accounts on a hosted server.** 3.15.4 read the account list when the code was
+  imported, and a hosted server downloads the ledger after that: the forms offered only the placeholder,
+  "ACCOUNT 1". The list is now read again on every run, once the ledger is in place.
+- **Edit Transaction always offers the entry's own account.** An account missing from the list had shown the
+  first account instead, and saving would have moved the entry to it.
+
 ## [3.15.5] — 2026-12-25
 
 ### Fixed
