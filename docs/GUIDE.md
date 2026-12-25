@@ -80,7 +80,7 @@ One set of rules, applied on every page, so a reader learns the app once:
 | Operations | **Record Transaction** | A buy, sale or principal repayment, with the day's SMEST offer for reference. |
 | | **Add Security** | A new bond, filled from its ISIN (SMEST) and checked by hand. |
 | | **Import Statement** | A platform's cashflow statement, checked against the book before it is applied. |
-| | **Coupons** | Did the interest arrive? Late coupons, then those awaited, to tick against the bank statement; then those confirmed. |
+| | **Coupons** | Did the interest arrive? Tick coupons against the bank statement, then say what happened: received, or did not come. Your sign-off and the day the money came are kept apart, and so are the interest before tax and the bank credit. |
 | Records | **Ledger** | Every transaction, filtered, with CSV and Excel export. |
 | | **Edit Transaction** | Correct or delete one entry. |
 | | **Securities** | The master, with the rating entered and the rating in use. |

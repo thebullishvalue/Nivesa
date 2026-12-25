@@ -170,7 +170,7 @@ def render_overview_page() -> None:
 
 
 #: Notices of money that has moved and is not in the ledger yet.
-_TO_BOOK = ("Matured, not redeemed", "Repayments due", "Coupons not confirmed")
+_TO_BOOK = ("Matured, not redeemed", "Repayments due", "Coupons not received", "Coupons not confirmed")
 
 
 def _render_today(df) -> None:

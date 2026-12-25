@@ -178,7 +178,7 @@ def _render_remove_security(bid: str, sec) -> None:
                         form_error("Not removed — a transaction was recorded against it meanwhile.")
                         st.stop()
                     have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                    for table in ("redemption_schedule", "bond_terms", "market_prices", "coupon_receipts", "rating_status",
+                    for table in ("redemption_schedule", "bond_terms", "market_prices", "coupon_receipts", "coupon_misses", "rating_status",
                                   "rating_override", "face_steps",
                                   "security_metadata", "securities"):
                         if table in have:

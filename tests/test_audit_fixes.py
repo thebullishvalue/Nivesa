@@ -490,20 +490,19 @@ def test_coupons_page_confirms_through_the_form(book, apptest):
     waiting = cp.coupon_status()["status"].isin(["late", "due"]).sum()
     ticks = [c for c in at.checkbox if c.label.count(" · ") == 3]
     assert len(ticks) == waiting > 1 and not any(c.value for c in ticks)
-    next(b for b in at.button if b.label == "Confirm the ticked coupons").click().run()
-    assert "Tick at least one coupon" in _md(at) and (cp.coupon_status()["status"] == "received").sum() == 0
-    next(c for c in at.checkbox if c.label.count(" · ") == 3).check()
-    next(b for b in at.button if b.label == "Confirm the ticked coupons").click().run()
+    # 4.1.0: with nothing ticked there is nothing to press
+    assert all(b.disabled for b in at.button if b.label in ("Confirm received", "Did not come"))
+    ticks[0].check().run()
+    next(b for b in at.button if b.label == "Confirm 1 coupon received").click().run()
     assert "1 coupon confirmed as received" in _md(at)
     assert (cp.coupon_status()["status"] == "received").sum() == 1
     at = apptest().run()                 # a new session: AppTest holds on to the ticks a rerun has replaced
     _goto(at, "coupons")
     alls = [c.label for c in at.checkbox if c.label.startswith("Tick all ")]
-    assert sum(int(x.split()[2]) for x in alls) == waiting - 1
+    assert sum(int(x.split()[2].rstrip(",")) for x in alls) == waiting - 1
     for x in alls:
-        next(c for c in at.checkbox if c.label == x).check()
-    at.run()
-    next(b for b in at.button if b.label == "Confirm the ticked coupons").click().run()
+        next(c for c in at.checkbox if c.label == x).check().run()
+    next(b for b in at.button if b.label == f"Confirm {waiting - 1} coupons received").click().run()
     assert f"{waiting - 1} coupons confirmed as received" in _md(at)
     assert (cp.coupon_status()["status"] == "late").sum() == 0
 

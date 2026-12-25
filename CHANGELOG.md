@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.1.0] — 2026-12-25
+
+### Changed — Coupons: tick, then say what happened
+- The boxes stay. Below them a bar that stays in view adds up what is ticked, before and after TDS, and asks what
+  happened: **Confirm received** or **Did not come**. The Received On field under the list is gone: it looked like
+  the date of the sign-off and was stamped on every ticked coupon as the day its money came.
+- The sign-off is dated by itself and shown as **Confirmed on**. **Credited on** is the day the money came; it stays
+  empty unless noted, and it can be noted only when one coupon is ticked, as can a different amount.
+- Each line shows the coupon before and after 10% TDS, since the bank statement shows the second.
+- **Not received** is a state of its own: at the top of the page, a red notice, and on the Watch List at once.
+- Everything saved together can be removed together.
+- Import Statement no longer ticks "Confirm coupons" by itself: the file lists what fell due, not what the bank got.
+
+### Fixed
+- The bank's figure typed as the amount received was taken as the interest before tax, so the Tax Report counted 10%
+  too little. The interest before tax is now worked out, and the TDS asked for when the figure fits neither amount.
+- A coupon could be recorded as received weeks before it was due.
+- Correcting a bond's interest day lost the confirmations of its coupons. They now follow the coupon; one whose
+  purchase is gone is listed instead of vanishing.
+
 ## [4.0.3] — 2026-12-25
 
 ### Changed — the order of sections on every other page

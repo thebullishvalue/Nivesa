@@ -3662,3 +3662,10 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
     }
     .metric-card { padding: var(--s3) !important; }
 }
+
+/* Coupons (4.1.0): what the ticked coupons add up to, and what can be said of them, stay in view under a long list. */
+[data-testid="stLayoutWrapper"]:has(> .st-key-cpn-bar) { position: sticky; bottom: 0; z-index: 5; }
+.st-key-cpn-bar { background: var(--bg); border-top: 1px solid var(--line-strong); padding: 12px 0; }
+@media (max-width: 819px) { [data-testid="stLayoutWrapper"]:has(> .st-key-cpn-bar) { position: static; } }
+/* A button that cannot be pressed yet does not look ready. */
+.st-key-cpn-bar button:disabled { opacity: .45; cursor: not-allowed; }

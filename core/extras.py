@@ -7,9 +7,14 @@ entered through a form and audited like the ledger; none of it changes a transac
                     what a contract note says about a purchase beyond units × price. Accrued interest
                     paid, when recorded, replaces the computed accrual in the position's yield to cost.
     issuer_groups   (issuer → group)          issuers under one parent, for concentration limits.
-    coupon_receipts (bond, account, due date → amount, date received)
+    coupon_receipts (bond, account, due date → interest, bank credit, dates)
                     coupons the user has confirmed arrived. Interest stays projected from the terms; a
                     confirmation says the money came, and a coupon past its date without one is late.
+                    ``amount`` is the interest BEFORE tax (4.1.0), ``credited`` what the bank showed when
+                    noted; ``received_date`` is the day the money came, empty when not noted, and
+                    ``confirmed_at`` the moment (UTC) the user signed it off. The two are never mixed.
+    coupon_misses   (bond, account, due date → when checked)  coupons the user looked for and did not
+                    find (4.1.0). Confirming one later removes its row.
     face_steps      (bond, date → ₹ per bond)  a scheduled instalment no account held (3.9.0): nobody can
                     record it as a repayment, so the bond's face is stepped down by it here.
     rating_status   (bond → status)           what the agency states beside the grade: outlook, a watch,
@@ -49,8 +54,19 @@ _TABLES = (
         account       TEXT NOT NULL,
         due_date      TEXT NOT NULL,
         amount        REAL NOT NULL CHECK (amount >= 0),
-        received_date TEXT NOT NULL,
+        received_date TEXT,
         notes         TEXT,
+        credited      REAL,
+        confirmed_at  TEXT,
+        source        TEXT,
+        UNIQUE (bond_id, account, due_date)
+    )""",
+    """CREATE TABLE IF NOT EXISTS coupon_misses (
+        miss_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+        bond_id    TEXT NOT NULL REFERENCES securities (bond_id),
+        account    TEXT NOT NULL,
+        due_date   TEXT NOT NULL,
+        checked_at TEXT NOT NULL,
         UNIQUE (bond_id, account, due_date)
     )""",
     """CREATE TABLE IF NOT EXISTS rating_status (
@@ -77,6 +93,7 @@ _TABLES = (
 
 #: Each table's row key, for the audit trail (core.audit.TRACKED).
 KEYS = {"trade_details": "transaction_id", "issuer_groups": "issuer", "coupon_receipts": "receipt_id",
+        "coupon_misses": "miss_id",
         "rating_status": "bond_id", "rating_override": "bond_id",
         "face_steps": "bond_id", "book_settings": "key"}
 
@@ -87,6 +104,7 @@ def extras_init() -> bool:
             for sql in _TABLES:
                 conn.execute(sql)
             _allow_negative_accrued(conn)
+            _receipts_with_sign_off(conn)
             _rating_status_with_the_rating(conn)
             _no_market_prices(conn)
         return True
@@ -118,6 +136,22 @@ def _allow_negative_accrued(conn) -> None:
     conn.execute("DROP TABLE trade_details")
     conn.execute("ALTER TABLE trade_details_rebuilt RENAME TO trade_details")
     logger.info("trade_details rebuilt: accrued interest may be negative (ex-interest purchases)")
+
+
+def _receipts_with_sign_off(conn) -> None:
+    """4.1.0: a confirmation keeps when it was made and what the bank credited, and may leave the day the
+    money came empty. Rebuilds an older ``coupon_receipts`` with every row kept; ``audit_init`` runs after
+    this and recreates the triggers that go with the old table."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='coupon_receipts'").fetchone()
+    if not sql or "confirmed_at" in sql[0]:
+        return
+    new = next(t for t in _TABLES if "coupon_receipts (" in t)
+    conn.execute(new.replace("coupon_receipts (", "coupon_receipts_rebuilt (", 1))
+    conn.execute("INSERT INTO coupon_receipts_rebuilt (receipt_id, bond_id, account, due_date, amount, received_date, "
+                 "notes) SELECT receipt_id, bond_id, account, due_date, amount, received_date, notes FROM coupon_receipts")
+    conn.execute("DROP TABLE coupon_receipts")
+    conn.execute("ALTER TABLE coupon_receipts_rebuilt RENAME TO coupon_receipts")
+    logger.info("coupon_receipts rebuilt: sign-off time and bank credit")
 
 
 def _rating_status_with_the_rating(conn) -> None:
@@ -256,5 +290,13 @@ def coupon_receipts() -> pd.DataFrame:
     df = _read("coupon_receipts", "SELECT * FROM coupon_receipts")
     if not df.empty:
         df["due_date"] = pd.to_datetime(df["due_date"]).dt.date
-        df["received_date"] = pd.to_datetime(df["received_date"]).dt.date
+        df["received_date"] = [pd.to_datetime(d).date() if isinstance(d, str) and d else None
+                               for d in df["received_date"]]
+    return df
+
+
+def coupon_misses() -> pd.DataFrame:
+    df = _read("coupon_misses", "SELECT * FROM coupon_misses")
+    if not df.empty:
+        df["due_date"] = pd.to_datetime(df["due_date"]).dt.date
     return df

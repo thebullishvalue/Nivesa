@@ -812,7 +812,7 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
         the agency, or withdrawn (core.extras.rating_status, entered with the rating);
       · a scheduled repayment is more than WATCH_OVERDUE_DAYS past its date with nothing recorded;
       · a coupon under coupon tracking (core.coupons) is more than WATCH_COUPON_DAYS past its date and
-        not confirmed as received;
+        not confirmed as received, or was looked for and marked as not received (4.1.0);
 
     ``{bond_id: [reasons]}`` for the bonds in ``df`` with at least one."""
     from core.config import ADVERSE_RATING_STATUSES
@@ -844,6 +844,9 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
     except Exception:
         cs = pd.DataFrame()
     if not cs.empty:
+        for bid, g in cs[cs["status"] == "missing"].groupby("bond_id"):       # 4.1.0: looked for, not there
+            add(bid, f"{len(g)} coupon{'s' if len(g) != 1 else ''} not received, the earliest due "
+                     f"{min(g['due_date']):%d %b %Y} ({fmt_inr(g['amount'].sum())})")
         old = cs[(cs["status"] == "late") & (cs["days_past"] > WATCH_COUPON_DAYS)]
         for bid, g in old.groupby("bond_id"):
             add(bid, f"{len(g)} coupon{'s' if len(g) != 1 else ''} not confirmed {WATCH_COUPON_DAYS}+ days after "
@@ -858,7 +861,7 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
     # missed repayment or a default flag outranks a low rating.
     def rank(t: str) -> int:
         s = t.lower()
-        for i, keys in enumerate((("default",), ("repayment due",), ("not confirmed",), ("withdr",),
+        for i, keys in enumerate((("default",), ("repayment due",), ("not received",), ("not confirmed",), ("withdr",),
                                   ("negative", "watch", "not cooperating"), ("issuer check", "fails"),
                                   ("below investment grade",))):
             if any(k in s for k in keys):

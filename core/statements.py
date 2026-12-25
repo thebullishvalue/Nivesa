@@ -116,7 +116,7 @@ def parse_statement(data: bytes, name: str) -> pd.DataFrame:
 def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> pd.DataFrame:
     """Each statement row beside the book for ``account``: bond_id, issuer, status, note, and for a coupon
     the projected due date it matches (``due_date``) and the projected amount."""
-    from core.coupons import coupon_receipts, expected_coupons, tracking_from
+    from core.coupons import coupon_receipts, expected_coupons, match_records, tracking_from
     from core.schedule import schedules
     today = today or date.today()
     secs = db_query("SELECT bond_id, isin, issuer, maturity_date, face_value FROM securities")
@@ -129,7 +129,7 @@ def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> 
     since = (min(past["date"]) - timedelta(days=COUPON_MATCH_DAYS)) if not past.empty else today
     ex = expected_coupons(since, today, account)
     rc = coupon_receipts()
-    got = set() if rc.empty else {(b, a, d) for b, a, d in zip(rc["bond_id"], rc["account"], rc["due_date"])}
+    got = set(match_records(zip(ex["bond_id"], ex["account"], ex["due_date"]), rc))
     reps = db_query("SELECT bond_id, trade_date, amount FROM transactions WHERE account=? AND "
                     "transaction_type='Principal_Repayment'", (account,))
     reps["trade_date"] = pd.to_datetime(reps["trade_date"]).dt.date if not reps.empty else []

@@ -3,7 +3,7 @@ Nivesa — Operations · Import Statement: check the book against a platform's c
 
 The user picks the account the statement belongs to and uploads it (the platform's "Cashflow View All"
 export, or a GoldenPi per-ISIN cashflow). Each payment is laid beside the book (core.statements) and
-nothing is written until Apply: the past coupons it shows are confirmed (core.coupons), and a bond whose
+nothing is written until Apply: the past coupons it lists are confirmed when the user has seen the money (core.coupons), and a bond whose
 future repayments differ from its schedule gets the statement's schedule (core.schedule, checked against
 the bond's terms first). Repayments the ledger is missing are listed, to record under Record Transaction.
 The file is read in memory and never stored; only payment rows are read from it.
@@ -112,16 +112,16 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
     meta = db_query("SELECT bond_id, issue_date FROM security_metadata").set_index("bond_id")["issue_date"]
     with st.form("apply_import"):
         do_c = st.checkbox(f"Confirm {plural(len(to_confirm), 'coupon')} · {fmt_inr(to_confirm['amount'].sum())} "
-                           f"as received on the statement's dates, at its amounts", value=bool(len(to_confirm)),
-                           disabled=to_confirm.empty)
+                           f"as received, at the file's amounts. The file lists what fell due, so tick this only after "
+                           f"seeing the money in the bank", value=False, disabled=to_confirm.empty)
         do_s = st.checkbox("Replace the schedule of " + (", ".join(
             f"{names.loc[b, 'issuer']} {names.loc[b, 'isin']}" for b in plans) or "no bond") +
             " with the statement's future repayments", value=False, disabled=not plans)
         if st.form_submit_button("Apply", type="primary"):
             done = []
             if do_c and not to_confirm.empty:
-                n = confirm_coupons([(r["bond_id"], acct, r["due_date"], r["amount"], r["date"])
-                                     for _, r in to_confirm.iterrows()])
+                n = confirm_coupons([(r["bond_id"], acct, r["due_date"], r["amount"], None)
+                                     for _, r in to_confirm.iterrows()], source="statement")
                 done.append(f"{plural(n, 'coupon')} confirmed")
             if do_s:
                 for bid, sched in plans.items():

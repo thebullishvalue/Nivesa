@@ -55,7 +55,7 @@ def fy_choices() -> "list[int]":
 def interest_rows(start: int, df: "pd.DataFrame | None" = None) -> pd.DataFrame:
     """Every coupon in the year: date, account, issuer, isin, amount, basis (confirmed · computed ·
     projected)."""
-    from core.coupons import coupon_receipts
+    from core.coupons import coupon_receipts, match_records
     from core.views import cashflow_projection, past_cashflows
     lo, hi = fy_bounds(start)
     today = date.today()
@@ -67,8 +67,9 @@ def interest_rows(start: int, df: "pd.DataFrame | None" = None) -> pd.DataFrame:
             pc = pc[[lo <= d.date() <= min(hi, today) for d in pd.to_datetime(pc["date"])]]
             ids = dict(zip(*db_query("SELECT isin, bond_id FROM securities").T.values))
             rc = coupon_receipts()
-            got = {} if rc.empty else {(b, a, d): amt for b, a, d, amt in
-                                       zip(rc["bond_id"], rc["account"], rc["due_date"], rc["amount"])}
+            # 4.1.0: a confirmation follows its coupon when a corrected term moves the date
+            keys = [(ids.get(i), a, pd.to_datetime(d).date()) for i, a, d in zip(pc["isin"], pc["account"], pc["date"])]
+            got = {} if rc.empty else {k: float(rc["amount"].iloc[n]) for k, n in match_records(keys, rc).items()}
             for _, r in pc.iterrows():
                 k = (ids.get(r["isin"]), r["account"], pd.to_datetime(r["date"]).date())
                 rows.append({"date": pd.to_datetime(r["date"]).date(), "account": r["account"], "issuer": r["issuer"],
