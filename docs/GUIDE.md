@@ -54,14 +54,17 @@ One set of rules, applied on every page, so a reader learns the app once:
 11. **No dead ends (3.14.0).** An empty page says why and links to the page that fills it; a page that waits
     for the collector says so in one sentence, the same everywhere; a save says, in words, what was saved and
     links to where it now shows. A count reads "1 account", never "1 accounts".
-12. **A chart's unit fits its figures:** ₹ lakh for a book of lakhs, ₹ thousand below one lakh.
+12. **A notice is read once,** under Today on the Overview, with a button to where it is dealt with; other pages
+    carry one line. A page hands the next what it knows (bond, account, units), never a price paid.
+13. **A chart's unit fits its figures:** ₹ lakh for a book of lakhs, ₹ thousand below one lakh.
 
 ### The pages
 
 | Section | Page | What it answers |
 |---|---|---|
-| — | **Overview** | What do we hold, and what does it earn? Cost, yield, income, duration; what needs attention; capital by account; where the book sits by maturity. |
+| — | **Overview** | What do we hold, and what does it earn? Cost, yield, income, duration; what needs doing today, each with its link; capital by account; where the book sits by maturity. |
 | Analytics | **Positions** | What exactly do we hold? Every position, with export. |
+| | **Bond** | What do we know about this one? Holders, terms, rating, what to watch, money in, entries, schedule and sources for one bond. |
 | | **Cashflows** | What comes in, and when? Coupons and principal month by month, and every payment in the next twelve months. |
 | | **Maturity** | When does capital come back? The ladder, every bond by final maturity, call and put dates ahead, and the cash each account gets back. |
 | | **Issuers** | Where is the book concentrated? Issuer and group weights, credit quality and sectors. |
@@ -77,7 +80,7 @@ One set of rules, applied on every page, so a reader learns the app once:
 | Operations | **Record Transaction** | A buy, sale or principal repayment, with the day's SMEST offer for reference. |
 | | **Add Security** | A new bond, filled from its ISIN (SMEST) and checked by hand. |
 | | **Import Statement** | A platform's cashflow statement, checked against the book before it is applied. |
-| | **Coupons** | Which coupons arrived, and which are late. |
+| | **Coupons** | Which coupons arrived, and which are late: a list to tick against the bank statement. |
 | Records | **Ledger** | Every transaction, filtered, with CSV and Excel export. |
 | | **Edit Transaction** | Correct or delete one entry. |
 | | **Securities** | The master, with the rating entered and the rating in use. |

@@ -25,9 +25,9 @@ import streamlit as st
 
 from core.formatting import fmt_inr, fmt_inr_short, chart_unit
 from core.views import cashflows_ics
-from core.views import (FORWARD_WINDOW_MONTHS, cashflow_projection, cashflow_totals, forward_window_end,
-                        in_forward_window, is_empty_book, nearterm_cashflows, past_cashflows)
-from ui.book import load_book
+from core.views import (FORWARD_WINDOW_MONTHS, cashflow_totals, forward_window_end,
+                        in_forward_window, is_empty_book, nearterm_cashflows)
+from ui.book import coming_cashflows, load_book, paid_cashflows
 from ui.pages._forms import render_no_positions
 from ui.components import WINDOWS, panel, render_chart_panel, render_empty_state, render_kpi_strip
 from ui.components import render_section_header, render_table_panel
@@ -149,14 +149,14 @@ def render_cashflows_page() -> None:
         render_no_positions("Cashflows")
         return
 
-    cdf_all, _mcf_all, _amort_all = cashflow_projection(df)
+    cdf_all, _mcf_all, _amort_all = coming_cashflows()
     render_section_header(title, _answer(cdf_all) + _past_due(), icon="activity", accent="emerald")
     acct = account_filter(df, "cf_acct",
                           help="Which account's cashflows the cards, the chart and the near-term table show.")
     scope = scope_of(acct)
     cdf, mcf, has_amort = cdf_all, _mcf_all, _amort_all
     if acct != "All":
-        cdf, mcf, has_amort = cashflow_projection(df, acct)
+        cdf, mcf, has_amort = coming_cashflows(acct)
     if cdf.empty:
         render_empty_state("No future cashflows to project.",
                            "Nothing held in this account is projected to pay again.", eyebrow="Cashflows")
@@ -198,7 +198,7 @@ def render_cashflows_page() -> None:
                            window=True)
 
     n12 = nearterm_cashflows(cdf)
-    past = past_cashflows(acct)
+    past = paid_cashflows(acct, days=365)
     if n12.empty and past.empty:
         render_section_header("Near-term Cashflows", "Nothing is due in the next twelve months.", icon="activity",
                               accent="cyan")

@@ -485,11 +485,22 @@ def test_coupons_page_confirms_through_the_form(book, apptest):
     next(b for b in at.button if b.label == "Save tracking date").click().run()
     assert cp.tracking_from() == D(2026, 9, 1)
     md = _md(at)
-    assert "To Confirm" in md and "Coupons not confirmed" in md
-    late = (cp.coupon_status()["status"] == "late").sum()
-    next(c for c in at.checkbox if c.label.startswith("Confirm every late coupon")).check()
-    next(b for b in at.button if b.label == "Confirm received").click().run()
-    assert f"{late} coupons confirmed as received" in _md(at)
+    assert "To Confirm" in md
+    # 4.0.0: a list to tick. Nothing starts ticked, and only what is ticked is confirmed
+    waiting = cp.coupon_status()["status"].isin(["late", "due"]).sum()
+    ticks = [c for c in at.checkbox if c.label.count(" · ") == 2]
+    assert len(ticks) == waiting > 1 and not any(c.value for c in ticks)
+    next(b for b in at.button if b.label == "Confirm the ticked coupons").click().run()
+    assert "Tick at least one coupon" in _md(at) and (cp.coupon_status()["status"] == "received").sum() == 0
+    next(c for c in at.checkbox if c.label.count(" · ") == 2).check()
+    next(b for b in at.button if b.label == "Confirm the ticked coupons").click().run()
+    assert "1 coupon confirmed as received" in _md(at)
+    assert (cp.coupon_status()["status"] == "received").sum() == 1
+    at = apptest().run()                 # a new session: AppTest holds on to the ticks a rerun has replaced
+    _goto(at, "coupons")
+    next(c for c in at.checkbox if c.label.startswith(f"Tick all {waiting - 1} ")).check().run()
+    next(b for b in at.button if b.label == "Confirm the ticked coupons").click().run()
+    assert f"{waiting - 1} coupons confirmed as received" in _md(at)
     assert (cp.coupon_status()["status"] == "late").sum() == 0
 
 

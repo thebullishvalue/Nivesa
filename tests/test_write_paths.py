@@ -559,6 +559,10 @@ def test_write_path_matches_the_original(case, tmp_path, monkeypatch):
         # 3.13.0: every date the app shows reads 14 Jan 2026; the original's ISO dates are read the same way
         from core.formatting import nice_dates
         o_out = {k: [nice_dates(m) for m in v] for k, v in o_out.items()}
+        if n_out["ok"]:
+            # 4.0.0: a saved entry clears its units and price, so its price question no longer hangs over the next
+            assert not n_out["check"], (where, n_out)
+            o_out["check"] = []
         assert n_out == o_out, (where, "what the user is told differs", o_out, n_out)
         assert n_db.keys() == o_db.keys(), (where, sorted(n_db.keys() ^ o_db.keys()))
         for t in o_db:

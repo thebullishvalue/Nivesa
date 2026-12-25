@@ -38,15 +38,17 @@ import core.db as _db  # noqa: E402
 from core.db import db_init  # noqa: E402
 from core.schedule import schedule_init  # noqa: E402
 from core.extras import extras_init  # noqa: E402
-from ui import book, storage  # noqa: E402
+from ui import book, nav, storage  # noqa: E402
 from ui.components import (  # noqa: E402
     WINDOWS, render_header, render_kpi_strip, render_nav_brand, render_note, render_section_header,
     render_outcome_grid, render_system_grid, render_ticker, render_top_bar, render_warning_box,
 )
-from ui.auth import open_notice, render_sign_in, render_sign_out, signed_in  # noqa: E402
+from ui.auth import open_notice, render_device_cookie, render_sign_in, render_sign_out, signed_in  # noqa: E402
 from ui.notices import drain_notifications, open_rail  # noqa: E402
 from ui.pages.page_audit import render_audit_page  # noqa: E402
 from ui.pages.page_add_security import render_add_security_page  # noqa: E402
+from ui.pages.page_bond import render_bond_page, render_finder  # noqa: E402
+from ui.pages._analytics import plural  # noqa: E402
 from ui.pages.page_cashflows import render_cashflows_page  # noqa: E402
 from ui.pages.page_edit_security import render_edit_security_page  # noqa: E402
 from ui.pages.page_edit_transaction import render_edit_transaction_page  # noqa: E402
@@ -74,6 +76,7 @@ SCOPE = "ALL ACCOUNTS"
 PAGES = (
     ("", "Overview", ":material/dashboard:", "overview", render_overview_page, False),
     ("Analytics", "Positions", ":material/table_rows:", "positions", render_positions_page, False),
+    ("Analytics", "Bond", ":material/article:", "bond", render_bond_page, False),
     ("Analytics", "Cashflows", ":material/payments:", "cashflows", render_cashflows_page, True),
     ("Analytics", "Maturity", ":material/event:", "maturity", render_maturity_page, False),
     ("Analytics", "Issuers", ":material/domain:", "issuers", render_issuers_page, False),
@@ -212,7 +215,6 @@ def _render_landing_page(*, public: bool = False) -> None:
         unsafe_allow_html=True,
     )
     if not public:
-        from ui import nav
         render_section_header("Start Here", "Three steps put the first bond in the book; every page fills from "
                               "there.", icon="play")
         cols = st.columns(len(_START), gap="medium")
@@ -284,7 +286,7 @@ def _render_rail(ctx: dict) -> None:
 
 
 # ─── The page shell ──────────────────────────────────────────────────────────
-def _top_bar(ctx: dict, *, windowed: bool = False) -> None:
+def _top_bar(ctx: dict, *, windowed: bool = False, overview: bool = False) -> None:
     """The page shell, identical on every page: the TAPE (the next cashflows) above the COMMAND BAR
     (the book and its standing) above the NOTICE RAIL (form outcomes and the book's caveats). The bar
     names the window only on pages whose primary panel it frames."""
@@ -300,7 +302,16 @@ def _top_bar(ctx: dict, *, windowed: bool = False) -> None:
     audit = [] if _AUDIT_OK else [{"kind": "danger", "title": "Audit off",
                                    "body": "The audit trail could not be switched on; changes are not being "
                                            "recorded. See the log."}]
-    open_rail(drain_notifications() + storage.notices() + audit + open_notice() + list(ctx["notices"]))
+    # 4.0.0: a standing notice is read in full once, under Today on the Overview; every other page carries one
+    # line that leads there. What just happened (a save, a refusal, a failed upload) and a default show everywhere.
+    standing = list(ctx["notices"])
+    urgent = [n for n in standing if n["kind"] == "danger"]
+    open_rail(drain_notifications() + storage.notices() + audit + open_notice() + ([] if overview else urgent))
+    rest = [n for n in standing if n["kind"] == "warning"]
+    if rest and not overview:
+        with st.container(key="attention"):
+            nav.link("overview", f"{plural(len(rest), 'thing')} to act on: " + " · ".join(n["title"] for n in rest),
+                     icon=":material/notifications:")
 
 
 def _safe_render(name: str, fn) -> None:
@@ -319,7 +330,7 @@ def _page_fn(title: str, url: str, render, windowed: bool):
             _render_header()
             _render_landing_page()
             return
-        _top_bar(ctx, windowed=windowed)
+        _top_bar(ctx, windowed=windowed, overview=url == "overview")
         _safe_render(title, render)
     _page.__name__ = f"page_{url.replace('-', '_')}"
     return _page
@@ -329,13 +340,15 @@ def _render_pages() -> None:
     if st.session_state.get("tf_selected") not in WINDOWS:
         st.session_state["tf_selected"] = "6M"
     sections: dict[str, list] = {}
-    from ui import nav
     for section, title, icon, url, render, windowed in PAGES:
         page = st.Page(_page_fn(title, url, render, windowed), title=title, icon=icon, url_path=url,
                        default=(title == PAGES[0][1]))
         nav.register(url, page)
         sections.setdefault(section, []).append(page)
-    st.navigation(sections, position="sidebar", expanded=True).run()   # 3.9.0: every page in view
+    current = st.navigation(sections, position="sidebar", expanded=True)   # 3.9.0: every page in view
+    with st.sidebar:
+        render_finder()
+    current.run()
     _render_footer()
 
 
@@ -384,7 +397,9 @@ def main() -> None:
     st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
     inject_css(theme=st.session_state["theme"])
     _terminal()
-    if not signed_in():
+    inside = signed_in()
+    render_device_cookie()
+    if not inside:
         _render_signed_out()            # nothing of the ledger is loaded before the password is right
         return
     # The book's home is the private store when one is set up (ui.storage): load it before the database

@@ -18,10 +18,10 @@ import pandas as pd
 import streamlit as st
 
 from core.formatting import fmt_inr
-from core.tax import TDS_RATE, fy_bounds, fy_choices, fy_label, fy_start, fy_summary
-from ui.book import load_book
+from core.tax import TDS_RATE, fy_bounds, fy_choices, fy_label, fy_start
+from ui.book import load_book, tax_year
 from ui.components import render_kpi_strip, render_note, render_section_header, render_sub_header, render_table_panel
-from ui.pages._analytics import plural
+from ui.pages._analytics import plural, remember, remembered
 
 _ACCT_COLS = (
     ("account", "Account", None),
@@ -94,15 +94,14 @@ def render_tax_page() -> None:
                                  index=choices.index(fy_start(date.today())) if fy_start(date.today()) in choices else 0)
         lo, hi = fy_bounds(start)
         df, _t = load_book()
-        parts = fy_summary(start, df)
+        parts = tax_year(start)
         # Each account is its own taxpayer: one account's year is what goes to its return. The choice is every
         # account with anything in the year — interest, a purchase or a realized gain — so one that sold all
         # its bonds during the year is still offered (the other pages offer accounts holding a position today).
         options = ["All"] + list(parts["by_account"]["account"])
-        if st.session_state.get("tax_acct") not in options:
-            st.session_state["tax_acct"] = "All"
+        remembered("tax_acct", options)
         with c2:
-            acct = st.selectbox("Account", options, key="tax_acct",
+            acct = st.selectbox("Account", options, key="tax_acct", on_change=remember, args=("tax_acct",),
                                 help="One account's year, for its own return; All shows every account.")
     if acct != "All":
         parts = {k: v[v["account"] == acct].reset_index(drop=True) for k, v in parts.items()}

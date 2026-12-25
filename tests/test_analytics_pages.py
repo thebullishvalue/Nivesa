@@ -213,7 +213,8 @@ def test_filterbar_sits_above_what_it_filters(apptest, frozen, url):
     assert lay[f + 1] == ("KPI" if url == "cashflows" else "PANEL"), lay
     if url != "cashflows":
         assert lay[:3] == ["HDR", "KPI", "HDR"], lay
-    assert len(at.selectbox) == 1 and at.selectbox[0].label == "Account"
+    boxes = at.main.get("selectbox")              # 4.0.0: the rail has its own, Find a bond
+    assert len(boxes) == 1 and boxes[0].label == "Account"
 
 
 def test_analytics_pages_name_no_colour_and_use_no_retired_widget():
@@ -307,10 +308,10 @@ def test_tax_report_writes_a_loss_with_the_typographic_minus(apptest, frozen, mo
     import pandas as pd
 
     import ui.pages.page_tax as pt
-    real = pt.fy_summary
+    real = pt.tax_year
 
-    def fake(start, df):
-        parts = real(start, df)
+    def fake(start):
+        parts = real(start)
         by = parts["by_account"]
         by.loc[by.index[0], "long_term"] = -250.0
         parts["gains"] = pd.DataFrame([
@@ -322,7 +323,7 @@ def test_tax_report_writes_a_loss_with_the_typographic_minus(apptest, frozen, mo
              "held_days": 848, "term": "Long-term"}])
         return parts
 
-    monkeypatch.setattr(pt, "fy_summary", fake)
+    monkeypatch.setattr(pt, "tax_year", fake)
     at = _open(apptest, "tax")
     md, doc = _md(at), _table_html(at)
     assert "net −₹250.00" in md and "−₹250.00" in doc

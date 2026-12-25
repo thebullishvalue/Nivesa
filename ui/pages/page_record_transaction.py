@@ -27,6 +27,8 @@ from ui.pages._forms import deal_problem, render_deal_fields, render_no_securiti
 from core.schedule import (MATCH_DAYS, apply_face_steps, pending_instalments, restore_face_steps, schedules,
                            unheld_instalments)
 from core.views import retired_securities
+from ui import nav
+from ui.pages._analytics import _ACCOUNT
 from ui.pages._schedule import render_due_repayments
 
 
@@ -35,7 +37,6 @@ def render_record_transaction_page():
     render_section_header("Record Transaction", "Record a buy, sell or principal repayment against a security in the master. Every entry is checked against the bond's dates, the units held and the running balance of every account before it is saved.", icon="zap", accent="emerald")
 
     if (done := st.session_state.pop("rec_done", None)):
-        from ui import nav
         render_note(done)
         c1, c2, _c = st.columns([1, 1, 3])
         with c1:
@@ -63,8 +64,17 @@ def render_record_transaction_page():
         listed = secs if show_all else secs[~secs['bond_id'].isin(done)]
         opts = {f"{r['issuer']} — {r['isin']}": r['bond_id'] for _, r in listed.sort_values('issuer').iterrows()}
         # 3.14.0: arriving from Add Security, the bond just added is already chosen.
-        pick = st.session_state.pop("rec_pick", None)
+        # 4.0.0: a pick, a bond's page or a notice hands over the bond, and what it knows of the deal.
+        given = nav.handed("record-transaction")
+        pick = given.get("isin") or st.session_state.pop("rec_pick", None)
+        if given.get("account") in ACCOUNTS:
+            st.session_state["rec_acct"] = given["account"]
+        elif "rec_acct" not in st.session_state and st.session_state.get(_ACCOUNT) in ACCOUNTS:
+            st.session_state["rec_acct"] = st.session_state[_ACCOUNT]
+        if given.get("units"):
+            st.session_state["rec_units"] = max(1, int(given["units"]))
         if pick:
+            st.session_state["rec_type"] = given.get("type") or "Buy"
             st.session_state["rec_sec"] = next((o for o in opts if o.endswith(f"— {pick}")), None)
         with p1:
             sel = st.selectbox("Select Security", opts.keys(), index=None, placeholder="Choose…", key="rec_sec")
@@ -96,6 +106,7 @@ def render_record_transaction_page():
             # Interest is projected from each bond's terms (and confirmed under Coupons), not booked as a
             # transaction: offering it here mixed two ways of counting income for one bond (3.8.0).
             ttype = st.selectbox("Transaction Type", [t for t in TRANSACTION_TYPES if t != "Interest_Receipt"],
+                                 key="rec_type",
                                  format_func=lambda t: t.replace("_", " "))
         with sel_c2:
             account = st.selectbox("Account", ACCOUNTS, key="rec_acct")
@@ -302,6 +313,8 @@ def render_record_transaction_page():
                                     "no account here held the bond." if stepped else ""), "success")
                 logger.info(f"Recorded {ttype} for {bid}")
                 st.session_state["rec_saves"] = saves + 1
+                for k in ("rec_units", "rec_price"):        # 4.0.0: nor the last deal's units and price
+                    st.session_state.pop(k, None)
                 st.session_state["rec_just"] = tid     # the page after the save does not call it a duplicate
                 # 3.14.0: what was saved, in words, and where it now shows.
                 st.session_state["rec_done"] = (

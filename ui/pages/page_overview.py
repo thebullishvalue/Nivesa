@@ -4,21 +4,28 @@ Nivesa — Overview: what do we hold, and what does it earn?
 Reading order (Tattva's house grammar): ANSWER → ANCHOR → EVIDENCE → DETAIL.
   1. The KPI strip — cost, yield to cost, coupon income, duration, positions: the five numbers the
      2.8.0 dashboard led with, printed exactly as it printed them ("N/A" now "—").
-  2. Capital Allocation — the book by account (the 2.8.0 allocation table, every column).
-  3. Where the Book Sits — each account's cost, stacked by the maturity ladder's own buckets.
+  2. Today — what needs doing, each with the link that does it, and the money due this week (4.0.0).
+  3. Capital Allocation — the book by account (the 2.8.0 allocation table, every column).
+  4. Where the Book Sits — each account's cost, stacked by the maturity ladder's own buckets.
 Every figure comes from ``core.views``; nothing here computes.
 """
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
+import pandas as pd
 import plotly.graph_objects as go
+import streamlit as st
 
 from core.book import MATURITY_BUCKET_ORDER
 from core.formatting import chart_unit, fmt_inr, fmt_inr_short, fmt_pct
-from core.views import add_weight_columns, allocation_by_bucket, capital_allocation, is_empty_book
+from core.views import (add_weight_columns, allocation_by_bucket, capital_allocation, cashflow_totals, is_empty_book,
+                        watch_list)
 from ui.book import load_book
 from ui.pages._analytics import plural
-from ui.components import render_note
+from ui import nav
+from ui.components import render_notice_rail
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_table_panel
 from ui.palette import UI_CHART_HEIGHT_MEDIUM
@@ -165,19 +172,35 @@ def render_overview_page() -> None:
 
 
 def _render_today(df) -> None:
-    """3.12.0: one line of what needs doing, each with the page that does it. Nothing when all is quiet."""
-    from core import intel
-    from core.views import watch_list
-    parts = []
+    """4.0.0: what needs doing today, each with the link that does it, and the money due this week. The
+    standing notices are read here in full; every other page carries one line."""
+    from ui.book import coming_cashflows, shell_context
+    items = list(shell_context()["notices"])
     w = watch_list(df)
     if len(w):
-        parts.append(f"{plural(len(w), 'bond')} on the watch list (Watch · Watch List)")
-    if intel.available():
-        o = intel.options_ahead(df, intel.OPTION_NOTICE_DAYS)
-        if len(o):
-            parts.append(f"{plural(len(o), 'call or put date')} within {intel.OPTION_NOTICE_DAYS} days (Maturity)")
-        fr = intel.freshness()
-        if fr and fr["hours"] > intel.STALE_HOURS:
-            parts.append(f"sources last read {fr['hours']:.0f} hours ago (Watch · Watch List)")
-    if parts:
-        render_note("Needs attention: " + "; ".join(parts) + ".")
+        items.append({"kind": "info", "title": "Watch list",
+                      "body": f"{plural(len(w), 'bond')} meet{'s' if len(w) == 1 else ''} a watch reason, "
+                              f"{fmt_inr_short(w['Cost'].sum())} of cost; the heaviest is {w.iloc[0]['issuer']}.",
+                      "go": ("watch", "See the reasons", {})})
+    order = {"danger": 0, "warning": 1}                # a default, then money waiting to be booked, then dates ahead
+    items.sort(key=lambda n: (order.get(n["kind"], 2), n.get("go", ("",))[0] not in ("record-transaction", "coupons")))
+    cdf = coming_cashflows()[0]
+    week = date.today() + timedelta(days=7)
+    due = cdf[pd.to_datetime(cdf["date"]).dt.date <= week] if len(cdf) else cdf
+    cpn, prin, tot = cashflow_totals(due) if len(due) else (0.0, 0.0, 0.0)
+    money = (f"{fmt_inr_short(tot)} is due by {week:%d %b %Y}"
+             + (f": {fmt_inr_short(cpn)} of interest and {fmt_inr_short(prin)} of principal." if prin > 0.005
+                else ", all of it interest.")) if tot > 0.005 else f"Nothing is due by {week:%d %b %Y}."
+    act = sum(n["kind"] != "info" for n in items)
+    render_section_header("Today — What Needs Doing?",
+                          (f"{plural(act, 'thing')} to act on. " if act else "Nothing needs action. ") + money,
+                          icon="zap", accent="amber" if act else "emerald")
+    with st.container(key="today"):
+        for i, n in enumerate(items):
+            with st.container(key=f"today-{i}"):
+                c1, c2 = st.columns([5, 1], gap="small", vertical_alignment="center")
+                with c1:
+                    render_notice_rail([n])
+                with c2:
+                    if (g := n.get("go")):
+                        nav.go(g[0], g[1], key=f"today-go-{i}", **g[2])

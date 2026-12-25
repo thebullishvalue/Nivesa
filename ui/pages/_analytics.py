@@ -17,14 +17,30 @@ from core.views import account_options
 ALL_ACCOUNTS = "ALL ACCOUNTS"
 
 
+#: The account last chosen on any page (4.0.0): a plain session key, so it outlives each page's own widget.
+_ACCOUNT = "account_chosen"
+
+
+def remember(key: str) -> None:
+    """An Account filter's ``on_change``: the choice holds on every other page."""
+    v = st.session_state.get(key)
+    st.session_state[_ACCOUNT] = "All" if v in (None, "All accounts") else v
+
+
+def remembered(key: str, options: list) -> None:
+    """Before an Account filter is drawn: set it to the account chosen last, or to its first option (every
+    account) when that one is not offered here."""
+    want = st.session_state.get(_ACCOUNT, "All")
+    st.session_state[key] = want if want in options else options[0]
+
+
 def account_filter(df, key: str, *, help: str = "") -> str:  # noqa: A002 — Streamlit's own name
     """The filterbar strip with the Account selectbox; returns the chosen option ('All' or an account).
-    The stored choice is reseeded to 'All' when it no longer names an account that holds a position."""
+    The choice is remembered across pages (4.0.0)."""
     options = account_options(df)
-    if st.session_state.get(key) not in options:
-        st.session_state[key] = options[0]
+    remembered(key, options)
     with st.container(key="filterbar"):
-        return st.selectbox("Account", options, key=key, help=help or None)
+        return st.selectbox("Account", options, key=key, help=help or None, on_change=remember, args=(key,))
 
 
 def scope_of(acct: str) -> str:

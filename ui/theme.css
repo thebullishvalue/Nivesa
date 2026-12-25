@@ -3649,3 +3649,45 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
 
 /* 3.16.0: a notice in the rail (a wrong password) stacks; two columns left its text one word wide. */
 [data-testid="stSidebar"] .notice { grid-template-columns: 1fr; gap: var(--s1); }
+
+/* ── 4.0.0 · the finder, the one-line notice, Today, the tick list ─────────────────────────────────── */
+/* Find a bond sits under the mark, above the pages: Streamlit draws the page list first, so it is placed. */
+[data-testid="stSidebar"] [data-testid="stLayoutWrapper"]:has(> .st-key-finder) { position: static !important; }
+[data-testid="stSidebar"] .st-key-finder {
+    position: absolute !important; top: 64px; left: 0; right: 0; z-index: 4; width: auto !important;
+    padding: var(--s3) var(--s5) var(--s2); background: var(--surface-1); border-bottom: 1px solid var(--line);
+}
+[data-testid="stSidebarContent"]:has(.st-key-finder) [data-testid="stSidebarNav"] { margin-top: 62px; }
+.st-key-device-cookie { display: none !important; }
+.st-key-attention a { padding: 0 !important; background: none !important; }
+.st-key-attention, .st-key-attention [data-testid="stPageLink"], .st-key-attention [data-testid="stElementContainer"] {
+    width: 100% !important; min-width: 0;
+}
+.st-key-attention a { max-width: 100%; }
+.st-key-attention a p { font-family: var(--sans) !important; }
+.st-key-attention a p { font-size: var(--fs-xs) !important; color: var(--caution) !important; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+.st-key-attention a [data-testid="stIconMaterial"] { color: var(--caution) !important; font-size: 16px !important; }
+.st-key-attention a:hover p { text-decoration: underline; }
+.st-key-today .notice-rail { margin-bottom: 0; }
+[data-testid="stMain"] .st-key-today [data-testid="stHorizontalBlock"] {
+    display: grid !important; grid-template-columns: minmax(0, 1fr) 208px; gap: var(--s3) !important; align-items: center !important;
+}
+[data-testid="stMain"] .st-key-today [data-testid="stColumn"] { width: auto !important; min-width: 0 !important; flex: none !important; }
+@media (max-width: 900px) {
+    [data-testid="stMain"] .st-key-today [data-testid="stHorizontalBlock"] { grid-template-columns: minmax(0, 1fr); gap: var(--s2) !important; }
+    .st-key-today { gap: var(--s4) !important; }
+}
+.st-key-today { gap: var(--s2) !important; }
+.st-key-today [data-testid="stElementContainer"]:has([data-testid="stButton"]), .st-key-today [data-testid="stButton"],
+.st-key-today [data-testid^="stBaseButton"] { width: 100% !important; }
+/* A phone shows the figures two to a row: five cards one under another were two screens of scrolling. */
+@media (max-width: 640px) {
+    [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card) {
+        display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2) !important;
+    }
+    [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card) > [data-testid="stColumn"] {
+        width: auto !important; min-width: 0 !important; flex: none !important;
+    }
+    .metric-card { padding: var(--s3) !important; }
+}

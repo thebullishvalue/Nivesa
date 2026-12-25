@@ -132,9 +132,9 @@ def test_company_is_the_family_author():
     assert COMPANY == "@thebullishvalue"
 
 
-def test_version_is_3():
+def test_version_is_4():
     from core.config import BUILD, VERSION
-    assert VERSION.startswith("3.") and BUILD == "2026.11.GRAPHITE"
+    assert VERSION.startswith("4.") and BUILD == "2026.11.GRAPHITE"
 
 
 # ── core.views: the lifted dashboard aggregates ──────────────────────────────

@@ -26,7 +26,10 @@ def _signature() -> tuple:
     for suffix in ("", "-wal"):
         try:
             stt = os.stat(_db.DB_FILE + suffix)
-            parts.append((stt.st_mtime_ns, stt.st_size))
+            # 4.0.0: SQLite leaves an EMPTY -wal beside the file whenever a connection is open and removes it
+            # after. Counting it changed the signature on every run, so the whole book was recomputed on every
+            # click; it holds no change, so only a -wal with something in it counts.
+            parts.append((stt.st_mtime_ns, stt.st_size) if stt.st_size or not suffix else None)
         except OSError:
             parts.append(None)
     from core.intel import signature as intel_signature
@@ -98,6 +101,73 @@ def load_book() -> "tuple[pd.DataFrame, dict]":
 def shell_context() -> dict:
     """The shell's figures (tape, command bar, notices, rail readout), computed once per book state."""
     return _shell(_signature())
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _policy_view(sig: tuple):  # noqa: ARG001 — the cache key (policy numbers, groups and overrides are in the file)
+    from core import intel, policy
+    from core.extras import issuer_groups
+    p = policy.saved_params()
+    df, _t = _positions(sig)
+    live = intel.live_ratings()
+    return p, live, issuer_groups(), (policy.book_holdings(df, live, p) if len(df) else [])
+
+
+def policy_view() -> tuple:
+    """``(policy numbers, positions, live ratings, issuer groups, holdings)``: the policy pages' reading of the
+    book, once per book state (4.0.0)."""
+    sig = _signature()
+    p, live, groups, held = _policy_view(sig)
+    return p, load_book()[0], live, groups, held
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _candidates(sig: tuple):  # noqa: ARG001 — the cache key
+    from core import intel, policy
+    df, _t = _positions(sig)
+    p, live, groups, _held = _policy_view(sig)
+    m = intel.market()
+    cands = policy.candidates(m, live, df, p)
+    hh = intel.issuer_health(df, p)
+    held = {r.issuer: ([x for x in r.fails.split("; ") if x] if r.fails else []) for r in hh.itertuples()} if len(hh) else {}
+    policy.group_health_fails(cands, held, groups)
+    return m, cands
+
+
+def candidates() -> tuple:
+    """``(market, candidates)``: every offer against every check, once per book state (4.0.0)."""
+    return _candidates(_signature())
+
+
+@st.cache_data(show_spinner=False, max_entries=24)
+def _coming(sig: tuple, acct: str):  # noqa: ARG001 — the cache key
+    return views.cashflow_projection(_positions(sig)[0], acct)
+
+
+def coming_cashflows(acct: str = "All") -> tuple:
+    """``core.views.cashflow_projection`` of the book, once per book state and account (4.0.0)."""
+    return _coming(_signature(), acct)
+
+
+@st.cache_data(show_spinner=False, max_entries=24)
+def _paid(sig: tuple, acct: str, days: int):  # noqa: ARG001 — the cache key
+    return views.past_cashflows(acct, days=days)
+
+
+def paid_cashflows(acct: str = "All", days: int = 36500):
+    """``core.views.past_cashflows``, once per book state, account and span (4.0.0)."""
+    return _paid(_signature(), acct, days)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _year(sig: tuple, start: int):  # noqa: ARG001 — the cache key
+    from core.tax import fy_summary
+    return fy_summary(start, _positions(sig)[0])
+
+
+def tax_year(start: int) -> dict:
+    """``core.tax.fy_summary`` of one financial year, once per book state (4.0.0)."""
+    return _year(_signature(), start)
 
 
 def clear() -> None:

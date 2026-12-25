@@ -22,9 +22,9 @@ import plotly.graph_objects as go
 
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct, chart_unit
 from core.views import redeploy_plan
-from core.views import (cashflow_projection, cashflow_totals, is_empty_book, matured_mask, maturity_ladder,
+from core.views import (cashflow_totals, is_empty_book, matured_mask, maturity_ladder,
                         maturity_rows, nearterm_cashflows, next_maturities, principal_ladder, retired_positions)
-from ui.book import load_book
+from ui.book import coming_cashflows, load_book
 from ui.pages._forms import render_no_positions
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_note, render_sub_header, render_table_panel
@@ -65,7 +65,7 @@ def maturity_kpis(df, totals: dict) -> list[dict]:
         nxt_sub = f"{first['issuer']} · {first['account']}"
         if len(nxt) > 1:
             nxt_sub += f" · +{len(nxt) - 1} more"
-    cdf, _mcf, _amort = cashflow_projection(df)
+    cdf, _mcf, _amort = coming_cashflows()
     prin12 = cashflow_totals(nearterm_cashflows(cdf))[1] if not cdf.empty else 0.0
     face = totals['Total Face Value']
     n_matured = int(matured_mask(df).sum())
@@ -91,7 +91,7 @@ def maturity_kpis(df, totals: dict) -> list[dict]:
 
 
 def _answer(df, totals) -> str:
-    cdf, _mcf, _amort = cashflow_projection(df)
+    cdf, _mcf, _amort = coming_cashflows()
     prin12 = cashflow_totals(nearterm_cashflows(cdf))[1] if not cdf.empty else 0.0
     face = totals['Total Face Value']
     out = (f"Weighted duration {totals['Weighted Mac Duration']:.2f}y against an average life of "

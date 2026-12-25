@@ -320,8 +320,8 @@ def test_an_account_that_sold_out_is_still_offered(book):
 
 
 def test_coupons_narrow_to_one_account(book, apptest):
-    """3.9.9: the Coupons page takes an Account choice; "confirm every late coupon" then confirms that
-    account's late coupons and no other's."""
+    """3.9.9: the Coupons page takes an Account choice; "Tick all" then confirms that
+    account's coupons and no other's."""
     from core.coupons import coupon_status, set_tracking_from
     from core.extras import extras_init
     extras_init()
@@ -340,8 +340,8 @@ def test_coupons_narrow_to_one_account(book, apptest):
     mine = cs[cs["account"] == one]
     assert f"the book projects {len(mine)} coupon" in _md(at)
     n_other = len(late[late["account"] == other])
-    next(c for c in at.checkbox if c.label.startswith("Confirm every late coupon")).check()
-    next(b for b in at.button if b.label == "Confirm received").click().run()
+    next(c for c in at.checkbox if c.label.startswith("Tick all ")).check().run()
+    next(b for b in at.button if b.label == "Confirm the ticked coupons").click().run()
     after = coupon_status()
     assert after[(after["account"] == one) & (after["status"] == "late")].empty
     assert len(after[(after["account"] == other) & (after["status"] == "late")]) == n_other

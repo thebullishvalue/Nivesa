@@ -24,6 +24,7 @@ from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from core.extras import delete_trade_detail, save_trade_detail, trade_detail
 from core.schedule import pending_instalments, restore_face_steps
+from ui import nav
 from ui.pages._forms import (_safe_index, deal_problem, render_deal_fields, render_no_transactions, render_terms,
                              security_terms)
 
@@ -43,6 +44,10 @@ def render_edit_transaction_page():
     txns['trade_date'] = pd.to_datetime(txns['trade_date']).dt.strftime('%Y-%m-%d')
     # Narrow a long ledger first (3.8.0): by account, by type, by security or ISIN. Each entry names its
     # account and ISIN, so two holders' entries on one date can be told apart.
+    want = nav.handed("edit-transaction").get("transaction_id")     # 4.0.0: from the bond's own page
+    if want:
+        for k in ("et_f_acct", "et_f_type", "et_f_text"):           # no filter may hide the entry asked for
+            st.session_state.pop(k, None)
     with st.container(key="filterbar"):
         f1, f2, f3 = st.columns([1, 1, 2], gap="small")
         with f1:
@@ -66,8 +71,12 @@ def render_edit_transaction_page():
         f"({r['isin']}) | {fmt_inr(r['amount'])} | {r['transaction_id'][:8]}": r['transaction_id']
         for _, r in shown.iterrows()
     }
+    if want:
+        st.session_state["et_sel"] = next((o for o, t in opts.items() if t == want), None)
+    elif st.session_state.get("et_sel") not in opts:
+        st.session_state.pop("et_sel", None)
     with st.container(key="filterbar-pick"):
-        sel = st.selectbox("Select Transaction", opts.keys(), index=None,
+        sel = st.selectbox("Select Transaction", opts.keys(), index=None, key="et_sel",
                            placeholder=(f"Choose one of {len(opts)} entries…" if len(opts) > 1 else "Choose the one entry…") if opts else "No entry matches the filters")
     if not sel:
         return

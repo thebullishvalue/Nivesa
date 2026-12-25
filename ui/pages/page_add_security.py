@@ -34,8 +34,15 @@ def render_add_security_page():
     if (just := st.session_state.pop("add_just", None)):
         from ui import nav
         from ui.components import render_note
+        facts = st.session_state.pop("add_next", {})
         render_note(f"{just[0]} ({just[1]}) is in the securities master. The form is clear for the next bond.")
-        nav.link("record-transaction", f"Record the purchase of {just[0]}")
+        st.session_state["add_facts"] = facts if facts.get("isin") == just[1] else {"isin": just[1]}
+        st.session_state["add_facts_name"] = just[0]
+    if st.session_state.get("add_facts"):
+        from ui import nav
+        # 4.0.0: drawn until used, and it carries the account and the units when the bond came from a pick
+        nav.go("record-transaction", f"Record the purchase of {st.session_state['add_facts_name']}",
+               key="add-record", **st.session_state["add_facts"])
     _fill_from_isin()
     with st.form("add_sec"):
         c1, c2 = st.columns(2, gap="small")
@@ -129,6 +136,7 @@ def render_add_security_page():
                         st.session_state.pop(k, None)
                     st.session_state["add_just"] = (issuer, isin)
                     st.session_state["rec_pick"] = isin
+                    st.session_state["add_next"] = st.session_state.pop("add_for", {})
                     st.rerun()
 
 
@@ -149,6 +157,13 @@ def _fill_from_isin() -> None:
     into the form below for checking. Nothing is saved until Add security."""
     from core import intel
     from core.validate import isin_problem, normalise_isin
+    from ui import nav
+    given = nav.handed("add-security")          # 4.0.0: a pick hands over the ISIN, and it is looked up at once
+    if given.get("isin"):
+        st.session_state["add_lookup"] = given["isin"]
+        st.session_state["add_for"] = given
+        for k in ("add_facts", "add_filled"):
+            st.session_state.pop(k, None)
     with st.container(key="filterbar"):
         a, b = st.columns([3, 1], gap="small", vertical_alignment="bottom")
         with a:
@@ -157,7 +172,7 @@ def _fill_from_isin() -> None:
                                       "frequency, face, issue and maturity dates, the repayment schedule, and the "
                                       "live rating. Check them against the term sheet before adding.")
         with b:
-            go = st.button("Fill", key="add_lookup_go", width="stretch")
+            go = st.button("Fill", key="add_lookup_go", width="stretch") or bool(given.get("isin"))
     filled = st.session_state.get("add_filled")
     if filled and not go:
         from ui.components import render_note

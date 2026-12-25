@@ -19,13 +19,14 @@ import pandas as pd
 import streamlit as st
 
 from core import intel, policy
-from core.extras import issuer_groups, set_setting, setting
+from core.extras import set_setting, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price, fmt_years
-from ui.book import load_book
+from ui import nav
+from ui.book import candidates
 from ui.pages._forms import render_no_positions
 from ui.components import render_kpi_strip, render_note, render_section_header
 from ui.components import render_sub_header, render_table_panel
-from ui.notices import form_error, set_notification
+from ui.notices import form_error, post_notice, set_notification
 from ui.pages._analytics import plural
 
 LAKH = policy.LAKH
@@ -33,12 +34,8 @@ LAKH = policy.LAKH
 
 def _ctx():
     """The book, the market and the policy's view of both, for this run."""
-    p = policy.saved_params()
-    df, _ = load_book()
-    live = intel.live_ratings()
-    groups = issuer_groups()
-    book = policy.book_holdings(df, live, p) if df is not None and len(df) else []
-    return p, df, live, groups, book
+    from ui.book import policy_view
+    return policy_view()
 
 
 def _no_market(title: str = "", icon: str = "chart", accent: str = "") -> bool:
@@ -55,15 +52,6 @@ def _day(d) -> str:
     """The market's day (ISO) as every date reads: 24 Dec 2026."""
     from core.formatting import nice_dates
     return nice_dates(str(d)) if d else "—"
-
-
-def _cands(p, df, live, groups):
-    m = intel.market()
-    cands = policy.candidates(m, live, df, p)
-    hh = intel.issuer_health(df, p)
-    held = {r.issuer: ([x for x in r.fails.split("; ") if x] if r.fails else []) for r in hh.itertuples()} if len(hh) else {}
-    policy.group_health_fails(cands, held, groups)
-    return m, cands
 
 
 # ── Policy Monitor ───────────────────────────────────────────────────────────
@@ -344,7 +332,7 @@ def render_candidates_page() -> None:
     if _no_market(title, "target", "cyan"):
         return
     p, df, live, groups, book = _ctx()
-    m, cands = _cands(p, df, live, groups)
+    m, cands = candidates()
     good = [c for c in cands if not c.fails]
     held = set(df["isin"]) if df is not None and len(df) else set()
     rows = [{"issuer": c.issuer, "isin": c.isin, "result": "Pass" if not c.fails else "Fail",
@@ -402,6 +390,10 @@ def render_pick_page() -> None:
                           "return and credit targets, then the highest return, then the book's health and the "
                           "maturity ladder.", icon="crosshair", accent="amber")
     accounts = sorted(df["account"].unique())
+    # 4.0.0: coming back from recording one of its bonds, the last pick and its amounts are still here
+    for a, x in (st.session_state["pick-result"][0][0] if "pick-result" in st.session_state else ()):
+        if a in accounts and not any(f"pick-amt-{b}" in st.session_state for b in accounts if b != a):
+            st.session_state.setdefault(f"pick-amt-{a}", x / LAKH)
     with st.form("pick-form"):
         cols = st.columns(len(accounts))
         for col, a in zip(cols, accounts):
@@ -413,29 +405,34 @@ def render_pick_page() -> None:
         go = st.form_submit_button("Pick", type="primary")
     asks = [(a, float(st.session_state.get(f"pick-amt-{a}") or 0) * LAKH) for a in accounts]
     asks = [(a, x) for a, x in asks if x > 0]
-    # 3.15.7: the ledger too — after a purchase was recorded the old pick had stayed up with its old "before"
     from ui.book import _signature
-    key = (tuple(asks), _signature(), json.dumps(p, sort_keys=True), json.dumps(groups, sort_keys=True))
+    key = (tuple(asks), json.dumps(p, sort_keys=True), json.dumps(groups, sort_keys=True))
     if go:
         if not asks:
             form_error("Give an amount for at least one account.")
             st.stop()
-        m, cands = _cands(p, df, live, groups)
+        m, cands = candidates()
         with st.spinner("Testing every set…"):
             res = policy.pick_many(book, asks, cands, p, groups)
-        st.session_state["pick-result"] = (key, res, m["day"])
+        st.session_state["pick-result"] = (key, res, m["day"], _signature())
     saved = st.session_state.get("pick-result")
     if not saved or saved[0] != key:
         render_note("Amounts are face value. With several accounts, every order of picking them is tried and the "
                     "one that places the most, then bends the return targets least and earns the most, is kept — so they never take the same stock "
                     "twice.")
         return
-    _, res, day = saved
+    _, res, day, made_on = saved
+    # 4.0.0: a pick of several bonds is acted on one at a time, and each entry changes the ledger; it stays up,
+    # and says its figures are from before (3.15.7 had cleared it, and the bonds still to record with it).
+    if made_on != _signature():
+        post_notice("warning", "Made before the last change", "The ledger or the sources changed after this pick, so its "
+                    "before-and-after figures are from then. Its buttons still work; press Pick for a fresh one.")
     asked = dict(saved[0][0])
     for r in res:
         _render_result(r, p, day, asked.get(r.account, r.amount))
-    render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
-                "from the ISIN), then each buy is recorded under Operations · Record Transaction once it settles.")
+    render_note("Once a deal settles, press its button: the bond, account and units are filled in, and you enter the "
+                "price from the contract note. A bond not yet in the ledger is added first, its terms filled from its "
+                "ISIN.")
     if res:
         _ruled(res[-1])
 
@@ -493,6 +490,12 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
                                    "stock": "Stock", "substitute": "Substitute"},
                        col_format={"amount": fmt_inr, "cost": fmt_inr, "stock": fmt_inr, "price": fmt_price,
                                    "yield": fmt_points, "coupon": fmt_points, "ely": fmt_points})
+    with st.container(key=f"pick-act-{r.account}", horizontal=True, gap="small"):
+        for c, f in e.legs:
+            n = f / c.face_unit if c.face_unit else 0
+            facts = {"isin": c.isin, "account": r.account, **({"units": round(n)} if n and abs(n - round(n)) < 1e-6 else {})}
+            nav.go("record-transaction" if c.isin in known else "add-security",
+                   f"{'Record' if c.isin in known else 'Add'} {c.issuer}", key=f"pick-go-{r.account}-{c.isin}", **facts)
     full_f = pk._full(pk.before, e.after)
     full_a = pk._full(pk.acc_before, e.acc_after)
     rows = []

@@ -117,9 +117,9 @@ def late_coupon_notices(today: "date | None" = None) -> list[dict]:
     from core.formatting import fmt_inr
     per = late.groupby(["issuer", "isin"]).agg(n=("due_date", "count"), amt=("amount", "sum")).reset_index()
     names = "; ".join(f"{r['issuer']} {r['isin']} ({r['n']} coupon{'s' if r['n'] != 1 else ''}, {fmt_inr(r['amt'])})"
-                      for _, r in per.head(8).iterrows())
-    more = f" and {len(per) - 8} more" if len(per) > 8 else ""
+                      for _, r in per.sort_values("amt", ascending=False).head(3).iterrows())
+    more = f" and {len(per) - 3} more" if len(per) > 3 else ""
     return [{"kind": "warning", "title": "Coupons not confirmed",
              "body": f"{len(late)} coupon{'s' if len(late) != 1 else ''} · {fmt_inr(late['amount'].sum())} more than "
-                     f"{GRACE_DAYS} days past their date with no confirmation: {names}{more}. Check the bank "
-                     f"statement, then confirm them under Operations → Coupons, or import the platform statement."}]
+                     f"{GRACE_DAYS} days past their date with no confirmation: {names}{more}. Tick them off against "
+                     f"the bank statement, or import the platform's.", "go": ("coupons", "Confirm them", {})}]

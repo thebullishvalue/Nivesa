@@ -16,8 +16,8 @@ import pandas as pd
 import streamlit as st
 
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
-from core.views import add_weight_columns, is_empty_book, past_cashflows, positions_export, positions_table
-from ui.book import load_book
+from core.views import add_weight_columns, is_empty_book, positions_export, positions_table
+from ui.book import load_book, paid_cashflows
 from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header
 from ui.components import render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
@@ -127,7 +127,7 @@ def render_positions_page() -> None:
     df = add_weight_columns(df)
 
     render_section_header("Positions — What Exactly Do We Hold?", _answer(df, totals), icon="layers")
-    _paid = past_cashflows(days=36500)
+    _paid = paid_cashflows()
     render_kpi_strip(positions_kpis(totals, float(_paid["coupon"].sum()) if not _paid.empty else 0.0),
                      max_cols=6, key="positions-kpis")
 

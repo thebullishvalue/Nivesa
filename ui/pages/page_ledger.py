@@ -28,6 +28,7 @@ import streamlit as st
 from core.config import ACCOUNTS, TRANSACTION_TYPES
 from core.formatting import fmt_inr
 from core.views import ledger_page, ledger_tab
+from ui.pages._analytics import remember, remembered
 from ui.components import (WINDOWS, esc, panel, render_empty_state, render_note, render_section_header,
                            render_table_panel, window_cutoff)
 
@@ -108,10 +109,11 @@ def _answer(full: pd.DataFrame) -> str:
 
 def _filters() -> tuple[str, str, str]:
     """The 2.8.0 page's three filters, in a strip directly above the table they scope."""
+    remembered("la", ['All'] + ACCOUNTS)
     with st.container(key="filterbar"):
         f1, f2, f3 = st.columns(3, gap="small")
         with f1:
-            acct = st.selectbox("Account", ['All'] + ACCOUNTS, key="la", help="One account's entries; All shows every account.")
+            acct = st.selectbox("Account", ['All'] + ACCOUNTS, key="la", on_change=remember, args=("la",), help="One account's entries; All shows every account.")
         with f2:
             typ = st.selectbox("Type", ['All'] + TRANSACTION_TYPES, key="lt", format_func=_type_label,
                                help="One kind of entry: buys, sales or repayments.")

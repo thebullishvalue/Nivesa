@@ -8,13 +8,16 @@ the app is reachable by anyone but you: without it every page, the write forms i
 
   · compared in constant time (``hmac.compare_digest``);
   · after ``_FREE_TRIES`` wrong attempts in a session each further attempt waits ``_PENALTY_S`` longer;
-  · "Sign out" in the rail ends the session's access.
+  · "Sign out" in the rail ends the session's access, and a kept sign-in on that device;
+  · "Keep me signed in" leaves a signed cookie on the device for 30 days (4.0.0): an expiry date and its
+    signature, never the password. A new password ends every one.
 
 With no password configured the app runs open, as before, and the notice rail says so on every page.
 """
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import os
 import time
@@ -66,7 +69,60 @@ def open_notice() -> "list[dict]":
 
 def signed_in() -> bool:
     """Whether this session may see the ledger (always, when no password is set)."""
-    return not is_locked() or bool(st.session_state.get(_OK))
+    if not is_locked() or st.session_state.get(_OK):
+        return True
+    if not st.session_state.get(_LEFT) and _token_ok(_cookie(), configured_password() or ""):
+        st.session_state[_OK] = True
+        logger.info("Signed in by a trusted device.")
+        return True
+    return False
+
+
+# ── a device that stays signed in (4.0.0) ──
+_COOKIE = "nivesa_device"
+_DAYS = 30
+_KEEP = "_auth_keep"        # this session was asked to be kept: its cookie is written on the pages that follow
+_LEFT = "_auth_left"        # this session signed out: the cookie its connection opened with no longer counts
+
+
+@st.cache_resource(show_spinner=False, max_entries=2)
+def _key(pw: str) -> bytes:
+    """The signing key, from the password alone: a new password ends every device's stay. Slow to derive on
+    purpose, so a copied cookie is no quick way to guess the password."""
+    return hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), b"nivesa device sign-in", 600_000)
+
+
+def _token(pw: str, until: int) -> str:
+    return f"{until}.{hmac.new(_key(pw), str(until).encode(), hashlib.sha256).hexdigest()}"
+
+
+def _token_ok(token: "str | None", pw: str) -> bool:
+    until, _dot, _sig = (token or "").partition(".")
+    if not (pw and until.isascii() and until.isdigit() and len(until) <= 12
+            and time.time() < int(until) <= time.time() + (_DAYS + 1) * 86400):
+        return False
+    return hmac.compare_digest(str(token).encode("utf-8"), _token(pw, int(until)).encode("utf-8"))
+
+
+def _cookie() -> "str | None":
+    try:
+        return st.context.cookies.get(_COOKIE)
+    except Exception:  # noqa: BLE001 — no browser behind this run
+        return None
+
+
+def render_device_cookie() -> None:
+    """Write or clear the cookie this session decided on. The browser does it: Streamlit gives an app no way to
+    send one. The value is digits and hex, made here."""
+    from streamlit.components.v1 import html
+    keep = st.session_state.get(_KEEP)
+    if not keep and not st.session_state.get(_LEFT):
+        return
+    value, age = (keep, _DAYS * 86400) if keep else ("", 0)
+    with st.container(key="device-cookie"):
+        html(f"<script>document.cookie = '{_COOKIE}={value}; path=/; max-age={age}; SameSite=Lax' + "
+             "(location.protocol === 'https:' || parent.location.protocol === 'https:' ? '; Secure' : '');</script>",
+             height=0)
 
 
 def render_sign_in() -> None:
@@ -76,6 +132,8 @@ def render_sign_in() -> None:
     st.markdown('<div class="sidebar-title">Sign in</div>', unsafe_allow_html=True)
     with st.form("signin", border=False):
         given = st.text_input("Password", type="password", key="signin_pw")
+        keep = st.checkbox("Keep me signed in", key="signin_keep",
+                           help=f"On this device, for {_DAYS} days or until you sign out. Leave it off on a shared one.")
         submitted = st.form_submit_button("Sign in", type="primary", width="stretch")
     if not submitted:
         return
@@ -85,6 +143,8 @@ def render_sign_in() -> None:
     if pw and hmac.compare_digest(given.encode("utf-8"), pw.encode("utf-8")):
         st.session_state[_OK] = True
         st.session_state[_FAILS] = 0
+        st.session_state[_LEFT] = False
+        st.session_state[_KEEP] = _token(pw, int(time.time()) + _DAYS * 86400) if keep else None
         _RECENT.clear()
         logger.info("Sign-in succeeded.")
         st.rerun()
@@ -98,4 +158,6 @@ def render_sign_out() -> None:
     """The rail's Sign out button (only when a password is set)."""
     if is_locked() and st.button("Sign out", type="secondary", width="stretch", key="signout"):
         st.session_state[_OK] = False
+        st.session_state[_KEEP] = None
+        st.session_state[_LEFT] = True
         st.rerun()

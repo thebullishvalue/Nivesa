@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.0.0] — 2026-12-25
+
+The working day in the app. Every page was timed and every regular job was walked in a browser on a copy of a
+book, today and with the clock four weeks ahead; what follows is what those walks asked for.
+
+### Added
+- **Today**, on the Overview: what needs doing, each item with the button that opens the place to do it, and the
+  money due in the next seven days.
+- **A page for every bond** (Analytics · Bond): who holds it, its terms and rating, what to watch, money received
+  and to come, every entry, its schedule, and what each source holds. **Find a bond**, at the top of the menu,
+  opens it from anywhere by name or ISIN. A bond's page can be bookmarked.
+- **Work carries forward.** Each bond of a pick has a button: a new one opens Add Security already filled from its
+  ISIN, then Record Transaction with the bond, account and units filled in. The price is left for you to enter
+  from the contract note. A bond's page opens its forms the same way.
+- **Coupons are ticked from a list**, under their dates, and confirmed together. Nothing starts ticked.
+- **Keep me signed in**, on the sign-in form and off unless ticked: 30 days on that device. The device holds an
+  expiry date and its signature, never the password; signing out or a new password ends it.
+
+### Changed
+- **Pages open faster.** SQLite's empty side file had changed the cache key, so the whole book was worked out again
+  on nearly every click. The projections and the policy's view are now kept between pages too.
+- **A notice is read once.** Standing notices are in full under Today; other pages carry one line that leads there.
+  A default, a refused entry and a failed save still show everywhere.
+- **The account chosen on one page holds on the next.**
+- A pick stays up while its bonds are being recorded, and says when its figures are from before a change.
+- Record Transaction clears the units and the price after a save, as it does the other fields.
+- On a phone the headline figures stand two to a row.
+
 ## [3.16.0] — 2026-12-25
 
 ### Changed — the way in

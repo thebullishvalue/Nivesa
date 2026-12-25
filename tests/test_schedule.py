@@ -212,7 +212,9 @@ def test_rail_and_record_page_list_the_due_instalment_and_record_it(app_book, ap
     at = apptest().run()
     _goto(at, "record-transaction")
     md = " ".join(m.value for m in at.markdown)
-    assert "Repayments due" in md and "Scheduled repayments not recorded" in md
+    assert "Scheduled repayments not recorded" in md
+    # 4.0.0: read in full under Today on the Overview; one line that leads there on every other page
+    assert "Repayments due" not in md and any("Repayments due" in str(e.proto.label) for e in at.main.get("page_link"))
     assert not at.exception
     btn = next(b for b in at.button if b.label == "Record repayments")
     btn.click().run()
