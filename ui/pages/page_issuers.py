@@ -99,8 +99,9 @@ def _concentration_figure(ir):
         marker_color=[chart_color(_HUE[t]) for t in tiers], marker_line_width=0,
         text=[fmt_pct(w) for w in weights], textposition="outside", cliponaxis=False,
         textfont=dict(size=9, family="JetBrains Mono, monospace", color=chart_color("slate")),
-        customdata=[[fmt_pct(w), fmt_inr(c)] for w, c in zip(weights, rows["Cost"])],
-        hovertemplate="%{y}: %{customdata[0]} of cost · %{customdata[1]}<extra></extra>",
+        # The name comes from customdata: %{y} carries the axis's two-space tick suffix ("Elm Micro Credit  : …").
+        customdata=[[fmt_pct(w), fmt_inr(c), str(i)] for w, c, i in zip(weights, rows["Cost"], rows["issuer"])],
+        hovertemplate="%{customdata[2]}: %{customdata[0]} of cost · %{customdata[1]}<extra></extra>",
     ))
     height = max(240, 26 * len(rows) + 64)
     fig.update_layout(**{**chart_layout(height=height, show_legend=False), "hovermode": "closest"}, bargap=0.32)

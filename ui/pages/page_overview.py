@@ -106,7 +106,8 @@ def _book_sits_figure(pv):
         fig.add_trace(go.Bar(
             x=list(pv.index), y=[v / div for v in vals], name=b, marker_color=_bucket_hue(b, i, len(live)),
             marker_line_width=0,
-            customdata=[[fmt_inr_short(v)] for v in vals],
+            # In full, as on Maturity and Cashflows: the short form mixed "₹3.00 L" with "₹14,700.00" in one hover.
+            customdata=[[fmt_inr(v)] for v in vals],
             hovertemplate=f"{b}: %{{customdata[0]}}<extra></extra>",
         ))
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_MEDIUM), barmode="stack", bargap=0.45,

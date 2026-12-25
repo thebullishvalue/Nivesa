@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [3.15.5] — 2026-12-25
+
+### Fixed
+- **Issuer bars hover with the issuer's name alone.** The concentration chart's hover took the name from the
+  axis, which carries two spaces of padding, so it read "Elm Micro Credit  : 2.31% of cost". It reads
+  "Elm Micro Credit: 2.31% of cost · ₹10,000.00" now.
+- **Where the Book Sits hovers in full rupees.** One hover mixed the short and full forms ("₹3.00 L" beside
+  "₹14,700.00"). Each figure is in full now, as on Maturity and Cashflows.
+- **Counts agree with their nouns.** "1 rating moves", "1 agency actions" and "1 fail a check" read
+  "1 rating move", "1 agency action" and "1 fails a check"; Pick's reasons read "1 of 1 set". What Changed
+  also counts the issuer-report changes it lists, which its summary had left out.
+- **The Policy form's two buttons sit together.** The form grid had evened the columns, so Back to POLICY.md
+  stood at the middle of the form, away from Save. They sit side by side now.
+- **Pick's Bends table opens on the target.** The bare order number led each row; the target's name is first
+  now, as in every other table.
+- **Options Ahead shows "—" where NSDL files no notice dates**, as every empty cell does, not a blank.
+- **Fill stands as tall as the ISIN box.** On Add Security the Fill button was 34px against the 40px field
+  beside it. A button in a filter strip now matches the fields' height.
+- **What the Sources Hold reads both sources' options the same way.** NSDL's column showed its raw cell
+  ("Put: 14/01/2027;NA; Call: NA"); it uses the 3.15.1 reading now ("put 14 Jan 2027"). SMEST's dates are
+  labelled call or put as well.
+- **Figures in years and days align as numbers.** A column with "2.26y" or "446d" in it had been read as text
+  and set left; in Pick's Before and After table this put the percentages to the left. These columns are
+  right-aligned now.
+
 ## [3.15.4] — 2026-12-25
 
 ### Changed

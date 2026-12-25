@@ -863,7 +863,7 @@ def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candid
             result = (evs, fails, short)
     evs, fails, short = result or ([], {}, [])
     tot = sum(fails.values())
-    why = "; ".join(f"{w} ({n:,} of {tot:,} sets)" for w, n in sorted(fails.items(), key=lambda x: -x[1])[:5])
+    why = "; ".join(f"{w} ({n:,} of {tot:,} {'set' if tot == 1 else 'sets'})" for w, n in sorted(fails.items(), key=lambda x: -x[1])[:5])
     return PickResult(account, 0.0, None, [], pk, short, ruled, len(evs), {},
                       (f"No set of bonds passes every rule. The reasons sets fail, most common first: {why}." if why
                        else "No set of bonds passes every rule: no offer passes the bond and issuer checks."))

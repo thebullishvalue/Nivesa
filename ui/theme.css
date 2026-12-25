@@ -502,6 +502,9 @@
     font-weight: 600 !important; text-transform: uppercase; letter-spacing: 0.14em;
     color: var(--ink-quaternary) !important; margin-bottom: 2px !important;
 }
+/* A button in the strip stands as tall as the fields beside it (40px, ONE INPUT SET): at the
+   button's own 34px, Add Security's Fill sat 6px short of the ISIN box it acts on. */
+.st-key-filterbar .stButton > button { min-height: 40px; }
 
 .tb-label {
     font-family: var(--mono); font-size: var(--fs-3xs); font-weight: 600;

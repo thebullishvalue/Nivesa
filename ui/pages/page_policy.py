@@ -220,10 +220,10 @@ def _settings(p: dict) -> None:
                      placeholder='{"issuer_limit": {"BBB-": 3}}', key="policy-settings-text",
                      help="The policy's tables (issuer_limit, haircut, account_issuer, account_group, buckets, "
                           "weights, agencies) as JSON. The table below lists every one in use.")
-        c1, c2 = st.columns([1, 4])
-        with c1:
+        # One row, side by side (as the Ledger's exports): in [1, 4] columns the form grid evened the tracks and
+        # set the second button at the form's middle, apart from Save.
+        with st.container(key="policy-actions", horizontal=True, gap="small"):
             go = st.form_submit_button("Save", type="primary")
-        with c2:
             reset = st.form_submit_button("Back to POLICY.md")
     if reset:
         set_setting("policy", None)
@@ -307,8 +307,8 @@ def render_health_page() -> None:
     nrep = int((h["checks"] != "No report").sum())
     # 3.15.0: an issuer with no report cannot be checked — it is not counted as failing
     unknown = f" {plural(len(h) - nrep, 'issuer')} without one cannot be checked." if nrep < len(h) else ""
-    render_section_header(title, f"{nrep} of {plural(len(h), 'held issuer')} have a report on SMEST; "
-                          + (f"{len(bad)} fail a check, {fmt_inr_short(bad['face'].sum())} of face: "
+    render_section_header(title, f"{nrep} of {plural(len(h), 'held issuer')} {'has' if nrep == 1 else 'have'} a report on SMEST; "
+                          + (f"{len(bad)} {'fails' if len(bad) == 1 else 'fail'} a check, {fmt_inr_short(bad['face'].sum())} of face: "
                              f"{', '.join(bad['issuer'].head(3))}{' and others' if len(bad) > 3 else ''}."
                              if len(bad) else ("every one with a report passes the policy's issuer checks."
                                                if nrep else "none can be checked."))
@@ -514,7 +514,8 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
                        context=f"FAMILY · {r.account} · shares of face; issuers last",
                        col_labels={"metric": "Measure", "fam_before": "Family before", "fam_after": "Family after",
                                    "acc_before": f"{r.account} before", "acc_after": f"{r.account} after"})
-    bends = [{"order": o, "target": n, "bend": b} for o, bs in sorted(e.bends.items()) for n, b in bs]
+    # The name first, as in every table here: led by the bare order number, the table opened on a blank-looking gutter.
+    bends = [{"target": n, "order": o, "bend": b} for o, bs in sorted(e.bends.items()) for n, b in bs]
     if bends:
         render_sub_header("Bends")
         render_table_panel(pd.DataFrame(bends), f"pick-bends-{r.account}", label_col="target",

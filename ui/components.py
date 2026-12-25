@@ -996,10 +996,12 @@ _NONZERO = _re.compile(r"[1-9]")                  # a figure with no other digit
 
 
 # A number written as text: optional sign or ≈/±, optional currency, digits with
-# separators and decimals, an optional unit (%, ×, σ, pts, pp, L, Cr …), optionally a
+# separators and decimals, an optional unit (%, ×, σ, pts, pp, L, Cr, y, d …), optionally a
 # range to a second such number, optionally a parenthetical ("1,625.48 (−14.5%)").
+# y and d are the book's years and days ("2.26y", "446d"): a Before-and-After column with an average
+# life in it had read as text, its percentages set left.
 import re as _nre
-_NUM = r"[+\-−±≈~]?\s*[₹$]?\s*\d[\d,]*(?:\.\d+)?\s*(?:%|×|x|σ|pts|pp|bps|u|L|Cr|K|M|B)?"
+_NUM = r"[+\-−±≈~]?\s*[₹$]?\s*\d[\d,]*(?:\.\d+)?\s*(?:%|×|x|σ|pts|pp|bps|u|L|Cr|K|M|B|y|d)?"
 _NUM_TEXT = _nre.compile(rf"^{_NUM}(?:\s*–\s*{_NUM})?(?:\s*\([^)]*\))?$")
 _EMPTY_TEXT = {"", "—", "–", "-"}
 

@@ -692,9 +692,13 @@ def source_terms(sec: dict) -> pd.DataFrame:
         ("Face per bond at issue", f"{float(sec.get('face_value') or 0):,.0f}", f"{b['face']:,.0f}" if b.get("face") else "—",
          "—"),
         ("Repayment schedule", "—", f"{len(mats)} dates" if len(mats) > 1 else ("at maturity" if mats else "—"), "—"),
-        ("Calls · puts", "not held", " · ".join(filter(None, [", ".join(json.loads(b.get("calls") or "[]")),
-                                                               ", ".join(json.loads(b.get("puts") or "[]"))])) or "none",
-         (n.get("put_call") or "—")[:120]),
+        # Both sources read one way, each date named call or put: SMEST's two lists had run together unlabelled,
+        # and NSDL's raw cell ("Put: 14/01/2027;NA; Call: NA") showed where 3.15.1 reads it field by field.
+        ("Calls · puts", "not held",
+         " · ".join(f"{k} {', '.join(v)}" for k, v in (("call", json.loads(b.get("calls") or "[]")),
+                                                        ("put", json.loads(b.get("puts") or "[]"))) if v) or "none",
+         (" · ".join(f"{k.lower()} {', '.join(v[0])}" for k, v in nsdl_options(n["put_call"]).items() if v[0])
+          or "none") if n.get("put_call") else ("none" if n else "—")),
         ("Rating in use", sec.get("credit_rating") or "—", f"{lv.get('grade')} ({lv.get('agency')})" if lv else "—", "—"),
         ("Defaulted", "—", "—", "Yes" if n.get("defaulted") else ("No" if n else "—")),
     ]

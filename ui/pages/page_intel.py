@@ -98,7 +98,7 @@ def render_watch_page() -> None:
         {"label": f"Calls and puts in {intel.OPTION_NOTICE_DAYS} days", "value": str(len(opts)),
          "subtext": "listed on Maturity", "color_class": "warning" if len(opts) else "neutral"},
         {"label": "Changes logged", "value": str(len(ev)),
-         "subtext": f"{int((ev['kind'] == 'rating').sum())} rating moves" if len(ev) else "nothing yet",
+         "subtext": plural(int((ev['kind'] == 'rating').sum()), "rating move") if len(ev) else "nothing yet",
          "color_class": "neutral"},
         {"label": "Sources read", "value": f"{ok} of {len(src)}" if len(src) else "—",
          "subtext": f"last run {_d(run['finished'])}" if run else "no collector run yet",
@@ -122,10 +122,12 @@ def render_watch_page() -> None:
         return
     if len(ev):
         latest = _d(ev["seen"].max())
-        render_section_header("What Changed", f"{plural(len(ev), 'change')} logged, the newest on {latest}: "
-                              f"{int((ev['kind'] == 'rating').sum())} rating moves, "
-                              f"{int((ev['kind'] == 'action').sum())} agency actions, "
-                              f"{int((ev['kind'] == 'default').sum())} default flags.", icon="activity")
+        # Every kind logged is counted (the issuer-report kind had been left out), each with its own plural.
+        kinds = ", ".join(plural(int((ev["kind"] == k).sum()), w) for k, w in
+                          (("rating", "rating move"), ("action", "agency action"), ("default", "default flag"),
+                           ("issuer", "issuer report change")) if (ev["kind"] == k).any())
+        render_section_header("What Changed", f"{plural(len(ev), 'change')} logged, the newest on {latest}"
+                              + (f": {kinds}." if kinds else "."), icon="activity")
         t = ev.assign(seen=[_d(x) for x in ev["seen"]], kind=[_KIND.get(k, k) for k in ev["kind"]])
         render_table_panel(t[["seen", "kind", "issuer", "isin", "detail", "source"]], "intel-events",
                            context=f"CHANGE LOG · {plural(len(t), 'entry', 'entries')} · newest first",
