@@ -62,7 +62,7 @@ from ui.pages.page_overview import render_overview_page  # noqa: E402
 from ui.pages.page_positions import render_positions_page  # noqa: E402
 from ui.pages.page_record_transaction import render_record_transaction_page  # noqa: E402
 from ui.pages.page_securities import render_securities_page  # noqa: E402
-from ui.theme import inject_css  # noqa: E402
+from ui.theme import inject_css, keep_choice, kept_appearance, kept_choice  # noqa: E402
 
 #: What the command bar describes: the whole book, every account.
 SCOPE = "ALL ACCOUNTS"
@@ -117,6 +117,7 @@ _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), in Tatt
 #: Streamlit garbage-collects the state of any widget not instantiated during a run; a plain key
 #: is never collected, so a run that stops early (a form's st.stop) cannot flip the theme back.
 _THEME_CHOICE = "theme_choice"
+_KEPT_WINDOW = "nivesa_window"
 
 #: The two appearances. Paper (light, for reading and print) LEADS, and the order is the
 #: default: ``theme_choice()`` falls back to APPEARANCES[0] for any unset or unrecognised
@@ -127,7 +128,7 @@ APPEARANCES = ("Paper", "Slate")
 def theme_choice() -> str:
     """The appearance the user last chose, always one of ``APPEARANCES``."""
     choice = st.session_state.get(_THEME_CHOICE)
-    return choice if choice in APPEARANCES else APPEARANCES[0]
+    return choice if choice in APPEARANCES else kept_appearance(APPEARANCES)
 
 
 def _render_appearance_control() -> None:
@@ -329,7 +330,8 @@ def _page_fn(title: str, url: str, render, windowed: bool):
 
 def _render_pages() -> None:
     if st.session_state.get("tf_selected") not in WINDOWS:
-        st.session_state["tf_selected"] = "6M"
+        kept = kept_choice(_KEPT_WINDOW)        # 4.4.0: the window chosen last, after a refresh too
+        st.session_state["tf_selected"] = kept if kept in WINDOWS else "6M"
     sections: dict[str, list] = {}
     for section, title, icon, url, render, windowed in PAGES:
         page = st.Page(_page_fn(title, url, render, windowed), title=title, icon=icon, url_path=url,
@@ -337,6 +339,7 @@ def _render_pages() -> None:
         nav.register(url, page)
         sections.setdefault(section, []).append(page)
     st.navigation(sections, position="sidebar", expanded=True).run()   # 3.9.0: every page in view
+    keep_choice(_KEPT_WINDOW, st.session_state["tf_selected"])
     _render_footer()
 
 

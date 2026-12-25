@@ -9,9 +9,12 @@ directly above the first thing it filters, so its position states its scope.
 
 from __future__ import annotations
 
+from hashlib import sha256
+
 import streamlit as st
 
 from core.views import account_options
+from ui.theme import keep_choice, kept_choice
 
 #: The command bar's scope word; a filtered panel names its account instead.
 ALL_ACCOUNTS = "ALL ACCOUNTS"
@@ -19,6 +22,12 @@ ALL_ACCOUNTS = "ALL ACCOUNTS"
 
 #: The account last chosen on any page (4.0.0): a plain session key, so it outlives each page's own widget.
 _ACCOUNT = "account_chosen"
+#: ... and across a refresh (4.4.0), in this browser: a short code of the name, never the name.
+_KEPT_ACCOUNT = "nivesa_account"
+
+
+def _code(account: str) -> str:
+    return "" if account == "All" else sha256(f"nivesa {account}".encode()).hexdigest()[:10]
 
 
 def remember(key: str) -> None:
@@ -30,6 +39,11 @@ def remember(key: str) -> None:
 def remembered(key: str, options: list) -> None:
     """Before an Account filter is drawn: set it to the account chosen last, or to its first option (every
     account) when that one is not offered here."""
+    if _ACCOUNT not in st.session_state:
+        kept = kept_choice(_KEPT_ACCOUNT)
+        found = next((o for o in options if kept and _code(o) == kept), None)
+        if found is not None:
+            st.session_state[_ACCOUNT] = found
     want = st.session_state.get(_ACCOUNT, "All")
     st.session_state[key] = want if want in options else options[0]
 
@@ -40,7 +54,10 @@ def account_filter(df, key: str, *, help: str = "") -> str:  # noqa: A002 — St
     options = account_options(df)
     remembered(key, options)
     with st.container(key="filterbar"):
-        return st.selectbox("Account", options, key=key, help=help or None, on_change=remember, args=(key,))
+        chosen = st.selectbox("Account", options, key=key, help=help or None, on_change=remember, args=(key,))
+    if _ACCOUNT in st.session_state:
+        keep_choice(_KEPT_ACCOUNT, _code(st.session_state[_ACCOUNT]))
+    return chosen
 
 
 def scope_of(acct: str) -> str:

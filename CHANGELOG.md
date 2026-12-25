@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.4.0] — 2026-12-25
+
+The family's standards carried through Nivesa, with what an iPad showed.
+
+### Changed — every page
+- **Turning an iPad.** A row of figures that did not fit left the page blank beside it. It now divides evenly and fills
+  its row at any width: five as three and two, never one alone. After a turn the page also asks Safari to measure it
+  again, for when Safari keeps the zoom of the way it was held.
+- **Message boxes have no coloured bar**: warnings and Streamlit's own alerts now too, not only notices.
+- **A refresh keeps the view**: the appearance, the account and the chart window. The account is kept as a short code,
+  never as a name.
+- **Tables sort** by a press on a heading, on the unrounded figure; a second press turns the order round and a third
+  gives the table's own back. The first column stays in view when a table scrolls sideways.
+- The chosen value in a select box stood 4px above the middle.
+- The palest text and the main button in Slate were below the 4.5:1 that small text needs.
+
+### Fixed
+- ₹0.00 was drawn in the colour of a gain on Coupons.
+- Coupons to confirm on an iPad held upright: "111 days ago" and long issuers were cut.
+
 ## [4.3.0] — 2026-12-25
 
 Every page held to the look of the app's own tables, as Coupons was in 4.2.1, with the states seen only after a choice.

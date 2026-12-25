@@ -600,6 +600,9 @@ def render_metric_card(
         tooltip: Optional hover explanation text.
         icon: Optional ICONS key — small icon inlined before the label.
     """
+    # 4.4.0: a figure that reads zero is not a gain or a loss, so it is not drawn as one.
+    if color_class in ("success", "danger") and "₹" in value and not _NONZERO.search(value):
+        color_class = "neutral"
     tooltip_html = ""
     if tooltip:
         tooltip_html = (
@@ -1010,7 +1013,7 @@ def _fmt_cell(value, precision: int) -> str:
     return _SIGNED.sub("\u2212", html_mod.escape(nice_dates(str(value))))
 
 
-_SIGNED = _re.compile(r"(?<![\w.])-(?=[\d₹])")     # a hyphen-minus that signs a number (or a ₹ amount)
+_SIGNED = _re.compile(r"(?<![\w.])-(?=[₹$€£]?\d)")     # a hyphen-minus that signs a number (or a ₹ amount)
 _NONZERO = _re.compile(r"[1-9]")                  # a figure with no other digit reads as zero
 
 
@@ -1085,6 +1088,61 @@ def _prettify_header(name: str) -> str:
         if not word[:1].isalnum():
             out[-1] = word
     return " ".join(out)
+
+
+def _sort_key(val) -> str:
+    """The unrounded value of a cell, for the headings to sort on (`_table_extras`)."""
+    return f' data-v="{html_mod.escape(str(val), quote=True)}"'
+
+
+def _table_extras(t: dict) -> str:
+    """What every table can do, added to its frame: headings sort their column in the browser, on the unrounded
+    values, and a name in the first column stays in view when the table scrolls sideways.
+
+    A number starts from its largest and a name from A; a second press turns it round and a third gives the table's
+    own order back. A dash is always last. A table of fewer than four rows, or one with a rule across it (history
+    above today), keeps its order. A first column wider than half the frame does not stay: it would hide the rest."""
+    css = f"""
+    th button {{ all:unset; cursor:pointer; }}
+    th button:hover, th[aria-sort] button {{ color:{t['ink_primary']}; }}
+    th button:focus-visible {{ outline:2px solid {t['accent']}; outline-offset:3px; border-radius:2px; }}
+    th[aria-sort=ascending] button::after {{ content:" \u2191"; }}
+    th[aria-sort=descending] button::after {{ content:" \u2193"; }}
+    @media (pointer:coarse) {{ th button {{ padding:8px 0; margin:-8px 0; }} }}
+    .stay td.lbl:first-child {{ position:sticky; left:0; z-index:1; background:{t['surface_a']}; }}
+    .stay th.lbl:first-child {{ left:0; z-index:3; }}
+    .stay tbody tr:hover td.lbl:first-child {{ background:linear-gradient({t['accent_hover']},{t['accent_hover']}),{t['surface_a']}; }}"""
+    js = """(function () {
+      const box = document.querySelector('.tt-scroll'), body = document.querySelector('tbody'), heads = [...document.querySelectorAll('thead th')];
+      if (!box || !body) return;
+      const fit = () => { const c = body.querySelector('td.lbl:first-child'); box.classList.toggle('stay', !!c && c.offsetWidth < box.clientWidth / 2); };
+      fit(); window.addEventListener('resize', fit); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+      const own = [...body.rows];
+      if (own.length < 4 || own.some(r => r.cells.length !== heads.length)) return;
+      const raw = (r, i) => { const c = r.cells[i], v = c.dataset.v; return v === undefined ? c.textContent.trim() : v; };
+      const gone = v => /^(|\u2014|nan|none|nat|<na>)$/i.test(v.trim());
+      const unit = { k: 1e3, l: 1e5, lakh: 1e5, m: 1e6, cr: 1e7, crore: 1e7, b: 1e9 };
+      const number = v => { const x = Number(v); if (!Number.isNaN(x)) return x;
+        const m = v.replace(/\u2212/g, '-').replace(/[\u20b9$,+\\s]/g, '').match(/^-?\\d*\\.?\\d+/); if (!m) return NaN;
+        const u = v.trim().match(/\\d\\s*([a-z]+)$/i); return parseFloat(m[0]) * (u && unit[u[1].toLowerCase()] || 1); };
+      const date = v => /^\\d{1,2} [A-Z][a-z]{2} \\d{4}|^\\d{4}-\\d\\d-\\d\\d/.test(v) ? Date.parse(v) : NaN;
+      heads.forEach((th, i) => {
+        if (!th.textContent.trim()) return;
+        const b = document.createElement('button'); b.type = 'button'; b.append(...th.childNodes); th.append(b);
+        b.onclick = () => {
+          const vals = own.map(r => raw(r, i)), some = vals.filter(v => !gone(v)), isNum = th.classList.contains('num');
+          const read = some.length && some.every(v => !Number.isNaN(date(v))) ? date : isNum && some.every(v => !Number.isNaN(number(v))) ? number : null;
+          const first = read === number ? 'descending' : 'ascending', now = th.getAttribute('aria-sort');
+          const next = !now ? first : now === first ? (first === 'ascending' ? 'descending' : 'ascending') : null;
+          heads.forEach(h => h.removeAttribute('aria-sort'));
+          if (!next) { own.forEach(r => body.append(r)); return; }
+          th.setAttribute('aria-sort', next); const up = next === 'ascending' ? 1 : -1;
+          [...own].sort((x, y) => { const a = raw(x, i), c = raw(y, i); if (gone(a) || gone(c)) return gone(a) - gone(c);
+            return (read ? read(a) - read(c) : a.localeCompare(c, undefined, { numeric: true })) * up; }).forEach(r => body.append(r));
+        };
+      });
+    })();"""
+    return f"<style>{css}</style><script>{js}</script>"
 
 
 def render_data_table(
@@ -1231,7 +1289,7 @@ def render_data_table(
             tds.append(f'<td class="lbl">{_fmt_cell(idx, precision)}</td>')
         for c in cols:
             cls = "num" if c in numeric_cols and c != label_col else "lbl" if c == label_col else "txt"
-            tds.append(f'<td class="{cls}">{_value_html(c, row[c])}</td>')
+            tds.append(f'<td class="{cls}"{_sort_key(row[c])}>{_value_html(c, row[c])}</td>')
         attr = ' class="past"' if i < past_rows else ""
         body_rows.append(f"<tr{attr}>{''.join(tds)}</tr>")
     if past_rows and past_rows == len(view):          # nothing from today on: the rule closes the history
@@ -1322,7 +1380,7 @@ def render_data_table(
       go(); window.addEventListener('load', go);
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(go);
     }})();
-    </script></body></html>"""
+    </script>{_table_extras(t)}</body></html>"""
 
     # 4.3.0: exactly the table's height. The 8px once added for an inset under the panel's header are gone with
     # the inset, which had tucked the top of every heading row beneath the band above it.
