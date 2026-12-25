@@ -4,7 +4,7 @@ Nivesa — Overview: what do we hold, and what does it earn?
 Reading order (Tattva's house grammar): ANSWER → ANCHOR → EVIDENCE → DETAIL.
   1. The KPI strip — cost, yield to cost, coupon income, duration, positions: the five numbers the
      2.8.0 dashboard led with, printed exactly as it printed them ("N/A" now "—").
-  2. Today — what needs doing, each with the link that does it, and the money due this week (4.0.0).
+  2. Today — what needs doing, and the money due this week (4.0.0).
   3. Capital Allocation — the book by account (the 2.8.0 allocation table, every column).
   4. Where the Book Sits — each account's cost, stacked by the maturity ladder's own buckets.
 Every figure comes from ``core.views``; nothing here computes.
@@ -16,7 +16,6 @@ from datetime import date, timedelta
 
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from core.book import MATURITY_BUCKET_ORDER
 from core.formatting import chart_unit, fmt_inr, fmt_inr_short, fmt_pct
@@ -24,7 +23,6 @@ from core.views import (add_weight_columns, allocation_by_bucket, capital_alloca
                         watch_list)
 from ui.book import load_book
 from ui.pages._analytics import plural
-from ui import nav
 from ui.components import render_notice_rail
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_table_panel
@@ -171,8 +169,12 @@ def render_overview_page() -> None:
         )
 
 
+#: Notices of money that has moved and is not in the ledger yet.
+_TO_BOOK = ("Matured, not redeemed", "Repayments due", "Coupons not confirmed")
+
+
 def _render_today(df) -> None:
-    """4.0.0: what needs doing today, each with the link that does it, and the money due this week. The
+    """4.0.0: what needs doing today, and the money due this week. The
     standing notices are read here in full; every other page carries one line."""
     from ui.book import coming_cashflows, shell_context
     items = list(shell_context()["notices"])
@@ -180,10 +182,9 @@ def _render_today(df) -> None:
     if len(w):
         items.append({"kind": "info", "title": "Watch list",
                       "body": f"{plural(len(w), 'bond')} meet{'s' if len(w) == 1 else ''} a watch reason, "
-                              f"{fmt_inr_short(w['Cost'].sum())} of cost; the heaviest is {w.iloc[0]['issuer']}.",
-                      "go": ("watch", "See the reasons", {})})
+                              f"{fmt_inr_short(w['Cost'].sum())} of cost; the heaviest is {w.iloc[0]['issuer']}. See Watch · Watch List."})
     order = {"danger": 0, "warning": 1}                # a default, then money waiting to be booked, then dates ahead
-    items.sort(key=lambda n: (order.get(n["kind"], 2), n.get("go", ("",))[0] not in ("record-transaction", "coupons")))
+    items.sort(key=lambda n: (order.get(n["kind"], 2), n["title"] not in _TO_BOOK))
     cdf = coming_cashflows()[0]
     week = date.today() + timedelta(days=7)
     due = cdf[pd.to_datetime(cdf["date"]).dt.date <= week] if len(cdf) else cdf
@@ -195,12 +196,4 @@ def _render_today(df) -> None:
     render_section_header("Today — What Needs Doing?",
                           (f"{plural(act, 'thing')} to act on. " if act else "Nothing needs action. ") + money,
                           icon="zap", accent="amber" if act else "emerald")
-    with st.container(key="today"):
-        for i, n in enumerate(items):
-            with st.container(key=f"today-{i}"):
-                c1, c2 = st.columns([5, 1], gap="small", vertical_alignment="center")
-                with c1:
-                    render_notice_rail([n])
-                with c2:
-                    if (g := n.get("go")):
-                        nav.go(g[0], g[1], key=f"today-go-{i}", **g[2])
+    render_notice_rail(items)

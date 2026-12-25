@@ -121,5 +121,5 @@ def late_coupon_notices(today: "date | None" = None) -> list[dict]:
     more = f" and {len(per) - 3} more" if len(per) > 3 else ""
     return [{"kind": "warning", "title": "Coupons not confirmed",
              "body": f"{len(late)} coupon{'s' if len(late) != 1 else ''} · {fmt_inr(late['amount'].sum())} more than "
-                     f"{GRACE_DAYS} days past their date with no confirmation: {names}{more}. Tick them off against "
-                     f"the bank statement, or import the platform's.", "go": ("coupons", "Confirm them", {})}]
+                     f"{GRACE_DAYS} days past their date with no confirmation: {names}{more}. Tick them off "
+                     f"against the bank statement under Operations → Coupons, or import the platform's."}]

@@ -21,7 +21,6 @@ import streamlit as st
 from core import intel, policy
 from core.extras import set_setting, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price, fmt_years
-from ui import nav
 from ui.book import candidates
 from ui.pages._forms import render_no_positions
 from ui.components import render_kpi_strip, render_note, render_section_header
@@ -426,13 +425,12 @@ def render_pick_page() -> None:
     # and says its figures are from before (3.15.7 had cleared it, and the bonds still to record with it).
     if made_on != _signature():
         post_notice("warning", "Made before the last change", "The ledger or the sources changed after this pick, so its "
-                    "before-and-after figures are from then. Its buttons still work; press Pick for a fresh one.")
+                    "before-and-after figures are from then. Press Pick for a fresh one.")
     asked = dict(saved[0][0])
     for r in res:
         _render_result(r, p, day, asked.get(r.account, r.amount))
-    render_note("Once a deal settles, press its button: the bond, account and units are filled in, and you enter the "
-                "price from the contract note. A bond not yet in the ledger is added first, its terms filled from its "
-                "ISIN.")
+    render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
+                "from the ISIN), then each buy is recorded under Operations · Record Transaction once it settles.")
     if res:
         _ruled(res[-1])
 
@@ -490,12 +488,6 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
                                    "stock": "Stock", "substitute": "Substitute"},
                        col_format={"amount": fmt_inr, "cost": fmt_inr, "stock": fmt_inr, "price": fmt_price,
                                    "yield": fmt_points, "coupon": fmt_points, "ely": fmt_points})
-    with st.container(key=f"pick-act-{r.account}", horizontal=True, gap="small"):
-        for c, f in e.legs:
-            n = f / c.face_unit if c.face_unit else 0
-            facts = {"isin": c.isin, "account": r.account, **({"units": round(n)} if n and abs(n - round(n)) < 1e-6 else {})}
-            nav.go("record-transaction" if c.isin in known else "add-security",
-                   f"{'Record' if c.isin in known else 'Add'} {c.issuer}", key=f"pick-go-{r.account}-{c.isin}", **facts)
     full_f = pk._full(pk.before, e.after)
     full_a = pk._full(pk.acc_before, e.acc_after)
     rows = []

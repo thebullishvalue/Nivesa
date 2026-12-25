@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-"""4.0.0 — the working day in the app: one place that says what needs doing, one page per bond, facts carried from
-page to page, and a device that stays signed in. Invented bonds throughout."""
+"""4.0.0 — the working day in the app: one place that says what needs doing, and a device that stays signed in. Invented bonds throughout."""
 from __future__ import annotations
 
 import time
@@ -9,10 +8,6 @@ import pytest
 
 from test_3_9_0 import _goto, book  # noqa: F401
 from test_app import _md, apptest  # noqa: F401
-
-
-def _button(at, label):
-    return next(b for b in at.button if b.label == label)
 
 
 # ── a device that stays signed in ────────────────────────────────────────────
@@ -43,33 +38,6 @@ def test_the_cookie_opens_the_app_unless_this_session_signed_out(monkeypatch, co
     assert a.signed_in() is inside
 
 
-# ── one page per bond ────────────────────────────────────────────────────────
-def test_every_bond_has_its_page(book, apptest):  # noqa: F811
-    at = apptest().run()
-    _goto(at, "bond")
-    box = next(s for s in at.main.get("selectbox") if s.label == "Bond")
-    names = list(box.options)
-    assert len(names) > 3
-    for n in names:
-        next(s for s in at.main.get("selectbox") if s.label == "Bond").select(n).run()
-        md = _md(at)
-        assert not at.exception and "could not be drawn" not in md, n
-        assert n.split(" · ")[3] in md, n
-
-
-def test_find_a_bond_opens_it_and_recording_starts_from_it(book, apptest):  # noqa: F811
-    at = apptest().run()
-    box = next(s for s in at.sidebar.get("selectbox") if s.label == "Find a bond")
-    name = box.options[1]
-    isin = name.split(" · ")[3]
-    box.select(name).run()
-    assert not at.exception and f"— {isin}" in _md(at)
-    _goto(at, "bond")                    # AppTest does not follow the app to another page by itself
-    _button(at, "Record a transaction").click().run()
-    assert not at.exception
-    assert isin in next(s for s in at.main.get("selectbox") if s.label == "Select Security").value
-
-
 # ── today ────────────────────────────────────────────────────────────────────
 def test_notices_are_read_in_full_on_the_overview_only(book, apptest):  # noqa: F811
     from ui.book import shell_context
@@ -77,6 +45,7 @@ def test_notices_are_read_in_full_on_the_overview_only(book, apptest):  # noqa: 
     acts = [n for n in shell_context()["notices"] if n["kind"] == "warning"]
     md = _md(at)
     assert "Today — What Needs Doing?" in md
+    assert not at.main.get("button")                    # 4.0.1: the notices are read, with no buttons beside them
     for n in acts:
         assert md.count(n["title"]) == 1, n["title"]
     _goto(at, "positions")
@@ -84,24 +53,6 @@ def test_notices_are_read_in_full_on_the_overview_only(book, apptest):  # noqa: 
     assert not any(n["title"] in md for n in acts)
     lines = [e.proto.label for e in at.main.get("page_link")]
     assert (len([x for x in lines if "to act on" in x]) == 1) is bool(acts)
-
-
-def test_every_notice_leads_to_a_page_that_exists(book):  # noqa: F811
-    import app
-    from ui.book import shell_context
-    urls = {p[3] for p in app.PAGES}
-    for n in shell_context()["notices"]:
-        if n.get("go"):
-            assert n["go"][0] in urls and n["go"][1], n
-
-
-def test_facts_are_handed_over_once_and_to_one_page(monkeypatch):
-    from ui import nav
-    state = {nav._HANDED: ("bond", {"isin": "INE000A01011"})}
-    monkeypatch.setattr(nav.st, "session_state", state)
-    assert nav.handed("add-security") == {}
-    assert nav.handed("bond") == {"isin": "INE000A01011"}
-    assert nav.handed("bond") == {}
 
 
 def test_an_empty_journal_is_not_a_change(book):  # noqa: F811

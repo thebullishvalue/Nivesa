@@ -22,7 +22,6 @@ from ui.notices import form_error, set_notification
 from ui.pages._forms import _safe_index, rating_status_field, render_no_securities, render_terms
 from ui.pages._schedule import render_schedule_editor
 from core.schedule import face_steps, terms_conflicts
-from ui import nav
 from core.extras import issuer_groups, rating_statuses, set_issuer_group, set_rating_status
 
 
@@ -37,10 +36,7 @@ def render_edit_security_page():
 
     opts = {f"{r['issuer']} — {r['isin']}": r['bond_id'] for _, r in secs.iterrows()}
     with st.container(key="filterbar"):
-        want = nav.handed("edit-security").get("isin")        # 4.0.0: from the bond's own page
-        if want:
-            st.session_state["es_sec"] = next((o for o in opts if o.endswith(f"— {want}")), None)
-        sel = st.selectbox("Select Security", opts.keys(), index=None, placeholder="Choose…", key="es_sec")
+        sel = st.selectbox("Select Security", opts.keys(), index=None, placeholder="Choose…")
     if not sel:
         return
 

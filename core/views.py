@@ -523,9 +523,7 @@ def book_notices(df, exclude=()) -> list[dict]:
             "kind": "warning", "title": "Matured, not redeemed",
             "body": (f"{n} position{'s' if n != 1 else ''} past maturity still carr{'y' if n != 1 else 'ies'} "
                      f"{fmt_inr(m['position_face_value'].sum())} of face: {names}. Record the principal "
-                     f"repayment to retire it."),
-            "go": ("record-transaction", "Record it", {"isin": m.iloc[0]["isin"], "account": m.iloc[0]["account"],
-                                                       "type": "Principal_Repayment"}),
+                     f"repayment under Operations → Record Transaction to retire it."),
         })
     s = maturing_soon(df)
     if not s.empty:
@@ -536,7 +534,6 @@ def book_notices(df, exclude=()) -> list[dict]:
             "kind": "info", "title": "Maturing within 30 days",
             "body": f"{n} position{'s' if n != 1 else ''} · {fmt_inr(s['position_face_value'].sum())} of face: "
                     f"{names}.",
-            "go": ("pick", "Plan where it goes", {}),
         })
     return notices
 
@@ -552,7 +549,7 @@ def due_repayment_notices() -> list[dict]:
                       for _, r in per.iterrows())
     return [{"kind": "warning", "title": "Repayments due",
              "body": f"{fmt_inr(due['amount'].sum())} of scheduled principal has no entry: {names}. Check your "
-                     f"bank statement, then record them.", "go": ("record-transaction", "Record them", {})}]
+                     f"bank statement, then record them under Operations → Record Transaction."}]
 
 
 def principal_ladder(df, flt='All'):

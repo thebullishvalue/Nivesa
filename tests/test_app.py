@@ -22,21 +22,20 @@ REPO = Path(__file__).resolve().parents[1]
 APP = str(REPO / "app.py")
 
 # 3.12.0: the rail follows the work — read the book, watch it, invest, operate, then the records kept.
-NAV = [("", "Overview"), ("Analytics", "Positions"), ("Analytics", "Bond"), ("Analytics", "Cashflows"), ("Analytics", "Maturity"),
+NAV = [("", "Overview"), ("Analytics", "Positions"), ("Analytics", "Cashflows"), ("Analytics", "Maturity"),
        ("Analytics", "Issuers"), ("Analytics", "Market Value"), ("Analytics", "Tax Report"),
        ("Watch", "Watch List"), ("Watch", "Ratings"), ("Watch", "Issuer Health"), ("Watch", "Terms Check"),
        ("Invest", "Pick"), ("Invest", "Candidates"), ("Invest", "Policy Monitor"),
        ("Operations", "Record Transaction"), ("Operations", "Add Security"), ("Operations", "Import Statement"),
        ("Operations", "Coupons"), ("Records", "Ledger"), ("Records", "Edit Transaction"),
        ("Records", "Securities"), ("Records", "Edit Security"), ("Records", "Audit Trail")]
-ICONS = [":material/dashboard:", ":material/table_rows:", ":material/article:", ":material/payments:", ":material/event:",
+ICONS = [":material/dashboard:", ":material/table_rows:", ":material/payments:", ":material/event:",
          ":material/domain:", ":material/price_change:", ":material/receipt:", ":material/notifications:",
          ":material/verified:", ":material/health_and_safety:", ":material/fact_check:", ":material/shopping_cart:",
          ":material/manage_search:", ":material/rule:", ":material/add_card:", ":material/library_add:",
          ":material/upload_file:", ":material/task_alt:", ":material/receipt_long:", ":material/edit:",
          ":material/inventory_2:", ":material/edit_note:", ":material/history:"]
 FIRST_HEADER = {"overview": "Capital Allocation", "positions": "Positions — What Exactly Do We Hold?",
-                "bond": "Bond — What Do We Know About This One?",
                 "cashflows": "Cashflows — What Comes In, and When?",
                 "maturity": "Maturity — When Does Capital Come Back?",
                 "issuers": "Issuers — Where Is the Book Concentrated?",

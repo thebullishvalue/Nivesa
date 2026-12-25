@@ -64,17 +64,11 @@ def render_record_transaction_page():
         listed = secs if show_all else secs[~secs['bond_id'].isin(done)]
         opts = {f"{r['issuer']} — {r['isin']}": r['bond_id'] for _, r in listed.sort_values('issuer').iterrows()}
         # 3.14.0: arriving from Add Security, the bond just added is already chosen.
-        # 4.0.0: a pick, a bond's page or a notice hands over the bond, and what it knows of the deal.
-        given = nav.handed("record-transaction")
-        pick = given.get("isin") or st.session_state.pop("rec_pick", None)
-        if given.get("account") in ACCOUNTS:
-            st.session_state["rec_acct"] = given["account"]
-        elif "rec_acct" not in st.session_state and st.session_state.get(_ACCOUNT) in ACCOUNTS:
+        pick = st.session_state.pop("rec_pick", None)
+        if "rec_acct" not in st.session_state and st.session_state.get(_ACCOUNT) in ACCOUNTS:
             st.session_state["rec_acct"] = st.session_state[_ACCOUNT]
-        if given.get("units"):
-            st.session_state["rec_units"] = max(1, int(given["units"]))
         if pick:
-            st.session_state["rec_type"] = given.get("type") or "Buy"
+            st.session_state["rec_type"] = "Buy"
             st.session_state["rec_sec"] = next((o for o in opts if o.endswith(f"— {pick}")), None)
         with p1:
             sel = st.selectbox("Select Security", opts.keys(), index=None, placeholder="Choose…", key="rec_sec")

@@ -47,7 +47,6 @@ from ui.auth import open_notice, render_device_cookie, render_sign_in, render_si
 from ui.notices import drain_notifications, open_rail  # noqa: E402
 from ui.pages.page_audit import render_audit_page  # noqa: E402
 from ui.pages.page_add_security import render_add_security_page  # noqa: E402
-from ui.pages.page_bond import render_bond_page, render_finder  # noqa: E402
 from ui.pages._analytics import plural  # noqa: E402
 from ui.pages.page_cashflows import render_cashflows_page  # noqa: E402
 from ui.pages.page_edit_security import render_edit_security_page  # noqa: E402
@@ -76,7 +75,6 @@ SCOPE = "ALL ACCOUNTS"
 PAGES = (
     ("", "Overview", ":material/dashboard:", "overview", render_overview_page, False),
     ("Analytics", "Positions", ":material/table_rows:", "positions", render_positions_page, False),
-    ("Analytics", "Bond", ":material/article:", "bond", render_bond_page, False),
     ("Analytics", "Cashflows", ":material/payments:", "cashflows", render_cashflows_page, True),
     ("Analytics", "Maturity", ":material/event:", "maturity", render_maturity_page, False),
     ("Analytics", "Issuers", ":material/domain:", "issuers", render_issuers_page, False),
@@ -345,10 +343,7 @@ def _render_pages() -> None:
                        default=(title == PAGES[0][1]))
         nav.register(url, page)
         sections.setdefault(section, []).append(page)
-    current = st.navigation(sections, position="sidebar", expanded=True)   # 3.9.0: every page in view
-    with st.sidebar:
-        render_finder()
-    current.run()
+    st.navigation(sections, position="sidebar", expanded=True).run()   # 3.9.0: every page in view
     _render_footer()
 
 

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.0.1] — 2026-12-25
+
+### Removed
+- **Find a bond** and the page for each bond.
+- The buttons under a pick. The note under it says where a bond is added and a buy recorded.
+- The buttons beside the items under Today. Each item names the page where it is dealt with, where there is one.
+
 ## [4.0.0] — 2026-12-25
 
 The working day in the app. Every page was timed and every regular job was walked in a browser on a copy of a

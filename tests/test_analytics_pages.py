@@ -213,8 +213,7 @@ def test_filterbar_sits_above_what_it_filters(apptest, frozen, url):
     assert lay[f + 1] == ("KPI" if url == "cashflows" else "PANEL"), lay
     if url != "cashflows":
         assert lay[:3] == ["HDR", "KPI", "HDR"], lay
-    boxes = at.main.get("selectbox")              # 4.0.0: the rail has its own, Find a bond
-    assert len(boxes) == 1 and boxes[0].label == "Account"
+    assert len(at.selectbox) == 1 and at.selectbox[0].label == "Account"
 
 
 def test_analytics_pages_name_no_colour_and_use_no_retired_widget():

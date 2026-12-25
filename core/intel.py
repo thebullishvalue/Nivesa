@@ -378,8 +378,7 @@ def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
     for _, e in (ev[ev["isin"].isin(held)].iterrows() if len(ev) else ()):
         if e["kind"] == "default":
             out.append({"kind": "danger", "title": f"{e['issuer']} — defaulted",
-                        "body": f"{e['isin']}: {e['detail']} (NSDL, seen {e['seen'][:10]}).",
-                        "go": ("bond", "Open the bond", {"isin": e["isin"]})})
+                        "body": f"{e['isin']}: {e['detail']} (NSDL, seen {e['seen'][:10]}). See Watch · Watch List."})
         elif e["kind"] == "rating" and ("downgrade" in e["detail"] or "watch negative" in e["detail"]):
             try:
                 age = (today - date.fromisoformat(str(e["seen"])[:10])).days
@@ -387,18 +386,17 @@ def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
                 continue
             if age <= NOTICE_DAYS:
                 out.append({"kind": "warning", "title": f"{e['issuer']} — rating",
-                            "body": f"{e['isin']}: {e['detail']}.",
-                            "go": ("bond", "Open the bond", {"isin": e["isin"]})})
+                            "body": f"{e['isin']}: {e['detail']}. See Watch · Ratings."})
     opts = options_ahead(df, OPTION_NOTICE_DAYS, today)
     for r in opts.itertuples() if len(opts) else ():
         out.append({"kind": "warning", "title": f"{r.issuer} — {r.kind.lower()} {r.date:%d %b %Y}",
-                    "body": option_note(r), "go": ("bond", "Open the bond", {"isin": r.isin})})
+                    "body": option_note(r)})
     fr = freshness()
     if fr and fr["hours"] > STALE_HOURS:
         out.append({"kind": "warning", "title": "Sources not refreshed",
                     "body": f"The collector last ran {fr['hours']:.0f} hours ago ({fr['finished']:%d %b %H:%M} UTC); "
                             "ratings, prices and offers are as of then. Check the intel workflow in the data "
-                            "repository.", "go": ("watch", "See each source", {})})
+                            "repository."})
     return out
 
 
