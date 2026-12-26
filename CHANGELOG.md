@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.6.1] — 2026-12-26
+
+### Changed
+- **Pick asks for the amounts and nothing else.** The boxes for cash waiting are gone. What the issuer, group and BBB-
+  limits count beside the bonds now comes from the ledger: principal and sale money back in the last 180 days, less the
+  buys recorded after it.
+
+### Fixed
+- **A pick for two or more accounts is still there on coming back to the page.** Only the first account's amount had been
+  put back, so the pick was not shown.
+
 ## [4.6.0] — 2026-12-26
 
 The owner's decision, after the policy was run through simulated futures: money sat idle under the old numbers.

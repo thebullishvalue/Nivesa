@@ -26,7 +26,6 @@ entered through a form and audited like the ledger; none of it changes a transac
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from contextlib import closing
 from datetime import date
@@ -295,49 +294,6 @@ def set_setting(key: str, value: "str | None") -> None:
         else:
             conn.execute("INSERT INTO book_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET "
                          "value=excluded.value", (key, str(value)))
-
-
-# ── cash waiting to be invested (4.6.0) ─────────────────────────────────────
-CASH_KEY = "cash_waiting"
-
-
-def _bought(account: str) -> float:
-    """What the ledger says an account has paid for bonds, all told."""
-    df = _read("transactions", "SELECT COALESCE(SUM(amount), 0) AS paid FROM transactions WHERE account = ? AND "
-                               "transaction_type = 'Buy'", (account,))
-    return float(df["paid"].iloc[0]) if len(df) else 0.0
-
-
-def cash_waiting(days: int, today: "date | None" = None) -> dict:
-    """``{account: {"amount", "left", "on", "counts"}}``: the cash entered for each account and what of it still
-    waits. Buys recorded since are taken off it, so an entry cannot count money already spent; after ``days`` it
-    counts for nothing until it is entered again, as nothing here can see the bank account."""
-    today = today or date.today()
-    out = {}
-    try:
-        saved = json.loads(setting(CASH_KEY) or "{}")
-    except ValueError:
-        saved = {}
-    for a, x in saved.items():
-        on = date.fromisoformat(x["on"])
-        amount = float(x["amount"])
-        spent = max(0.0, _bought(a) - float(x["bought"]))
-        left = max(0.0, amount - spent)
-        out[a] = {"amount": amount, "left": left, "on": on, "counts": left > 0 and (today - on).days <= days}
-    return out
-
-
-def set_cash_waiting(amounts: dict, today: "date | None" = None) -> None:
-    """Save the cash waiting (₹) for the accounts given; the others keep theirs. Zero forgets the entry."""
-    try:
-        saved = json.loads(setting(CASH_KEY) or "{}")
-    except ValueError:
-        saved = {}
-    for a, x in amounts.items():
-        saved.pop(a, None)
-        if x > 0:
-            saved[a] = {"amount": float(x), "on": (today or date.today()).isoformat(), "bought": round(_bought(a), 2)}
-    set_setting(CASH_KEY, json.dumps(saved) if saved else None)
 
 
 # ── coupon receipts ──────────────────────────────────────────────────────────

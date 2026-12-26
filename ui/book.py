@@ -122,11 +122,11 @@ def policy_view() -> tuple:
     return p, load_book()[0], live, groups, held
 
 
-def cash_waiting(p: dict) -> "tuple[dict, dict]":
-    """``({account: ₹ that counts}, every entry)``: the cash waiting to be invested (4.6.0)."""
-    from core.extras import cash_waiting as entered
-    every = entered(p["cash_days"])
-    return {a: x["left"] for a, x in every.items() if x["counts"]}, every
+def cash_waiting(p: dict) -> dict:
+    """``{account: ₹}``: what the ledger says came back and was not spent on bonds yet (4.6.1)."""
+    from core.db import db_query
+    from core.policy import repaid_waiting
+    return repaid_waiting(db_query("SELECT account, trade_date, transaction_type, amount FROM transactions").to_dict("records"), p)
 
 
 @st.cache_data(show_spinner=False, max_entries=4)

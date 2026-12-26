@@ -67,7 +67,7 @@ DEFAULTS: dict = {
     "account_issuer": {"min": 10.0, "lakh": 6.0, "max": 12.5},
     "family_group": 7.5, "account_group": {"min": 15.0, "lakh": 9.0, "max": 18.0},
     "low_rated_max": 10.0, "anchor_min": 30.0, "forward_days": 90,
-    "cash_days": 30,        # how long an amount entered as cash waiting counts (4.6.0)
+    "cash_days": 180,       # how long money repaid and not reinvested still counts in the limits (4.6.1)
     # §4 position mix (₹ lakh). 4.5.0: a position is one ISIN in one account, measured after the buy
     "position_min": 3.0, "position_aim": 5.0, "aim_cost": 0.25, "small_account": 40.0, "max_bonds": 4, "step": 1.0,
     # §5 maturity spread (months; per cent)
@@ -487,6 +487,21 @@ def account_issuer_limit(face: float, p: dict) -> float:
 def account_group_limit(face: float, p: dict) -> float:
     a = p["account_group"]
     return min(a["max"], max(a["min"], a["lakh"] * LAKH / face * 100 if face else a["max"]))
+
+
+def repaid_waiting(entries: "list[dict]", p: dict, today: "date | None" = None) -> dict:
+    """``{account: ₹}``: money the bonds gave back in the last ``cash_days`` and not yet spent on bonds, from the
+    ledger alone (4.6.1). A running balance, by date: repayments and sales in, buys out, never below zero, so a buy
+    made with new money does not cancel what comes back after it. Interest is left out: the ledger projects it."""
+    today = today or date.today()
+    since, until = (today - timedelta(days=p["cash_days"])).isoformat(), today.isoformat()
+    out: dict = {}
+    sign = {"Principal_Repayment": 1, "Sell": 1, "Buy": -1}
+    rows = [(str(e["trade_date"])[:10], -sign[e["transaction_type"]], e["account"], abs(float(e["amount"])))
+            for e in entries if e["transaction_type"] in sign and since <= str(e["trade_date"])[:10] <= until]
+    for _d, s, a, x in sorted(rows):                      # on one day, money in before money out
+        out[a] = max(0.0, out.get(a, 0.0) - s * x)
+    return {a: x for a, x in out.items() if x > 0}
 
 
 def purchase_floor(hs: "list[Holding]", p: dict, today: "date | None" = None) -> dict:

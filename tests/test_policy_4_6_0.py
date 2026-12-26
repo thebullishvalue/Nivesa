@@ -1,13 +1,11 @@
-"""4.6.0: least returns follow the market down; issuer limits count cash waiting; a bucket may fill to 45%."""
+"""4.6.0: least returns follow the market down; issuer limits count money repaid and not yet reinvested (4.6.1: from the ledger); a bucket may fill to 45%."""
 from __future__ import annotations
 
 from datetime import timedelta
 
 import pytest
 
-from core import extras, policy
-from tests.test_app import apptest  # noqa: F401
-from tests.test_audit_fixes import book  # noqa: F401,F811
+from core import policy
 from tests.test_policy import TODAY, C, H, P
 from tests.test_position_size_4_5_0 import _big
 
@@ -109,41 +107,31 @@ def test_a_bucket_fills_to_45_percent():
     assert not r.chosen and "crowded above 45%" in r.note
 
 
-def test_cash_entered_falls_with_buys_and_lapses(monkeypatch):
-    kept, paid = {}, {"A": 100 * L, "B": 0.0}
-    monkeypatch.setattr(extras, "setting", lambda k, d=None: kept.get(k))
-    monkeypatch.setattr(extras, "set_setting", lambda k, v: kept.__setitem__(k, v))
-    monkeypatch.setattr(extras, "_bought", lambda a: paid[a])
-    extras.set_cash_waiting({"A": 10 * L, "B": 3 * L}, TODAY)
-    now = lambda d=0: extras.cash_waiting(30, TODAY + timedelta(days=d))  # noqa: E731
-    assert now()["A"]["left"] == 10 * L and now(30)["A"]["counts"] and not now(31)["A"]["counts"]
-    paid["A"] += 4 * L
-    assert now()["A"]["left"] == 6 * L and now()["B"]["left"] == 3 * L
-    paid["A"] -= 9 * L                                   # an old buy deleted is not new cash
-    assert now()["A"]["left"] == 10 * L
-    paid["A"] += 50 * L
-    assert now()["A"]["left"] == 0 and not now()["A"]["counts"]
-    extras.set_cash_waiting({"A": 5 * L}, TODAY)
-    assert now()["A"]["left"] == 5 * L and now()["B"]["left"] == 3 * L
-    extras.set_cash_waiting({"A": 0, "B": 0}, TODAY)
-    assert kept[extras.CASH_KEY] is None
+def _e(days_ago, kind, lakh, account="A"):
+    return {"account": account, "trade_date": (TODAY - timedelta(days=days_ago)).isoformat(), "transaction_type": kind,
+            "amount": lakh * L}
 
 
-def test_the_ledger_takes_recorded_buys_off_the_cash(book):  # noqa: F811
-    import sqlite3
-    extras.extras_init()
-    extras.set_cash_waiting({"REKHA": 10 * L})
-    assert extras.cash_waiting(30)["REKHA"]["left"] == 10 * L
-    con = sqlite3.connect(book)
-    bond = con.execute("SELECT bond_id FROM securities LIMIT 1").fetchone()[0]
-    con.execute("INSERT INTO transactions (transaction_id, bond_id, account, trade_date, transaction_type, units, price, amount) "
-                "VALUES ('new-buy', ?, 'REKHA', '2026-12-20', 'Buy', 10, 30000, 300000)", (bond,))
-    con.commit()
-    con.close()
-    assert extras.cash_waiting(30)["REKHA"]["left"] == pytest.approx(7 * L)
+@pytest.mark.parametrize("entries,left", [
+    ([], 0), ([_e(10, "Principal_Repayment", 5)], 5), ([_e(10, "Sell", 5)], 5),
+    ([_e(10, "Principal_Repayment", 5), _e(4, "Buy", 3)], 2),
+    ([_e(4, "Buy", 3), _e(10, "Principal_Repayment", 5)], 2),               # by date, not by order of entry
+    ([_e(10, "Buy", 8), _e(4, "Principal_Repayment", 5)], 5),               # an earlier buy was other money
+    ([_e(10, "Principal_Repayment", 5), _e(4, "Buy", 9)], 0),
+    ([_e(4, "Buy", 3), _e(4, "Principal_Repayment", 5)], 2),                # the same day: in, then out
+    ([_e(181, "Principal_Repayment", 5)], 0), ([_e(180, "Principal_Repayment", 5)], 5),
+    ([_e(-3, "Principal_Repayment", 5)], 0), ([_e(4, "Interest_Receipt", 5)], 0)])
+def test_money_waiting_is_what_the_ledger_says_came_back(entries, left):
+    assert policy.repaid_waiting(entries, P, TODAY).get("A", 0) == left * L
 
 
-def test_the_log_reads_the_cash_in_words():
-    from ui.pages.page_audit import _setting_value
-    said = _setting_value('{"REKHA": {"amount": 1000000.0, "on": "2026-12-26", "bought": 5.0}}')
-    assert "REKHA" in said and "10,00,000" in said and "{" not in said
+def test_each_account_has_its_own_money_waiting():
+    got = policy.repaid_waiting([_e(9, "Principal_Repayment", 5), _e(5, "Buy", 4, "B"), _e(3, "Sell", 1, "B")], P, TODAY)
+    assert got == {"A": 5 * L, "B": 1 * L}
+
+
+def test_pick_asks_only_for_the_amounts():
+    import inspect
+    from ui.pages import page_policy
+    src = inspect.getsource(page_policy.render_pick_page)
+    assert src.count("st.number_input") == 1 and "cash=cash_waiting(p)" in src
