@@ -527,13 +527,17 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
         return
     floor_ok = e.coupon >= pk.floor["coupon"] and e.yld >= pk.floor["yield"]
     nb = sum(len(v) for v in e.bends.values())
+    as_yield = abs(e.coupon - e.pays) >= 0.005       # 4.6.2: the floor's figure had been shown as the coupon
     render_section_header(f"{r.account} — ₹{r.amount / LAKH:g} lakh",
-                          f"{plural(len(e.legs), 'bond')} at {e.coupon:.2f}% coupon and {e.yld:.2f}% yield "
-                          f"({'above' if floor_ok else 'below'} the {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}% "
+                          f"{plural(len(e.legs), 'bond')} at {e.pays:.2f}% coupon and {e.yld:.2f}% yield "
+                          f"({'passes' if floor_ok else 'fails'} the {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}% "
                           f"purchase floor), {plural(nb, 'target')} bent; chosen from {r.tried:,} sets of "
                           f"{plural(len(r.shortlist), 'passing offer')} on {_day(day)}.", icon="target")
     if r.note:
         render_note(r.note)
+    if as_yield:
+        render_note(f"The coupon is what the bonds pay. For the purchase floor alone, a bond at {p['discount_price']:g} or less "
+                    f"counts its yield as its coupon, which makes this pick's {e.coupon:.2f}% there.")
     from core.db import db_query
     known = set(db_query("SELECT isin FROM securities")["isin"])
     legs = []
@@ -551,13 +555,14 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
                      "substitute": f"{sub.issuer} · {sub.isin}" if sub else "—"})
     cost = sum(x["cost"] for x in legs)
     render_kpi_strip([
-        {"label": "Pick coupon · yield", "value": f"{e.coupon:.2f}% · {e.yld:.2f}%",
-         "subtext": f"floor {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}%",
+        {"label": "Pick coupon · yield", "value": f"{e.pays:.2f}% · {e.yld:.2f}%",
+         "subtext": f"floor {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}%"
+                    + (f"; coupon counts as {e.coupon:.2f}%" if as_yield else ""),
          "color_class": "success" if floor_ok else "danger"},
         {"label": "Pick ELY", "value": fmt_points(e.ely), "subtext": "yield less rating haircut", "color_class": "info"},
         {"label": "Cost", "value": fmt_inr_short(cost), "subtext": f"for {fmt_inr_short(r.amount)} of face, plus accrued interest",
          "color_class": "neutral"},
-        {"label": "Bends", "value": str(nb), "subtext": "targets missed by more than their band",
+        {"label": "Bends", "value": str(nb), "subtext": "targets this pick misses or worsens",
          "color_class": "warning" if nb else "success"},
     ], key=f"pick-kpis-{r.account}")
     render_sub_header("Buy")
@@ -594,13 +599,14 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
                        col_labels={"metric": "Measure", "fam_before": "Family before", "fam_after": "Family after",
                                    "acc_before": f"{r.account} before", "acc_after": f"{r.account} after"})
     # The name first, as in every table here: led by the bare order number, the table opened on a blank-looking gutter.
-    bends = [{"target": n, "order": o, "bend": b} for o, bs in sorted(e.bends.items()) for n, b in bs]
+    # 4.6.2: in what each target measures; the score the search weighs had been shown as points
+    bends = [{"target": n, "order": o, "bend": "{:.2f} {}".format(*policy.bend_points(n, b, p))}
+             for o, bs in sorted(e.bends.items()) for n, b in bs]
     if bends:
         render_sub_header("Bends")
         render_table_panel(pd.DataFrame(bends), f"pick-bends-{r.account}", label_col="target",
                            context=f"{r.account} · {plural(len(bends), 'target')} · orders 1–2 (ladder) weigh after return",
-                           col_labels={"order": "Order", "target": "Target", "bend": "Missed by"},
-                           col_format={"bend": lambda v: f"{v:.2f} pts"})
+                           col_labels={"order": "Order", "target": "Target", "bend": "Worse by"})
 
 
 def _ruled(r: "policy.PickResult") -> None:

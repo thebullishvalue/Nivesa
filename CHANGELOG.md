@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.6.2] — 2026-12-26
+
+### Fixed
+- **Pick shows the coupon the bonds pay.** With a bond at 99 or less it had shown the purchase floor's figure, which
+  counts that bond's yield as its coupon, and so read too high. That figure is now named apart. No pick changes.
+- **Bends are in points or years.** The table had shown the search's own score as points: a maturity bucket 1.29 points
+  worse read 0.07.
+
 ## [4.6.1] — 2026-12-26
 
 ### Changed

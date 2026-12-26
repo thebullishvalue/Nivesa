@@ -733,6 +733,15 @@ def _bends(before: dict, after: dict, acc_before: dict, acc_after: dict, p: dict
     return out
 
 
+def bend_points(name: str, bend: float, p: dict) -> "tuple[float, str]":
+    """A bend as ``_bends`` names it, back in what it measures: (how much worse, unit) (4.6.2)."""
+    if name.startswith("Average life"):
+        return bend * p["weights"]["life"][1], "years"
+    if name.startswith("Bucket"):
+        return bend * (p["bucket_high"] - p["bucket_low"]), "points"
+    return bend * (1.0 if name.startswith("A- or better") else p["weights"]["return"][1]), "points"
+
+
 def health(m: dict, p: dict, *, account: bool, limit_fn=None, ladder: bool = True) -> float:
     """§6 step 3: the target misses of one scope, each over its scale, weighted."""
     w = p["weights"]
@@ -762,7 +771,8 @@ class Evaluated:
     bends: dict = field(default_factory=dict)
     score: float = 0.0
     ely: float = 0.0
-    coupon: float = 0.0
+    coupon: float = 0.0               # as the floor counts it: a discount bond's yield stands for its coupon
+    pays: float = 0.0                 # the coupon the bonds pay, by face (4.6.2)
     yld: float = 0.0
     shortfall: float = 0.0
     under: int = 0                    # positions still under the aim after the buy (4.5.0)
@@ -866,6 +876,7 @@ class Picker:
             leg_agg = self._leg[k] if leg_agg is None else _plus(leg_agg, self._leg[k])
         # §1 the pick's own averages (a discount bond may count its yield as its coupon), checked above
         ev.coupon, ev.yld = cpn, yl
+        ev.pays = sum(c.coupon * f for c, f in legs) / total_f
         ev.ely = sum(h.cost * (h.yld - haircut(h.grade, p)) for h in add) / cost
         names_ = {h.issuer for h in add} | {self.groups[h.issuer] for h in add if h.issuer in self.groups}
         left = self.left(total_f)
