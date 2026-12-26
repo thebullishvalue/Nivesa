@@ -635,7 +635,18 @@ _POPOVER_GUARD_JS = (  # no double quotes: it is embedded in one below
     "(function(){if(window.__sidebarPopoverGuard)return;window.__sidebarPopoverGuard=true;"
     "document.body.addEventListener('mousedown',function(e){var t=e.target;"
     "if(window.innerWidth<768&&t&&t.closest&&t.closest('[data-baseweb=popover]'))"
-    "e.stopPropagation();});})();"
+    "e.stopPropagation();});"
+    # On a phone the open rail covers the page, so a run started from it closes it.
+    "document.body.addEventListener('click',function(e){var t=e.target;"
+    "if(window.innerWidth<768&&t&&t.closest&&t.closest('[data-testid=stSidebar] button[kind^=primary]'))setTimeout(function(){"
+    "var b=document.querySelector('[data-testid=stSidebarCollapseButton] button');if(b)b.click();},150);});"
+    # A new query string on the same page replaces its history entry, so Back leaves the page in one press.
+    "var h=window.history,p=h.pushState;h.pushState=function(s,x,u){"
+    "var n=new URL(u||'',window.location.href);"
+    "return (n.pathname===window.location.pathname?h.replaceState:p).call(h,s,x,u);};"
+    # Streamlit's file input carries no name for a screen reader; its visible zone does not count as one.
+    "setInterval(function(){document.querySelectorAll('[data-testid=stFileUploaderDropzoneInput]:not([aria-label])')"
+    ".forEach(function(e){e.setAttribute('aria-label','Choose files to upload');});},1000);})();"
 )
 _POPOVER_GUARD_HTML = (
     "<script>/* sidebar-popover-guard */(function(){try{var d=window.parent.document;"

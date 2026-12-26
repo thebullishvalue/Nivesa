@@ -45,11 +45,11 @@ DANGER_PCT = f"{CONCENTRATION_DANGER:.0%}"
 
 TOOLTIPS = {
     "issuers": "Distinct issuers across the book's live positions.",
-    "largest": f"The heaviest issuer's share of the book's cost basis. Amber from {CAUTION_PCT}, rose from "
+    "largest": f"The heaviest issuer's share of the book's cost basis. Amber from {CAUTION_PCT}, red from "
                f"{DANGER_PCT}.",
     "top5": "The five heaviest issuers' shares of cost, added: how much of the book rides on five names.",
     "lines": f"Issuers at or above the {CAUTION_PCT} caution line (amber); those at or above the "
-             f"{DANGER_PCT} danger line (rose) are counted beside it.",
+             f"{DANGER_PCT} danger line (red) are counted beside it.",
 }
 
 
@@ -100,13 +100,16 @@ def _concentration_figure(ir):
     fig = go.Figure(go.Bar(
         x=weights, y=[str(i) for i in rows["issuer"]], orientation="h",
         marker_color=[chart_color(_HUE[t]) for t in tiers], marker_line_width=0,
-        text=[fmt_pct(w) for w in weights], textposition="outside", cliponaxis=False,
-        textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")),
         # The name comes from customdata: %{y} carries the axis's two-space tick suffix ("Elm Micro Credit  : …").
         customdata=[[fmt_pct(w), fmt_inr(c), str(i)] for w, c, i in zip(weights, rows["Cost"], rows["issuer"])],
         hovertemplate="%{customdata[2]}: %{customdata[0]} of cost · %{customdata[1]}<extra></extra>",
     ))
-    height = max(240, 32 * len(rows) + 64)
+    # Each share is written past the bar and past the danger line: beside a short bar the two lines ran through it.
+    fig.add_trace(go.Scatter(
+        x=[max(w, CONCENTRATION_DANGER) for w in weights], y=[str(i) for i in rows["issuer"]], mode="text",
+        text=[f" {fmt_pct(w)}" for w in weights], textposition="middle right", cliponaxis=False, hoverinfo="skip",
+        textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate"))))
+    height = max(240, 38 * len(rows) + 84)        # room for a name on two lines
     fig.update_layout(**{**chart_layout(height=height, show_legend=False), "hovermode": "closest"}, bargap=0.32)
     style_axes(fig, x_title="share of cost")
     top = max(weights) if weights else 0.0
@@ -180,8 +183,8 @@ def render_issuers_page() -> None:
     render_section_header(
         "Concentration by Issuer",
         f"Each issuer's share of cost within the account chosen below, heaviest first. Amber marks caution — "
-        f"an issuer at {CAUTION_PCT} of cost or more; rose marks danger — {DANGER_PCT} or more; below "
-        f"{CAUTION_PCT} the bar is slate.",
+        f"an issuer at {CAUTION_PCT} of cost or more; red marks danger — {DANGER_PCT} or more; below "
+        f"{CAUTION_PCT} the bar is grey.",
         icon="bar-chart", accent="amber")
     acct = account_filter(df, "iss_acct", help="Which account's issuers the chart, the tables and the groups show; credit quality and sectors show every account.")
     scope = scope_of(acct)

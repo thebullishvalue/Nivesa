@@ -986,6 +986,14 @@
 .hero-gate-bar i { display: block; height: 100%; border-radius: var(--r-pill); }
 .hero-gate-label { color: var(--ink); font-weight: 600; }
 .hero-gate-detail { color: var(--ink-tertiary); line-height: 1.5; }
+/* One set of columns for all the rows: each row sized its own, so a long reading pushed its sentence
+   out of line with the others', and a long name broke mid-word. */
+@media (min-width: 1101px) {
+    @supports (grid-template-columns: subgrid) {
+        .hero-gates { display: grid; grid-template-columns: fit-content(120px) 56px fit-content(240px) minmax(0, 1fr); column-gap: var(--s3); }
+        .hero-gate { grid-column: 1 / -1; grid-template-columns: subgrid; }
+    }
+}
 /* The gate that caps conviction is the one the reader must see first. */
 .hero-gate.binding .hero-gate-name,
 .hero-gate.binding .hero-gate-label { color: var(--caution); }
@@ -1188,6 +1196,7 @@
     padding: var(--s6) var(--s5);
     margin: var(--s3) 0;
 }
+[class*="st-key-panel-"] .empty-state { border: none; border-radius: 0; box-shadow: none; }          /* the panel is its frame */
 .empty-state .es-eyebrow {
     font-family: var(--mono); font-size: var(--fs-3xs); font-weight: 600;
     text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-quaternary);
@@ -2500,8 +2509,8 @@
 }
 
 @media (max-width: 1100px) {
-    .hero-gate { grid-template-columns: 76px 44px 1fr; }
-    .hero-gate-detail { grid-column: 1 / -1; padding-left: 76px; }
+    .hero-gate { grid-template-columns: 96px 44px 1fr; }
+    .hero-gate-detail { grid-column: 1 / -1; padding-left: calc(96px + var(--s3)); }
     /* Sticky chrome costs more than it returns once the viewport is short:
        it eats the rows it was meant to protect. */
     .command-bar { position: static; }
@@ -3035,7 +3044,7 @@
 [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] { flex: 1 1 auto; width: 100%; min-width: 0; }
 [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p {
     display: grid; align-items: center; column-gap: var(--s5); width: 100%; margin: 0 !important;
-    grid-template-columns: 6.5em minmax(0, 2.4fr) 8.5em minmax(0, 1fr) minmax(7.6em, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
+    grid-template-columns: 7.6em minmax(0, 2.4fr) 8.5em minmax(0, 1fr) minmax(7.6em, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
     font-family: var(--mono) !important; font-size: var(--fs-xs) !important; font-weight: 400 !important;
 }
 [class*="st-key-ticks-"] label p :is(strong, em) { display: contents; font-style: normal; }
@@ -3867,6 +3876,24 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
     [data-testid="stColumn"] .metric-card h2 { font-size: var(--fs-lg); }
 }
 
+/* ── A figure is never cut in two ─────────────────────────────────────────────────
+   "₹25,93,005.97" dropped its last digit to a second line in a fifth of 1280px. The row takes
+   the length of its longest word, and each of its values the size at which that word fits. */
+.metric-card h2[data-n] { container-type: inline-size; }
+.metric-card h2[data-n] > span { display: block; font-size: max(0.75rem, min(1em, 100cqi / (var(--n, 1) * 0.58))); }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="10"]) { --n: 10; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="11"]) { --n: 11; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="12"]) { --n: 12; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="13"]) { --n: 13; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="14"]) { --n: 14; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="15"]) { --n: 15; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="16"]) { --n: 16; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="17"]) { --n: 17; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="18"]) { --n: 18; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="19"]) { --n: 19; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card h2[data-n="20"]) { --n: 20; }
+@media (max-width: 340px) { .metric-card .card-icon { display: none; } }  /* it stood alone above a long label */
+
 /* ── One foot ─────────────────────────────────────────────────────────────────────
    Whatever is pressed in a panel stands on the band that closes it: a table's downloads, a
    form's button. What it is about is on the left, the buttons on the right (panel_foot). */
@@ -3877,6 +3904,8 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
 [class*="st-key-footband-"] > [data-testid="stElementContainer"]:has(.foot-note) { flex: 1 1 20rem !important; min-width: 0 !important; width: auto !important; }
 [class*="st-key-footband-"] [data-testid="stMarkdownContainer"]:has(> .foot-note) { margin-bottom: 0 !important; }
 [class*="st-key-footband-"] > [data-testid="stElementContainer"] { align-self: center !important; }
+/* A panel that is only its foot: Streamlit's −16px under the header's markdown drew the band over the header's rule. */
+[class*="st-key-panel-"] > [data-testid="stElementContainer"]:has(.panel-hdr):has(+ [data-testid="stLayoutWrapper"] > [class*="st-key-footband-"]) [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
 .foot-note { font-family: var(--mono); font-size: var(--fs-2xs); line-height: 1.6; color: var(--ink-tertiary); text-wrap: pretty; max-width: 76ch; }
 
 /* A form in its panel: the panel is the frame, so the form draws none of its own. */

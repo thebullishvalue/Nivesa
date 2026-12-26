@@ -246,11 +246,12 @@ def _settings(p: dict) -> None:
     with form_panel("policy", "Change a number · every page uses it from the next run"), st.form("policy-numbers"):
         for sec, items in _NUMBERS:
             render_sub_header(sec)
-            cols = st.columns(4, gap="small")
             for i, (k, label, unit, hlp) in enumerate(items):
+                if i % 4 == 0:      # a row at a time, boxes level: four long columns drifted apart under a two-line label, and a phone read them column by column
+                    cols = st.columns(4, gap="small", vertical_alignment="bottom")
                 dv = policy.DEFAULTS[k]
                 with cols[i % 4]:
-                    st.number_input(f"{label}" + (f" ({unit})" if unit else ""), value=float(saved[k]),
+                    st.number_input(label + (f" ({unit})".replace(" ", "\u00a0").replace("\u00a0(", " (") if unit else ""), value=float(saved[k]),
                                     step=1.0 if isinstance(dv, int) else 0.05, key=f"pol-{k}",
                                     format="%g" if isinstance(dv, int) else "%.2f",
                                     help=(hlp + " " if hlp else "") + f"POLICY.md: {dv:g}.")
@@ -362,7 +363,7 @@ def render_health_page() -> None:
     render_section_header("Issuer by Issuer", "Payment record, revenue and profit after tax (₹ crore) for the last "
                           "three years SMEST shows, and the checks; failing first.", icon="list", accent="emerald")
     v = h.assign(pat=[str(x).replace("-", "−") for x in h["pat"]])
-    render_table_panel(v[["issuer", "face", "checks", "years", "revenue", "pat", "fails", "payment", "pros", "cons"]],
+    render_table_panel(v[["issuer", "face", "checks", "fails", "years", "revenue", "pat", "payment", "pros", "cons"]],
                        "issuer-health", label_col="issuer",
                        context=f"ISSUER HEALTH · {plural(len(h), 'issuer')} · failing first",
                        col_labels={"issuer": "Issuer", "checks": "Checks", "fails": "What fails", "years": "Years",
@@ -388,7 +389,7 @@ def render_candidates_page() -> None:
              "fails": "; ".join(f"{k}: {w}" for k, w in c.fails), "rating": c.grade or "—",
              "note": "; ".join(c.notes), "price": c.price, "yield": c.yld, "ely": c.ely, "coupon": c.coupon,
              "years": ((c.final - pd.Timestamp.today().date()).days / 365.25) if c.final else None,
-             "stock": c.stock, "held": "Held" if c.isin in held else ""} for c in cands]
+             "stock": c.stock, "held": "Yes" if c.isin in held else "No"} for c in cands]
     t = pd.DataFrame(rows).sort_values(["result", "ely"], ascending=[False, False]).reset_index(drop=True)
     best = max(good, key=lambda c: c.ely) if good else None
     fails = pd.Series([k for c in cands for k, _w in c.fails]).value_counts()
@@ -408,7 +409,7 @@ def render_candidates_page() -> None:
     ], key="cand-kpis")
     render_section_header("Offer by Offer", "Each offer with the policy's rating, price, yields and term; passing "
                           "first by expected-loss yield, then what fails for the rest.", icon="list", accent="cyan")
-    t = t[["issuer", "isin", "result", "held", "rating", "coupon", "price", "yield", "ely", "years", "stock", "fails",
+    t = t[["issuer", "result", "rating", "price", "yield", "ely", "years", "fails", "held", "coupon", "stock", "isin",
            "note"]]
     render_table_panel(t, "candidates", label_col="issuer",
                        context=f"OFFERS · {plural(len(t), 'offer')} · {len(good)} passing first, by ELY",

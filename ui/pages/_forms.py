@@ -61,7 +61,7 @@ def security_terms(si, *, rating=True, freq=True) -> list[tuple[str, str]]:
     items = [("Coupon", fmt_pct(si['coupon_rate'])), ("Face / unit", fmt_inr(si['face_value']))]
     if freq:
         items.append(("Frequency", str(si['frequency'])))
-    items.append(("Maturity", f"{mat_str} · {dtm}d"))
+    items.append(("Maturity", f"{mat_str} · {dtm:,}d"))
     if rating:
         items.append(("Rating", str(si.get('credit_rating') or 'Unrated')))
     return items

@@ -120,11 +120,13 @@ def _ladder_figure(buckets):
         vals = buckets[col].tolist()
         fig.add_trace(go.Bar(
             x=x, y=[v / div for v in vals], name=name, marker_color=hues, marker_line_width=0,
-            text=[fmt_inr_short(v) for v in vals], textposition="outside", cliponaxis=False,
-            textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")),
             customdata=[[fmt_inr(v)] for v in vals],
             hovertemplate=f"{name}: %{{customdata[0]}}<extra></extra>", showlegend=False,
         ))
+    # One figure a bucket, the principal's, over the pair: a figure on every bar was shrunk to 5px on a phone.
+    fig.add_trace(go.Scatter(x=x, y=buckets[["Face", "Cost"]].max(axis=1) / div, mode="text", showlegend=False, hoverinfo="skip",
+                             text=[f"{v / div:,.2f}" for v in buckets["Face"]], textposition="top center", cliponaxis=False,
+                             textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate"))))
     # The legend names each colour once. Plotly draws a bar trace's swatch from its first bar, which is the amber
     # Matured bucket whenever there is one: the legend then called the cyan principal bars amber.
     keys = [("Principal", chart_color("cyan")), ("Cost Basis", chart_color("slate"))]
@@ -145,7 +147,7 @@ def _ladder_figure(buckets):
 _COLS = (
     ("mb", "Bucket", None),
     ("maturity_date", "Maturity", None),
-    ("days_to_maturity", "Days left", lambda v: f"{int(v)}d" if v > 0 else "Due"),
+    ("days_to_maturity", "Days left", lambda v: f"{int(v):,}d" if v > 0 else "Due"),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("account", "Acct", None),
@@ -168,7 +170,7 @@ def render_maturity_page() -> None:
 
     render_section_header(
         "The Ladder",
-        "Principal (cyan) and the cost behind it (slate) by when it comes back — instalments on their own "
+        "Principal (blue) and the cost behind it (grey) by when it comes back — instalments on their own "
         "dates, the rest at maturity — for the account chosen below. A bond past its maturity date that "
         "still carries face sits in Matured, in amber, until its principal repayment is recorded.",
         icon="bar-chart", accent="cyan")
@@ -265,4 +267,4 @@ def _render_options(df, scope) -> None:
                        col_labels={"date": "Date", "kind": "Option", "issuer": "Issuer", "isin": "ISIN", "face": "Face",
                                    "accounts": "Held in", "days": "Days left", "notice": "Notice dates (NSDL)",
                                    "source": "Filed with"},
-                       col_format={"face": fmt_inr, "date": lambda v: f"{v:%d %b %Y}", "days": lambda v: f"{int(v)}d"})
+                       col_format={"face": fmt_inr, "date": lambda v: f"{v:%d %b %Y}", "days": lambda v: f"{int(v):,}d"})

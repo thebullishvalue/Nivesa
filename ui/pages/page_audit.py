@@ -158,7 +158,7 @@ def render_audit_page() -> None:
 
     render_section_header(
         "Audit Trail — What Changed, and When?",
-        f"{len(log):,} most recent changes to the book, newest first. Entries are written by the database "
+        f"The {'latest change' if len(log) == 1 else f'{len(log):,} latest changes'} to the book, newest first. Entries are written by the database "
         f"itself on every add, edit and delete, and cannot be changed or removed.",
         icon="shield",
     )

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.8.1] — 2026-12-27
+### Changed
+- Issuers writes each share past its bar and past the danger line, and a two-line name has room.
+- Maturity has one figure over each bucket. On a phone, a figure on every bar was shrunk to 5px.
+- **The policy numbers stand level, row by row.** Where a label took two lines the boxes drifted apart, and a phone read them a column at a time.
+- Watch List, Ratings and Candidates put the reason beside the issuer, before the ISIN.
+- Dates in tables on Maturity and Candidates read 24 Dec 2026, and days have their thousands comma.
+- **The family skill** has what this pass taught.
+
+### Fixed
+- The file box has a name for screen readers.
+- **A figure is never cut in two.** On a 1280px laptop a long rupee amount dropped its last digit to a second line, and on
+  a phone its sign stood alone above it. The row now takes the size at which its longest figure fits.
+- A line never starts with a dot, and a plus or minus stays with its rupees.
+- Greek letters keep their case in headings: σ had become Σ, which means a sum.
+- A table one or two rows longer than its panel is shown whole, and an empty cell reads "—".
+
 ## [4.8.0] — 2026-12-27
 ### Changed
 - **Easier to read, in both appearances.** Text stands at 7:1 or more against what it sits on (it was 4.5:1).

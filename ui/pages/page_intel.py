@@ -61,8 +61,8 @@ _KIND = {"rating": "Rating", "action": "Agency action", "default": "Default flag
 
 
 _WATCH_COLS = (
-    ("issuer", "Issuer", None), ("isin", "ISIN", None), ("accounts", "Held in", None), ("rating", "Rating", None),
-    ("Cost", "Cost", fmt_inr), ("maturity", "Maturity", lambda v: f"{v:%d %b %Y}"), ("why", "Why", None),
+    ("issuer", "Issuer", None), ("rating", "Rating", None), ("Cost", "Cost", fmt_inr), ("why", "Why", None),     # the reason in sight
+    ("maturity", "Maturity", lambda v: f"{v:%d %b %Y}"), ("accounts", "Held in", None), ("isin", "ISIN", None),
 )
 
 
@@ -130,7 +130,7 @@ def render_watch_page() -> None:
         render_section_header("What Changed", f"{plural(len(ev), 'change')} logged, the newest on {latest}"
                               + (f": {kinds}." if kinds else "."), icon="activity")
         t = ev.assign(seen=[_d(x) for x in ev["seen"]], kind=[_KIND.get(k, k) for k in ev["kind"]])
-        render_table_panel(t[["seen", "kind", "issuer", "isin", "detail", "source"]], "intel-events",
+        render_table_panel(t[["seen", "kind", "issuer", "detail", "source", "isin"]], "intel-events",
                            context=f"CHANGE LOG · {plural(len(t), 'entry', 'entries')} · newest first",
                            label_col="issuer",
                            col_labels={"seen": "Seen", "kind": "Kind", "issuer": "Issuer", "isin": "ISIN",
@@ -193,7 +193,7 @@ def render_ratings_page() -> None:
     notes = [" · ".join(x for x in (f"withdrawn: {w}" if w else "", f"newer action: {n}" if n else "",
                                     old.get(b, "")) if x)
              for w, n, b in zip(t["withdrawn"], t["newer_action"], t["bond_id"])]
-    view = t.assign(rated_on=[_d(x) for x in t["rated_on"]], differs=["Yes" if x else "" for x in t["differs"]],
+    view = t.assign(rated_on=[_d(x) for x in t["rated_on"]], differs=["Yes" if x else "No" for x in t["differs"]],
                     source=[("Override" if b == "Override" else (a or "Entered")) for b, a in zip(t["basis"], t["agency"])],
                     notes=notes)
     cols = ["issuer", "isin", "in_use", "source", "outlook", "rated_on", "entered", "differs", "agencies", "notes"]

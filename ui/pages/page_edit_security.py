@@ -58,7 +58,7 @@ def render_edit_security_page():
     dtm = calc_days_to_maturity(sec['maturity_date'])
     mat_str = pd.to_datetime(sec['maturity_date']).strftime('%d %b %Y')
     holders = " · ".join(
-        f"{r['account']}: {int(r['units'])} units ({fmt_inr(r['cost'])})"
+        f"{r['account']}: {int(r['units'])} units ({fmt_inr(r['cost'])})".replace(" ", "\u00a0")
         for _, r in holdings.iterrows()
     ) if not holdings.empty else "No holdings"
     render_terms([

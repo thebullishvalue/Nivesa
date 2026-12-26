@@ -260,8 +260,8 @@ def _render_footer() -> None:
     ist_now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
     st.markdown(
         f'<div class="app-footer"><div class="content">'
-        f'© {ist_now.year} <strong>{html.escape(PRODUCT_NAME.upper())}</strong> &nbsp;·&nbsp; '
-        f'{html.escape(COMPANY)} &nbsp;·&nbsp; v{html.escape(VERSION)} &nbsp;·&nbsp; '
+        f'© {ist_now.year} <strong>{html.escape(PRODUCT_NAME.upper())}</strong>&nbsp;&nbsp;·&nbsp; '
+        f'{html.escape(COMPANY)}&nbsp;&nbsp;·&nbsp; v{html.escape(VERSION)}&nbsp;&nbsp;·&nbsp; '
         f'{ist_now.strftime("%Y-%m-%d %H:%M:%S IST")}'
         f'</div></div>',
         unsafe_allow_html=True,

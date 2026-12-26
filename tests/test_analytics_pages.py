@@ -52,7 +52,7 @@ def frozen(monkeypatch):
 
 def _kpi_values(md: str) -> list[str]:
     import html
-    return [html.unescape(v) for v in re.findall(r'class="metric-card [a-z]+">.*?<h2>(.*?)</h2>', md, flags=re.S)]
+    return [html.unescape(v) for v in re.findall(r'class="metric-card [a-z]+">.*?<h2[^>]*><span>(.*?)</span></h2>', md, flags=re.S)]
 
 
 def _contexts(md: str) -> list[str]:
@@ -327,6 +327,7 @@ def test_tax_report_writes_a_loss_with_the_typographic_minus(apptest, frozen, mo
     monkeypatch.setattr(pt, "tax_year", fake)
     at = _open(apptest, "tax")
     md, doc = _md(at), _table_html(at)
+    md = md.replace("\u2060", "")        # the joiner that keeps a sign with its rupees
     assert "net −₹250.00" in md and "−₹250.00" in doc
     assert "-₹" not in md and "-₹" not in doc
     assert re.search(r'color:#[0-9A-Fa-f]{6};font-weight:600;">₹0\.00<', doc)
