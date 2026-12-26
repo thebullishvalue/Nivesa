@@ -155,6 +155,29 @@ def face_steps() -> "dict[str, list[tuple[date, float]]]":
     return out
 
 
+def bond_steps() -> "dict[str, list[tuple[date, float]]]":
+    """``{bond_id: [(date, ₹ per bond)]}``: every instalment that has stepped a bond's face down (4.7.0), once
+    each — recorded by whichever account owns the step, or applied while no account held the bond.
+
+    The face of a bond is one figure for every account, so what it was on a past day depends on ALL of these,
+    not on the repayments of the account being looked at: one that sold before the bond was repaid had its
+    past interest worked out on the face left today.
+
+    An instalment recorded a few days after its scheduled date (when the bank credited it) stopped earning on
+    the scheduled date, so it counts from there; one paid early counts from the day it was paid."""
+    out: dict = {}
+    plans = schedules()
+    for r in db_query("SELECT bond_id, trade_date, price FROM transactions WHERE "
+                      "transaction_type='Principal_Repayment' AND owns_face_adj=1").itertuples():
+        d = pd.Timestamp(r.trade_date).date()
+        near = min((due for due, _a in plans.get(r.bond_id, []) if abs((due - d).days) <= MATCH_DAYS),
+                   key=lambda due: abs((due - d).days), default=d)
+        out.setdefault(r.bond_id, []).append((min(d, near), float(r.price)))
+    for bid, steps in face_steps().items():
+        out.setdefault(bid, []).extend(steps)
+    return {bid: sorted(v) for bid, v in out.items()}
+
+
 def registered_on(conn, bond_id: str) -> "date | None":
     """The day the security was added here, from the audit trail (None when it predates the trail)."""
     try:
@@ -162,7 +185,8 @@ def registered_on(conn, bond_id: str) -> "date | None":
                          "AND row_id=?", (bond_id,)).fetchone()
     except sqlite3.Error:
         return None
-    return pd.Timestamp(r[0]).date() if r and r[0] else None
+    # the trail keeps UTC; the app's days are India's (4.7.0)
+    return (pd.Timestamp(r[0]).tz_localize(None) + pd.Timedelta(minutes=330)).date() if r and r[0] else None
 
 
 def unheld_instalments(conn, bond_id: "str | None" = None, upto: "date | None" = None,

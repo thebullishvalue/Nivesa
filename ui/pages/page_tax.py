@@ -52,6 +52,7 @@ _GAIN_COLS = (
     ("proceeds", "Proceeds", fmt_inr),
     ("cost", "Cost", fmt_inr),
     ("gain", "Gain", fmt_inr),
+    ("bought", "Bought", lambda v: f"{v:%d %b %Y}"),
     ("held_days", "Days held", lambda v: f"{int(v)}"),
     ("term", "Term", None),
 )
@@ -136,8 +137,8 @@ def render_tax_page() -> None:
                     "recorded, else computed. Commonly set against the interest received; ask your adviser."},
         {"label": "Realized Gains", "value": fmt_inr(gains["gain"].sum() if not gains.empty else 0),
          "subtext": plural(len(gains), "event"), "color_class": "success" if gains.empty or gains["gain"].sum() >= 0
-         else "danger", "tooltip": "Sales against average cost, repayments beyond cost, and the cost left on a "
-                                   "bond repaid in full."},
+         else "danger", "tooltip": "Each sale against the bonds bought first, as the return asks for demat holdings; "
+                                   "repayments beyond cost; and the cost left on a bond repaid in full."},
     ], max_cols=4, key="tax-kpis")
     if by.empty:
         render_note(f"Nothing in {label}.")
@@ -152,8 +153,8 @@ def render_tax_page() -> None:
     _table(by, _ACCT_COLS, "tax-accounts", f"{label}{who} · {plural(len(by), 'account')}", "account",
            footer=html.escape("Interest is the book's count by coupon date, not the bank's: confirm coupons under "
                               "Operations → Coupons to use the amounts received. One marked as not received "
-                              "still counts here, as interest due in the year; ask your adviser whether to leave it out. Gains: listed bonds held over "
-                              "12 months are long-term; gains on unlisted bonds are taxed as income."))
+                              "still counts here, as interest due in the year; ask your adviser whether to leave it out. Gains: the bonds bought first count as "
+                              "sold first (Positions shows gains on average cost); listed bonds held over 12 months are long-term; gains on unlisted bonds are taxed as income."))
     render_sub_header("Interest by security")
     _table(parts["interest"], _INT_COLS, "tax-interest", f"{label}{who} · {plural(len(parts['interest']), 'holding')}",
            "issuer")

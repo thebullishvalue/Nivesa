@@ -44,7 +44,7 @@ def fmt_inr_short(amount):
     try:
         v = float(amount)
         if v <= -1e5:       return MINUS + fmt_inr_short(-v)   # 3.9.1: the sign ahead of the ₹
-        if abs(v) >= 1e7:   return f"₹{v/1e7:.2f} Cr"
+        if abs(v) >= 9999500: return f"₹{v/1e7:.2f} Cr"        # 4.7.0: from 99,99,500, which read "₹100.00 L"
         if abs(v) >= 1e5:   return f"₹{v/1e5:.2f} L"
         return fmt_inr(v)
     except (ValueError, TypeError):

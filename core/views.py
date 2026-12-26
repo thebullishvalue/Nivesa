@@ -173,15 +173,18 @@ def _day(v):
 
 
 def _recent_lots(today: "date | None" = None) -> dict:
-    """``{(bond_id, account): [(trade_date, units)]}`` for the buys and sales settled in the last
-    RECORD_DAYS days: the only ones that can fall inside a future coupon's record window."""
-    from core.bonds import RECORD_DAYS
+    """``{(bond_id, account): [(trade_date, units, accrued on the contract note)]}`` for the buys and sales
+    of the last year and a bit: the ones that can fall inside the running interest period."""
+    from core.extras import trade_details
     today = today or date.today()
-    tx = db_query("SELECT bond_id, account, trade_date, units FROM transactions WHERE transaction_type IN "
-                  "('Buy','Sell') AND trade_date > ?", ((today - timedelta(days=RECORD_DAYS + 1)).isoformat(),))
+    tx = db_query("SELECT transaction_id, bond_id, account, trade_date, units FROM transactions WHERE "
+                  "transaction_type IN ('Buy','Sell') AND trade_date > ?", ((today - timedelta(days=400)).isoformat(),))
+    td = trade_details()
+    note = {} if td.empty else dict(zip(td["transaction_id"], td["accrued_paid"]))
     out: dict = {}
     for r in tx.itertuples():
-        out.setdefault((r.bond_id, r.account), []).append((pd.Timestamp(r.trade_date).date(), float(r.units)))
+        out.setdefault((r.bond_id, r.account), []).append(
+            (pd.Timestamp(r.trade_date).date(), float(r.units), note.get(r.transaction_id)))
     return out
 
 
@@ -193,9 +196,9 @@ def ex_interest(schedule: list, p, lots) -> list:
     projection paid every coupon on the whole position — a purchase settled three days before a coupon
     was shown receiving it, though that coupon is the seller's. A sale inside the
     window works the other way: the seller still receives that coupon on the bonds sold. ``lots`` are the
-    position's recent (date, units) — buys positive, sales negative. A date left with nothing to pay is
-    dropped."""
-    from core.bonds import RECORD_DAYS
+    position's recent (date, units[, accrued]) — buys positive, sales negative; core.bonds.entitled decides.
+    A date left with nothing to pay is dropped."""
+    from core.bonds import entitled
     units = float(p['current_units'])
     if not lots or units <= 1e-9:
         return schedule
@@ -203,12 +206,45 @@ def ex_interest(schedule: list, p, lots) -> list:
         if cf.get('coupon', 0) <= 0:
             continue
         d = pd.Timestamp(cf['date']).date()
-        late = sum(u for td, u in lots if td > d - timedelta(days=RECORD_DAYS))
+        ps = cf.get('start') or d
+        late = sum(lot[1] for lot in lots) - entitled(lots, ps, d)
         if abs(late) > 1e-9:
             share = max(units - late, 0.0) / units
             cf['coupon'] = cf['coupon'] * share
             cf['total'] = cf['coupon'] + cf.get('principal', 0.0)
     return [cf for cf in schedule if cf['total'] > 0.005]
+
+
+def _coupons_after_exit(df, recent) -> list:
+    """The coupon still to come on bonds sold in full inside its record window (4.7.0): the position has left the
+    book, but the seller was the holder on the record date and is paid it."""
+    from core.bonds import entitled, generate_amortizing_schedule as project
+    from core.schedule import bond_steps, coupon_days, schedules
+    held = set(zip(df['bond_id'], df['account'])) if len(df) else set()
+    accts = set(df['account']) if len(df) else set()
+    gone = [k for k, lots in recent.items() if k not in held and k[1] in accts and any(lot[1] < 0 for lot in lots)]
+    if not gone:
+        return []
+    secs = db_query("SELECT * FROM securities LEFT JOIN security_metadata USING (bond_id)").set_index("bond_id")
+    tx = db_query("SELECT bond_id, account, trade_date, units FROM transactions WHERE transaction_type IN ('Buy','Sell')")
+    steps, days, plans, today, out = bond_steps(), coupon_days(), schedules(), date.today(), []
+    for bid, acct in gone:
+        s, lots = secs.loc[bid], list(recent[(bid, acct)])
+        whole = tx[(tx["bond_id"] == bid) & (tx["account"] == acct)]["units"].sum()
+        old = whole - sum(lot[1] for lot in lots)            # bought before ``recent`` reaches back
+        if abs(whole) > 1e-9:
+            continue
+        proj = project(s["face_value"], s["coupon_rate"], s["frequency"], s["maturity_date"], 0, 0,
+                       principal_plan=plans.get(bid), coupon_day=days.get(bid),
+                       coupon_dc=s["day_count"] if pd.notna(s["day_count"]) else "Actual/365",
+                       issue_date=s["issue_date"], paid_steps=[(d, a) for d, a in steps.get(bid, []) if d <= today])
+        cf = next((c for c in proj if c['start'] is not None), None)
+        units = 0.0 if cf is None else old + entitled(lots, cf['start'], cf['date'])
+        if units > 1e-9 and cf['coupon'] * units > 0.005:
+            out.append({'date': cf['date'], 'coupon': cf['coupon'] * units, 'principal': 0.0,
+                        'total': cf['coupon'] * units, 'type': 'Coupon', 'issuer': s['issuer'], 'account': acct,
+                        'isin': s['isin']})
+    return out
 
 
 def cashflow_projection(df, cf_filter='All'):  # seam
@@ -236,15 +272,17 @@ def cashflow_projection(df, cf_filter='All'):  # seam
             p['maturity_date'], p['amort_installment'], p['amort_months'],
             principal_plan=p.get('principal_plan'),
             coupon_day=_day(p.get('coupon_day')), coupon_dc=p.get('day_count'),
-            issue_date=p.get('issue_date'),
+            issue_date=p.get('issue_date'), paid_steps=p.get('paid_steps'),
         )
         schedule = ex_interest(schedule, p, recent.get((p['bond_id'], p['account']), []))  # seam
         for cf in schedule:
+            cf.pop('start', None)
             cf['issuer'] = p['issuer']
             cf['account'] = p['account']
             cf['isin'] = p['isin']          # 3.7.1: issuer and account do not name a bond (15 issuers hold several)
             all_cf.append(cf)
 
+    all_cf += _coupons_after_exit(cf_df, recent)
     if not all_cf:  # seam
         return pd.DataFrame(), pd.DataFrame(), has_amort  # seam
     cdf = pd.DataFrame(all_cf)
@@ -595,7 +633,8 @@ def _ledger_frames():
     from core.schedule import coupon_days
     secs = db_query("SELECT s.bond_id, s.issuer, s.isin, s.maturity_date, s.frequency, s.coupon_rate, s.face_value, "
                     "m.day_count, m.issue_date FROM securities s LEFT JOIN security_metadata m USING (bond_id)")
-    tx = db_query("SELECT bond_id, account, trade_date, transaction_type, units, price, amount FROM transactions")
+    tx = db_query("SELECT transaction_id, bond_id, account, trade_date, transaction_type, units, price, amount "
+                  "FROM transactions")
     if not secs.empty:
         days = coupon_days()
         secs["coupon_day"] = secs["bond_id"].map(days)
@@ -609,7 +648,7 @@ def past_cashflows(flt='All', days: int = 365) -> pd.DataFrame:
     Principal is what the ledger records (each Principal_Repayment). Coupons are not recorded, so each is
     worked out the way the projections are (core.bonds): on the bonds the account held on its date, at
     the face per bond that period carried, for the actual days it covers on the bond's interest day."""
-    from core.bonds import RECORD_DAYS, _coupon, _coupon_periods
+    from core.bonds import _coupon, _coupon_periods, _lift, entitled
     from dateutil.relativedelta import relativedelta
     cols = ["date", "issuer", "account", "type", "coupon", "principal", "total"]
     secs, tx = _ledger_frames()
@@ -619,8 +658,11 @@ def past_cashflows(flt='All', days: int = 365) -> pd.DataFrame:
     if flt != 'All':
         tx = tx[tx["account"] == flt]
     tx = tx.assign(trade_date=pd.to_datetime(tx["trade_date"]).dt.date)
-    from core.schedule import face_steps
-    fsteps = face_steps()
+    from core.extras import trade_details
+    from core.schedule import bond_steps
+    fsteps = bond_steps()
+    td = trade_details()
+    note = {} if td.empty else dict(zip(td["transaction_id"], td["accrued_paid"]))
     out = []
     for (bid, acct), g in tx.groupby(["bond_id", "account"]):
         s = secs[secs["bond_id"] == bid]
@@ -629,27 +671,32 @@ def past_cashflows(flt='All', days: int = 365) -> pd.DataFrame:
         s = s.iloc[0]
         freq = FREQ_MAP.get(s["frequency"], 1)
         mat = pd.to_datetime(s["maturity_date"]).date()
-        lots = [(d, u) for d, t, u in zip(g["trade_date"], g["transaction_type"], g["units"]) if t in ("Buy", "Sell")]
+        lots = [(d, u, note.get(i)) for d, t, u, i in
+                zip(g["trade_date"], g["transaction_type"], g["units"], g["transaction_id"]) if t in ("Buy", "Sell")]
         if not lots:
             continue
-        reps = [(d, p, a) for d, t, p, a in zip(g["trade_date"], g["transaction_type"], g["price"], g["amount"])
-                if t == "Principal_Repayment"]
+        reps = [(d, a) for d, t, a in zip(g["trade_date"], g["transaction_type"], g["amount"]) if t == "Principal_Repayment"]
         issue = pd.to_datetime(s["issue_date"]).date() if pd.notna(s["issue_date"]) else None
         cday = _day(s["coupon_day"])
         dc = s["day_count"] if pd.notna(s["day_count"]) else "Actual/365"
-        first = min(d for d, _u in lots)
+        first = min(lot[0] for lot in lots)
+        steps = fsteps.get(bid, [])
+        # repaid in full before its date (called, put, or paid on the working day before a holiday): the last
+        # interest comes with the principal, up to that day (4.7.0)
+        closed = steps[-1][0] if steps and float(s["face_value"]) <= 1e-6 else None
         rows = {}
         for ps, d in _coupon_periods(mat, 12 // freq, max(first, start) - relativedelta(days=1), cday, issue):
+            if closed is not None and ps < closed < d:
+                d = closed
             if d > today or d < start:
                 continue
-            # the record date: bonds settled within RECORD_DAYS of the coupon go ex-interest — the seller
-            # is paid that coupon, so it is not in this account's history
-            held = sum(u for td, u in lots if td <= d - timedelta(days=RECORD_DAYS))
-            face_pu = (float(s["face_value"]) + sum(p for rd, p, _a in reps if rd >= d)
-                       + sum(a for sd, a in fsteps.get(bid, []) if sd >= d))
+            # the contract note, else the record date, says whose coupon it was (core.bonds.entitled); the
+            # face is the bond's on each day of the period, whichever account recorded its repayments
+            held = entitled(lots, ps, d)
+            face_pu = float(s["face_value"]) + sum(a for sd, a in steps if sd >= d) + _lift(steps, ps, d)
             if held > 1e-9 and face_pu > 0:
                 rows.setdefault(d, [0.0, 0.0])[0] += _coupon(held * face_pu, s["coupon_rate"], freq, ps, d, dc)
-        for rd, _p, a in reps:
+        for rd, a in reps:
             if start <= rd <= today:
                 rows.setdefault(rd, [0.0, 0.0])[1] += float(a)
         for d, (c, p) in rows.items():

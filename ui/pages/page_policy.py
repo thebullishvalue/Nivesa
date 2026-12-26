@@ -419,8 +419,8 @@ def render_candidates_page() -> None:
                        col_format={"stock": fmt_inr, "price": fmt_price, "yield": fmt_points, "ely": fmt_points,
                                    "coupon": fmt_points, "years": fmt_years}, footer=esc(
                            "Price is clean, per 100 of face. Yields are on the app's basis (SMEST quotes effective "
-                           "annual; the app's is nominal, compounded monthly) and run to the date SMEST quotes, a call "
-                           "date when the bond has one. ELY is the yield less the rating's expected-loss haircut. The "
+                           "annual; the app's is nominal, compounded monthly) and are the lowest of the quote, the yield "
+                           "to maturity and the yield to each call. ELY is the yield less the rating's expected-loss haircut. The "
                            f"spread check leaves out a bond yielding more than {p['spread_points']:g} points over the "
                            "day's median for its rating."))
 

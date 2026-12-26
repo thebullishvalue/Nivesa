@@ -12,12 +12,12 @@ from datetime import date
 import pandas as pd
 
 from core.bonds import (
-    RECORD_DAYS, calc_accrued_interest, calc_days_to_maturity, calc_macaulay_duration, calc_modified_duration,
-    calc_position_yield_to_cost, calc_yield_to_cost, generate_amortizing_schedule, prev_coupon_date,
+    accrued_at, calc_days_to_maturity, calc_macaulay_duration, calc_modified_duration,
+    calc_position_yield_to_cost, calc_yield_to_cost, entitled, generate_amortizing_schedule,
 )
 from core.config import FLOW_ORDER, FREQ_MAP
 from core.db import db_query
-from core.schedule import coupon_days as _coupon_days, face_steps as _face_steps, schedules as _schedules
+from core.schedule import bond_steps as _bond_steps, coupon_days as _coupon_days, schedules as _schedules
 from core.extras import trade_details as _trade_details
 
 
@@ -38,7 +38,7 @@ def get_positions_dataframe():
     plans = _schedules()      # contractual redemption schedules (core.schedule), per unit
     closed_pnl = closed_repaid = 0.0   # positions that have left the book (3.8.0: counted in the totals)
     cdays = _coupon_days()    # interest days that differ from the maturity date's day
-    _steps = _face_steps()    # instalments paid while no account held the bond (3.9.0)
+    _steps = _bond_steps()    # every instalment each bond has paid, whoever recorded it (4.7.0)
     positions = []
 
     for (bid, acct), grp in txns.groupby(['bond_id', 'account']):
@@ -140,10 +140,12 @@ def get_positions_dataframe():
         # coupon_fraction) — the way the issuer pays it, so projections match the platform statements.
         cday = cdays.get(bid)
         idate = pd.to_datetime(mi['issue_date']).date() if mi is not None and pd.notna(mi['issue_date']) else None
+        steps_pu = _steps.get(bid, [])
+        paid_steps = [(d, a * cur_u) for d, a in steps_pu if d <= date.today()]
         proj = generate_amortizing_schedule(
             face, si['coupon_rate'], si['frequency'], si['maturity_date'],
             amort_installment, amort_months, principal_plan=plan, coupon_day=cday, coupon_dc=day_count,
-            issue_date=idate,
+            issue_date=idate, paid_steps=paid_steps,
         )
 
         # YTC = true money-weighted yield-to-cost over the position's actual
@@ -152,11 +154,17 @@ def get_positions_dataframe():
         # no amortization.
         ytc = calc_position_yield_to_cost(grp, si['coupon_rate'], si['frequency'], si['maturity_date'], si['face_value'], day_count,
                                           future_principal=plan, coupon_day=cday, coupon_dc=day_count,
-                                          issue_date=idate, face_steps=_steps.get(bid, []))
+                                          issue_date=idate, bond_steps=steps_pu)
         # Duration is a TODAY risk metric: discount the REMAINING cashflows at a
         # today-anchored yield (best current-yield proxy absent a market mark).
+        # The interest run up since the last coupon, on what each day's balance was, from the issue date.
+        today = date.today()
+        run_up = 0.0 if pd.to_datetime(si['maturity_date']).date() <= today else accrued_at(
+            face + sum(a for d, a in paid_steps if d == today), si['coupon_rate'], si['frequency'], si['maturity_date'],
+            today, day_count, cday, idate, steps=[(d, a) for d, a in paid_steps if d < today])
         y_today = calc_yield_to_cost(face, cost, si['coupon_rate'], si['maturity_date'],
-                                     si['frequency'], day_count, as_of=date.today(), schedule=proj, coupon_day=cday)
+                                     si['frequency'], day_count, as_of=today, schedule=proj, coupon_day=cday,
+                                     accrued=run_up)
         if y_today > 0:
             mac = calc_macaulay_duration(face, si['coupon_rate'], si['frequency'],
                                          si['maturity_date'], y_today, day_count, schedule=proj)
@@ -174,24 +182,13 @@ def get_positions_dataframe():
         # 3.15.0: a bond past its maturity pays no further coupon, whatever face is still unredeemed
         ann_cpn = face * si['coupon_rate'] if pd.to_datetime(si['maturity_date']).date() > date.today() else 0.0
 
-        # Compute real last coupon date
-        mat_date = pd.to_datetime(si['maturity_date']).date()
-        today = date.today()
-        last_coupon = prev_coupon_date(si['maturity_date'], si['frequency'], today, coupon_day=cday)
-
-        # Cap last coupon at issue_date if available
-        issue_date = pd.to_datetime(mi['issue_date']).date() if mi is not None and pd.notna(mi['issue_date']) else None
-        if issue_date is not None:
-            last_coupon = max(last_coupon, issue_date)
-            # 3.15.7: a first coupon under RECORD_DAYS from issue is paid with the next one: interest runs from issue
-            if (last_coupon - issue_date).days < RECORD_DAYS:
-                last_coupon = issue_date
-
-        # Set accrued interest to 0 if matured
-        if mat_date <= today:
-            acc_int = 0.0
-        else:
-            acc_int = calc_accrued_interest(face, si['coupon_rate'], si['frequency'], day_count, last_coupon, mat_date)
+        # Accrued interest is what this account will be paid (4.7.0): bonds settled ex-interest do not earn
+        # the running coupon — it is the seller's — so they accrue nothing until that coupon has gone.
+        nxt = next((cf for cf in proj if cf['start'] is not None), None)
+        lots = [(r['trade_date'].date(), float(r['units']), r.get('accrued_paid'))
+                for _, r in grp[grp['transaction_type'].isin(['Buy', 'Sell'])].iterrows()]
+        share = min(1.0, max(0.0, entitled(lots, nxt['start'], nxt['date']) / cur_u)) if nxt else 0.0
+        acc_int = run_up * share
 
         first_buy = flows.loc[flows['transaction_type'] == 'Buy', 'trade_date'].min()
         hold_days = (pd.to_datetime(date.today()) - first_buy).days if pd.notna(first_buy) else 0
@@ -205,7 +202,7 @@ def get_positions_dataframe():
             'realized_pnl': r_pnl, 'interest_received': int_recv,
             'principal_repaid': prin_rep, 'position_face_value': face,
             'amort_installment': amort_installment, 'amort_months': amort_months,
-            'principal_plan': plan, 'has_schedule': bid in plans,
+            'paid_steps': paid_steps, 'principal_plan': plan, 'has_schedule': bid in plans,
             'coupon_day': cday, 'day_count': day_count, 'issue_date': idate,
             'annual_coupon_income': ann_cpn, 'nominal_yield': si['coupon_rate'],
             'yield_to_cost': ytc, 'macaulay_duration': mac,

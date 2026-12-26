@@ -52,6 +52,43 @@ def _coupon_grid(maturity, months, after, coupon_day=None):
 #: next coupon (verified on the platform statements: 8- and 10-day stubs paid as 39- and 41-day coupons).
 RECORD_DAYS = 15
 
+#: A first coupon fewer than this many days after issue is paid with the next one. 4.7.0: 14, not 15 — a
+#: 14-day first coupon was paid on its own (a contract note settled three days before it was ex-interest).
+STUB_DAYS = 14
+
+
+def _lift(steps, start, end):
+    """The average balance over ``start`` → ``end`` ABOVE the balance at its end: each principal instalment
+    paid part-way through an interest period was still outstanding, and earning, until its date (4.7.0).
+
+    Interest used to run on the balance left at the coupon date for the whole period, so an instalment
+    paid on the 30th for a coupon on the 31st took away the month's interest on the principal repaid."""
+    days = (end - start).days
+    if days <= 0:
+        return 0.0
+    return sum(a * (d - start).days / days for d, a in steps if start < d < end)
+
+
+def entitled(units_dates, start, end):
+    """Bonds whose coupon on ``end`` (for the period from ``start``) is this holder's, from the lots
+    ``(settled, units[, accrued])`` — buys positive, sales negative.
+
+    The contract note decides for the first coupon after a trade (4.7.0): a positive accrued means the
+    buyer paid for the running coupon and receives it; a negative one means the seller keeps it. Without
+    a note (or with nothing on it) the record date does: settled RECORD_DAYS or more before the coupon."""
+    from datetime import timedelta
+    got = 0.0
+    for lot in units_dates:
+        d, u = lot[0], lot[1]
+        note = lot[2] if len(lot) > 2 else None
+        if d >= end:
+            continue
+        if d >= start and note is not None and not pd.isna(note) and abs(note) > 0.005:
+            got += u if note > 0 else 0.0
+        elif d <= end - timedelta(days=RECORD_DAYS):
+            got += u
+    return got
+
 
 def _coupon_periods(maturity, months, after, coupon_day=None, issue=None):
     """[(start, end)] for every coupon date `end` after `after`, oldest first; `start` is the coupon
@@ -61,14 +98,14 @@ def _coupon_periods(maturity, months, after, coupon_day=None, issue=None):
     if issue is not None:
         ends = [e for e in ends if e > issue]
         # a first coupon too close to issue to have a record date is paid with the next one
-        if len(ends) > 1 and (ends[0] - issue).days < RECORD_DAYS and _first_after(maturity, months, issue, coupon_day) == ends[0]:
+        if len(ends) > 1 and (ends[0] - issue).days < STUB_DAYS and _first_after(maturity, months, issue, coupon_day) == ends[0]:
             ends = ends[1:]
     if not ends:
         return []
     first = prev_coupon_date(maturity, None, ends[0] - relativedelta(days=1), months=months, coupon_day=coupon_day)
     starts = [first] + ends[:-1]
     if issue is not None:
-        starts = [max(s, issue) if (s - issue).days >= RECORD_DAYS or s <= issue else issue for s in starts[:1]] + \
+        starts = [max(s, issue) if (s - issue).days >= STUB_DAYS or s <= issue else issue for s in starts[:1]] + \
                  [max(s, issue) for s in starts[1:]]
     return list(zip(starts, ends))
 
@@ -154,7 +191,7 @@ def prev_coupon_date(maturity_str, frequency, as_of, months=None, coupon_day=Non
     return d
 
 def accrued_at(balance, coupon_rate, frequency, maturity_str, as_of, day_count="Actual/365", coupon_day=None,
-               issue=None):
+               issue=None, steps=None):
     """Interest accrued on `balance` between the previous coupon date and
     `as_of`.
 
@@ -164,13 +201,16 @@ def accrued_at(balance, coupon_rate, frequency, maturity_str, as_of, day_count="
     period they did not own. Because the coupon grid is anchored at MATURITY,
     the first projected coupon can fall a day after the purchase and still pay
     a full period — worth up to 72bps of phantom yield on a monthly payer
-    (verified against a prorated-first-coupon reference across the book)."""
+    (verified against a prorated-first-coupon reference across the book).
+
+    ``steps`` — [(date, amount)] — are the principal instalments paid before ``as_of``; ``balance`` is what
+    was left after them. One paid since the previous coupon earned interest until its date (_lift)."""
     pc = prev_coupon_date(maturity_str, frequency, as_of, coupon_day=coupon_day)
     if issue is not None:
         pc = max(pc, issue)
-        if pc > issue and (pc - issue).days < RECORD_DAYS:
-            pc = issue          # a merged first stub (see RECORD_DAYS): interest has run since issue
-    return balance * coupon_rate * coupon_fraction(pc, as_of, day_count)
+        if pc > issue and (pc - issue).days < STUB_DAYS:
+            pc = issue          # a merged first stub (see STUB_DAYS): interest has run since issue
+    return (balance + _lift(steps or [], pc, as_of)) * coupon_rate * coupon_fraction(pc, as_of, day_count)
 
 def calc_accrued_interest(face_value, coupon_rate, frequency, day_count="Actual/365", last_coupon_date=None, maturity_date=None):
     try:
@@ -225,7 +265,7 @@ def calc_modified_duration(mac, ytm, frequency):
     return mac / (1 + ytm / freq) if ytm > 0 else mac
 
 def calc_yield_to_cost(fv, cost, coupon_rate, maturity_str, frequency, day_count="Actual/365",
-                       as_of=None, schedule=None, coupon_day=None):
+                       as_of=None, schedule=None, coupon_day=None, accrued=None):
     """Yield locked in at `as_of`: the NOMINAL annual rate, compounded at the
     coupon frequency, equating the dirty price to the cashflows to maturity.
 
@@ -238,7 +278,8 @@ def calc_yield_to_cost(fv, cost, coupon_rate, maturity_str, frequency, day_count
 
     `schedule` overrides the default bullet projection (pass an amortizing
     stream for an amortizing bond). `fv`/`cost`/`schedule` must share a scale —
-    all per-unit or all position-level; the IRR is scale-free either way."""
+    all per-unit or all position-level; the IRR is scale-free either way. ``accrued`` is the interest
+    accrued at ``as_of`` when the caller has worked it out (the issue date and instalments known)."""
     try:
         mat_date = pd.to_datetime(maturity_str).date()
         anchor = as_of if as_of is not None else date.today()
@@ -252,7 +293,8 @@ def calc_yield_to_cost(fv, cost, coupon_rate, maturity_str, frequency, day_count
         # Dirty price = clean cost + interest accrued since the last coupon.
         # The cashflows below are full contractual coupons, so the price they
         # are solved against must carry the accrued leg too (see accrued_at).
-        price = cost + accrued_at(fv, coupon_rate, frequency, maturity_str, anchor, day_count, coupon_day)
+        price = cost + (accrued if accrued is not None else
+                        accrued_at(fv, coupon_rate, frequency, maturity_str, anchor, day_count, coupon_day))
 
         cfs = []
         for cf in schedule:
@@ -333,7 +375,8 @@ def _xirr(cashflows, freq=1):
 
 def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
                                 face_value_pu, day_count="Actual/365", future_principal=None,
-                                coupon_day=None, coupon_dc=None, issue_date=None, face_steps=None):
+                                coupon_day=None, coupon_dc=None, issue_date=None, face_steps=None,
+                                bond_steps=None):
     """True money-weighted yield-to-cost for a whole position, robust to
     principal amortization and multiple purchases. Returned as a NOMINAL annual
     rate compounded at the coupon frequency, directly comparable to the coupon
@@ -357,7 +400,11 @@ def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
     `future_principal` — [(date, amount)] for this position — is the bond's CONTRACTUAL schedule
     still to come (core.schedule): each instalment is an inflow on its date and the coupon runs on
     the balance left before it; what the schedule does not cover is redeemed at maturity. Without it
-    the whole outstanding principal is redeemed at maturity, as before."""
+    the whole outstanding principal is redeemed at maturity, as before.
+
+    ``bond_steps`` — [(date, ₹ per bond)] — is every instalment the bond has paid, whichever account
+    recorded it (core.schedule.bond_steps); given, it replaces this account's own repayments and ``face_steps``
+    as the record of what the face was (4.7.0)."""
     try:
         freq = FREQ_MAP.get(frequency, 1)
         months = 12 // freq
@@ -419,7 +466,10 @@ def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
                  for _, r in txns[txns['transaction_type'] == 'Principal_Repayment'].iterrows()]
         # instalments paid while no account held the bond (3.9.0) stepped the face down too
         steps += [(pd.to_datetime(fd).date(), float(fa)) for fd, fa in (face_steps or [])]
+        if bond_steps is not None:
+            steps = list(bond_steps)
         fut_pu = [(fd, fa / cur_u) for fd, fa in fut]
+        cuts = steps + fut_pu
 
         def units_at(d):
             return sum(u for td, u in lots if td < d)
@@ -428,7 +478,7 @@ def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
             return face_value_pu + sum(pr for rd, pr in steps if rd >= d) - sum(a for fd, a in fut_pu if fd < d)
 
         for ps, d in _coupon_periods(mat, months, cutoff, coupon_day, issue):
-            bal = units_at(d) * face_pu(d)
+            bal = units_at(d) * (face_pu(d) + (_lift(cuts, ps, d) if coupon_dc else 0.0))
             if bal > 0:
                 cfs.append((d, _coupon(bal, coupon_rate, freq, ps, d, coupon_dc)))
         cfs.extend(fut)
@@ -442,16 +492,20 @@ def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
         # not receive that coupon, which is the computed accrual paid plus the full coupon received — the
         # cashflows above already hold the coupon, so the computed accrual is the consistent figure.
         if rx.empty:
-            paid = ({} if 'accrued_paid' not in txns.columns else
-                    {(pd.to_datetime(r['trade_date']).date(), float(r['units'])): float(r['accrued_paid'])
-                     for _, r in txns[txns['transaction_type'] == 'Buy'].iterrows() if pd.notna(r['accrued_paid'])})
+            paid = {}
+            if 'accrued_paid' in txns.columns:       # a list per key: two equal lots of one day keep both notes
+                for _, r in txns[txns['transaction_type'] == 'Buy'].iterrows():
+                    if pd.notna(r['accrued_paid']):
+                        paid.setdefault((pd.to_datetime(r['trade_date']).date(), float(r['units'])), []).append(
+                            float(r['accrued_paid']))
             for td, u in lots:
-                noted = paid.pop((td, u), None)
+                notes = paid.get((td, u))
+                noted = notes.pop() if notes else None
                 if noted is not None and noted >= 0:
                     acc = noted
                 else:
-                    acc = accrued_at(abs(u) * face_pu(td + relativedelta(days=1)), coupon_rate, frequency,
-                                     maturity_str, td, day_count, coupon_day, issue)
+                    acc = accrued_at(abs(u) * face_pu(td), coupon_rate, frequency, maturity_str, td, day_count,
+                                     coupon_day, issue, steps=[(sd, sa * abs(u)) for sd, sa in steps if sd < td])
                 if acc > 0:
                     cfs.append((td, -acc if u > 0 else acc))
 
@@ -461,7 +515,7 @@ def calc_position_yield_to_cost(txns, coupon_rate, frequency, maturity_str,
 
 def generate_amortizing_schedule(outstanding, coupon_rate, frequency, maturity_str,
                                  installment, period_months, as_of=None, principal_plan=None,
-                                 coupon_day=None, coupon_dc=None, issue_date=None):
+                                 coupon_day=None, coupon_dc=None, issue_date=None, paid_steps=None):
     """Project an amortizing bond's remaining cashflows: coupons on the
     DECLINING balance plus principal installments on the inferred cadence,
     with any residual redeemed at maturity. `installment`/`period_months` are
@@ -472,7 +526,11 @@ def generate_amortizing_schedule(outstanding, coupon_rate, frequency, maturity_s
 
     `principal_plan` — [(date, amount)] — is the bond's CONTRACTUAL schedule (core.schedule), scaled
     to this position. When given it replaces the inferred cadence: each instalment after `as_of` is
-    paid on its date (capped at what is outstanding) and any remainder at maturity."""
+    paid on its date (capped at what is outstanding) and any remainder at maturity.
+
+    ``paid_steps`` — [(date, amount)], scaled the same — are the instalments already paid: one paid since the
+    last coupon still earns, in the coming one, the interest up to its date (4.7.0). Each row carries the
+    ``start`` of the interest period its coupon pays for."""
     try:
         mat = pd.to_datetime(maturity_str).date()
         anchor = as_of if as_of is not None else date.today()
@@ -521,14 +579,16 @@ def generate_amortizing_schedule(outstanding, coupon_rate, frequency, maturity_s
         # Merge coupon and principal dates; coupon accrues on the balance
         # outstanding just before each date.
         all_dates = sorted(set(cds) | set(prin_by_date.keys()))
+        cuts = sorted(prin_by_date.items()) + [(d, a) for d, a in (paid_steps or []) if d <= anchor]
         cfs = []
         bal = outstanding
         for d in all_dates:
             coupon = 0.0
             if d in start_of:
-                coupon = _coupon(bal, coupon_rate, freq, start_of[d], d, coupon_dc)
+                lift = _lift(cuts, start_of[d], d) if coupon_dc else 0.0
+                coupon = _coupon(bal + lift, coupon_rate, freq, start_of[d], d, coupon_dc)
             prin = prin_by_date.get(d, 0.0)
-            cfs.append({'date': d, 'coupon': coupon, 'principal': prin,
+            cfs.append({'date': d, 'start': start_of.get(d), 'coupon': coupon, 'principal': prin,
                         'total': coupon + prin,
                         'type': 'Maturity + Coupon' if d == mat else ('Amortization' if prin > 0 else 'Coupon')})
             bal = max(0.0, bal - prin)

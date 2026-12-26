@@ -9,8 +9,16 @@ VERSION / BUILD changed. ``NIVESA_DATA_DIR`` is read once, at import.
 
 import logging
 import os
+import time
 
-VERSION = "4.6.2"
+# 4.7.0: the book's day is India's. The host runs on UTC, where today is still yesterday from midnight to 5:30 in
+# the morning here: accruals, days left and what is due were a day behind. A POSIX zone, as a slim
+# host may carry no zone files (an unknown name silently means UTC).
+os.environ["TZ"] = os.environ.get("NIVESA_TZ") or "IST-5:30"
+if hasattr(time, "tzset"):
+    time.tzset()
+
+VERSION = "4.7.0"
 BUILD = "2026.11.GRAPHITE"
 PRODUCT_NAME = "Nivesa"
 PRODUCT_DEVANAGARI = "निवेसा"

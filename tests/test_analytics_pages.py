@@ -316,10 +316,10 @@ def test_tax_report_writes_a_loss_with_the_typographic_minus(apptest, frozen, mo
         parts["gains"] = pd.DataFrame([
             {"date": pd.Timestamp("2026-08-10"), "account": by["account"].iloc[0], "issuer": "Alder Finance",
              "isin": "INE000A01011", "kind": "Sale", "proceeds": 4750.0, "cost": 5000.0, "gain": -250.0,
-             "held_days": 852, "term": "Long-term"},
+             "bought": pd.Timestamp("2024-04-10"), "held_days": 852, "term": "Long-term"},
             {"date": pd.Timestamp("2026-10-01"), "account": by["account"].iloc[0], "issuer": "Alder Finance",
              "isin": "INE000A01011", "kind": "Sale", "proceeds": 1990.0, "cost": 1990.0, "gain": -1e-9,
-             "held_days": 848, "term": "Long-term"}])
+             "bought": pd.Timestamp("2024-04-10"), "held_days": 848, "term": "Long-term"}])
         return parts
 
     monkeypatch.setattr(pt, "tax_year", fake)

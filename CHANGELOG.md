@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.7.0] — 2026-12-26
+
+An audit of every figure, against a calculator written apart from the app and sharing no code with it.
+
+### Fixed
+- **Past interest is worked out on what the bond's face was, whichever account recorded its repayments.** An account that
+  had sold before a bond was repaid lost its past interest from the Cashflows, Coupons and Tax pages.
+- **An instalment earns interest until the day it is paid.** One paid a day or more before the interest date took away
+  that whole period's interest on the principal repaid: in the history, the projection, the yield and the duration.
+- **A bond repaid in full before its date pays its last interest with the principal.** It had been left out.
+- **The contract note says whose coupon it is.** Bought within 15 days of a coupon with accrued interest charged, the
+  coupon is the buyer's; the app had always given it to the seller. Without a note the 15-day rule holds.
+- **Bonds bought ex-interest accrue nothing until that coupon has gone.** They had shown interest that is the seller's.
+- **A first coupon of 14 days is paid on its own.** It had been added to the next one. Shorter ones still are.
+- **Bonds sold in full within 15 days of a coupon still show that coupon coming.** It is the seller's.
+- **The day is India's.** The host's clock is UTC, so from midnight to 5:30 in the morning the app was a day behind.
+- **The Tax Report opens for a year with principal back and no coupon.** It could not be drawn.
+- **₹99,99,500 and above reads ₹1.00 Cr.** It had read ₹100.00 L.
+
+### Changed
+- **Tax gains sell the bonds bought first, first.** Each purchase keeps its own cost and holding period, as the return asks
+  for demat holdings; it had used the average cost and an average date. Twelve months is counted by the calendar, not as
+  365 days. Positions still shows gains on average cost.
+- **The Candidates note says which yield is shown**: the lowest of the quote, the yield to maturity and to each call.
+
 ## [4.6.2] — 2026-12-26
 
 ### Fixed
