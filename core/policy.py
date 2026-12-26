@@ -1257,7 +1257,7 @@ def findings(mon: dict, p: dict) -> "list[dict]":
                 row(name, "Returns", f"Account {k}", m[k], f"≥ {p['account_return']}%", m[k] >= p["account_return"],
                     "target")
         for kn, k90, what in (("issuer", "issuer90", ""), ("group", "group90", " group")):
-            for i in sorted(set(m[kn]) | set(m[k90]), key=lambda x: -m[kn].get(x, 0)):
+            for i in sorted(set(m[kn]) | set(m[k90]), key=lambda x: (-m[kn].get(x, 0), str(x))):
                 if what:
                     lim = account_group_limit(m["base"], p) if acct else p["family_group"]
                 else:

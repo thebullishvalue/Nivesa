@@ -91,6 +91,7 @@ def _rating_events(conn, before: dict, after: dict, watch: "list[dict]") -> int:
 def _rematch_actions(conn, issuers: "list[dict]") -> None:
     """Point every stored action at the issuer's name in the ledger today (4.7.2): an issuer renamed there had lost its
     actions, and a rating an agency had withdrawn counted again."""
+    issuers = [e for e in issuers if not e.get("offered")]
     known = {e["issuer"] for e in issuers}
     for agency, issuer, matched in conn.execute("SELECT DISTINCT agency, issuer, matched_issuer FROM rating_action").fetchall():
         e = None if matched in known else issuer_for(issuer, issuers)

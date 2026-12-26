@@ -14,11 +14,11 @@ import re
 from datetime import date, timedelta
 
 from intel import grades, store
-from intel.sources._match import isin_ratings, issuer_for
+from intel.sources._match import isin_rows, issuer_for, reached
 
 NAME = "IVR"
 FEED = "https://cms.infomerics.com/api/companies/recent-ratings?page={page}&pageSize=50"
-_PAGES = 30
+_PAGES = 60
 
 
 def pdf_text(data: bytes) -> str:
@@ -77,7 +77,7 @@ def headline(text: str) -> "tuple[str, tuple]":
 def collect(ctx) -> int:
     issuers = ctx.issuers()
     since = (date.today() - timedelta(days=ctx.lookback_days)).isoformat()
-    n = 0
+    n, oldest = 0, None
     for page in range(1, _PAGES + 1):
         items = parse_feed(ctx.fetch.json(FEED.format(page=page)))
         if not items:
@@ -93,15 +93,18 @@ def collect(ctx) -> int:
                 continue
             line, (g, o, w) = headline(text)
             title = f"{it['company']}: {line}" if line else f"{it['company']}: press release"
-            if store.put_action(ctx.conn, agency=NAME, issuer=it["company"], action_date=it["date"], title=title,
+            if not e.get("offered") and store.put_action(
+                                ctx.conn, agency=NAME, issuer=it["company"], action_date=it["date"], title=title,
                                 grade=g, outlook=o, watch=w, link=it["url"], matched_issuer=e["issuer"]):
                 n += 1
                 if ctx.recent(it["date"]):
                     store.put_event(ctx.conn, kind="action", issuer=e["issuer"], source="Infomerics", ref=it["url"],
                                 detail=f"Infomerics, {it['date']}: {title}")
-            for isin, (gg, oo, ww) in isin_ratings(text, e["isins"], "IVR").items():
+            for isin, (gg, oo, ww, raw) in isin_rows(text, e["isins"], "IVR").items():
                 n += store.put_rating(ctx.conn, isin=isin, agency=NAME, source=NAME, grade=gg, outlook=oo, watch=ww,
-                                      rating_date=it["date"], text="Infomerics press release")
-        if min(i["date"] for i in items if i["date"]) < since:
+                                      rating_date=it["date"], text=raw)
+        oldest = min((i["date"] for i in items if i["date"]), default=oldest)
+        if oldest and oldest < since:
             break
+    reached(oldest, since, "Infomerics")
     return n

@@ -30,14 +30,16 @@ def parse_page(page: str) -> "dict | None":
     except ValueError:
         return None
     latest = o.get("LatestRationalReportDetails") or {}
-    ncd = None
+    ncd, raw = None, None
     for r in o.get("LstRatingInstrumentData") or []:
         inst = (r.get("Instrument") or "").lower()
         if ("debenture" in inst or "ncd" in inst) and "subordinat" not in inst and r.get("Long"):
-            ncd = grades.parse(f"{r.get('Long')} {r.get('LongOutlook') or ''}")
-            break
+            txt = f"{r.get('Long')} {r.get('LongOutlook') or ''}".strip()
+            g = grades.parse(txt)
+            if g[0] and (ncd is None or grades.rank(g[0]) > grades.rank(ncd[0])):     # 4.7.3: the weakest debenture line
+                ncd, raw = g, txt
     return {"company": latest.get("CompanyName"), "date": (latest.get("RationalDate") or "")[:10] or None,
-            "title": latest.get("RationaleTitle"), "id": latest.get("RationalId"), "ncd": ncd}
+            "title": latest.get("RationaleTitle"), "id": latest.get("RationalId"), "ncd": ncd, "text": raw}
 
 
 def collect(ctx) -> int:
@@ -59,7 +61,7 @@ def collect(ctx) -> int:
         if not got or not names.same(got["company"], name):
             continue
         link = f"https://www.icra.in/Rating/GetRationalReportFilePdf?Id={got['id']}" if got["id"] else None
-        if got["date"] and got["title"] and store.put_action(
+        if not e.get("offered") and got["date"] and got["title"] and store.put_action(
                 ctx.conn, agency=NAME, issuer=got["company"], action_date=got["date"], title=got["title"],
                 grade=got["ncd"][0] if got["ncd"] else None, link=link, matched_issuer=e["issuer"]):
             n += 1
@@ -70,5 +72,5 @@ def collect(ctx) -> int:
             g, o, w = got["ncd"]
             for isin in mine:
                 n += store.put_rating(ctx.conn, isin=isin, agency=NAME, source=NAME, grade=g, outlook=o, watch=w,
-                                      rating_date=got["date"], text="ICRA company page, NCD")
+                                      rating_date=got["date"], text=got["text"])
     return n

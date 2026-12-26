@@ -114,8 +114,8 @@ def put_rating(conn, *, isin, agency, source, grade, outlook=None, watch=None, r
     """Record a rating seen on this run. Returns True when it is a new value for this ISIN, agency and source."""
     seen = seen or seen_stamp()
     key = (isin, agency, source, grade, outlook or "", watch or "", rating_date or "")
-    cur = conn.execute("UPDATE rating_obs SET last_seen = ? WHERE isin=? AND agency=? AND source=? AND grade=? "
-                       "AND outlook=? AND watch=? AND rating_date=?", (seen, *key))
+    cur = conn.execute("UPDATE rating_obs SET last_seen = ?, text = COALESCE(?, text) WHERE isin=? AND agency=? AND "
+                       "source=? AND grade=? AND outlook=? AND watch=? AND rating_date=?", (seen, text, *key))
     if cur.rowcount:
         return False
     conn.execute("INSERT INTO rating_obs (isin, agency, source, grade, outlook, watch, rating_date, text, "

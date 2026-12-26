@@ -29,7 +29,7 @@ from functools import lru_cache
 import pandas as pd
 
 from core.config import logger
-from intel import derive
+from intel import derive, grades
 
 
 def intel_file() -> str:
@@ -305,6 +305,8 @@ def terms_check(secs: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
     ins = ins.set_index("isin")
     out = []
+    smest = {r["isin"]: (json.loads(r["puts"] or "[]"), json.loads(r["calls"] or "[]"))
+             for r in _rows("SELECT isin, puts, calls FROM bond")}
     for _, s in secs.iterrows():
         if s["isin"] not in ins.index:
             continue
@@ -321,12 +323,14 @@ def terms_check(secs: pd.DataFrame) -> pd.DataFrame:
         except (TypeError, ValueError):
             pass
         opt = nsdl_options(n["put_call"])
-        puts, calls = opt["Put"][0], opt["Call"][0]
+        more = smest.get(s["isin"], ([], []))     # 4.7.3: NSDL often writes the date in words
+        puts, calls = opt["Put"][0] + more[0], opt["Call"][0] + more[1]
         lm = str(s["maturity_date"])[:10]
         if n["maturity"] and lm != n["maturity"]:
             if lm in puts or lm in calls:
                 add("Maturity", lm, f"{n['maturity']} — the ledger's date is the "
-                                    f"{'put' if lm in puts else 'call'} date, the bond's final maturity is later")
+                                    + ("put date, the bond's final maturity is later" if lm in puts else
+                                       "call date: if the issuer does not call, the money comes back later"))
             else:
                 add("Maturity", lm, n["maturity"])
         nf, lf = _freq(n["frequency"]), _norm_freq(s.get("frequency"))
@@ -524,7 +528,7 @@ def freshness(now: "datetime | None" = None) -> "dict | None":
 def options_ahead(df: pd.DataFrame, days: int = 365, today: "date | None" = None) -> pd.DataFrame:
     """Call and put dates of the bonds held, from today to ``days`` ahead: SMEST's bond page and NSDL's
     record together, one row per bond and date, with who filed it. A row is also kept while one of its NSDL
-    notice dates falls in the window, even if the option itself is further out (3.15.1). Columns: date,
+    notice dates has come or falls in the window, even if the option itself is further out (3.15.1). Columns: date,
     kind, issuer, isin, face, accounts, days, source, notice (the notice dates, "" if none), maturity (the
     ledger's maturity, when ``df`` carries it). A call can return the principal early; a put lets the holder
     ask for it."""
@@ -562,7 +566,9 @@ def options_ahead(df: pd.DataFrame, days: int = 365, today: "date | None" = None
             except ValueError:
                 continue
             near = today <= dd and dd.toordinal() <= end
-            near_notice = today <= dd and any(today <= x and x.toordinal() <= end for x in nds)
+            # 4.7.3: and all the way from its first notice date to the option: between two notice dates the row had
+            # dropped out, just while notice could be given
+            near_notice = today <= dd and bool(nds) and nds[0].toordinal() <= end
             if near or near_notice:
                 rows.append({"date": dd, "kind": kind, "issuer": h["issuer"], "isin": h["isin"], "face": h["face"],
                              "accounts": h["accounts"], "days": (dd - today).days, "source": " · ".join(sorted(srcs)),
@@ -611,6 +617,20 @@ def watch_reasons(df: pd.DataFrame, today: "date | None" = None) -> "dict[str, l
         why.setdefault(bid, []).append(text)
     ins = {r["isin"]: r for r in _rows("SELECT isin, defaulted FROM instrument")}
     live = live_ratings()
+    # 4.7.3: an agency's latest word on the issuer, newer than what the bond carries from it and weaker than the
+    # rating in use, whether or not that agency rates this bond
+    said: "dict[tuple, dict]" = {}
+    acts = actions()
+    for a in acts.to_dict("records") if len(acts) else ():
+        if a.get("grade") and a.get("matched_issuer"):
+            said.setdefault((a["matched_issuer"], a["agency"]), a)
+    for isin, iss in dict(zip(df["isin"], df["issuer"])).items():
+        lv = live.get(isin) or {}
+        for (who, ag), a in said.items():
+            on = ((lv.get("agencies") or {}).get(ag) or {}).get("rating_date") or ""
+            if who == iss and lv.get("grade") and a["action_date"] > on and grades.rank(a["grade"]) > grades.rank(lv["grade"]):
+                add(isin, f"{ag} rated the issuer {a['grade']} on {date.fromisoformat(a['action_date'][:10]):%d %b %Y}, "
+                          f"weaker than the {lv['grade']} in use")
     for isin in by_isin:
         if (ins.get(isin) or {}).get("defaulted"):
             add(isin, "NSDL lists it as defaulted in redemption")

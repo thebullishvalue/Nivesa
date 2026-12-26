@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.7.3] — 2026-12-26
+
+A second pass over the collector and its readers.
+
+### Fixed
+- **CRISIL's rating actions are read in full.** The feed takes the end of the window where the reader gave its size, so only
+  the newest hundred actions, less than one day's, had ever been read.
+- **A rating feed that stops short of the days asked for is a failed source**, not a good read with nothing in it.
+- A rationale of a securitisation trust, listed under the lender's name, does not count for the lender; neither does the
+  withdrawal of one guaranteed issue.
+- A credit enhancement "(CE)" in an agency's own document is kept with the rating, so the policy still looks through it.
+- An ISIN whose row says "Withdrawn" is not given the next row's rating.
+- ICRA: the weakest of an issuer's debenture lines is taken, not the first.
+- **A put or call stays in the notices from its first notice date until it falls due.** Between two notice dates it had
+  dropped out, just while notice could be given.
+- Terms Check names a call date the ledger uses as the maturity, and says the money comes later if it is not called.
+- Limits: issuers with equal shares keep one order.
+
+### Added
+- **The agencies' own ratings are read for the bonds on offer too**, so Pick does not rest on the platform's copy alone.
+- **Watch List: an agency's newer and weaker rating of the issuer**, also when that agency does not rate the bond held.
+
 ## [4.7.2] — 2026-12-26
 
 The parts the second audit had not covered: the collector, its source readers, the Securities pages and the two bond forms.
