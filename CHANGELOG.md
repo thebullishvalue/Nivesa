@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.5.1] — 2026-12-26
+
+### Fixed
+- **Pick never buys more than was asked.** Half steps were rounded up: ₹1.5 lakh asked had been picked as ₹2 lakh. Whole
+  steps within the amount are bought now, and the rest is said to be left over.
+
 ## [4.5.0] — 2026-12-26
 
 Pick buys positions worth holding in the account they are bought in.

@@ -163,3 +163,11 @@ def test_the_sets_not_tried_could_not_have_passed(amount):
     r = policy.pick(fam, "A", amount * L, cs, P, {}, TODAY)
     best = policy.choose(every, P)[0]
     assert _legs(r) == {c.isin: f / L for c, f in best.legs} and r.chosen.after["yield"] == best.after["yield"]
+
+
+@pytest.mark.parametrize("asked,placed", [(1.5, 1), (3.5, 3), (4.99, 4), (5, 5), (0.5, 0)])
+def test_a_pick_never_buys_more_than_was_asked(asked, placed):
+    """4.5.1: half steps had been rounded up, ₹1.5 lakh to ₹2 lakh."""
+    held = H("A", "ONE", 3 * L, 12, 12, "BBB+", 3.0, isin="INEONE000001")
+    r = policy.pick(_big([held]), "A", asked * L, [C("INEONE000001", "ONE", yld=12.4)], P, {}, TODAY)
+    assert r.amount == placed * L

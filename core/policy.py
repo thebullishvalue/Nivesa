@@ -1031,7 +1031,7 @@ def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candid
     ruled = [(c, "; ".join(f"{k}: {w}" for k, w in c.fails)) for c in cands if c.fails]
     # one ISIN per issuer: keep each issuer's best ISINs (a held ISIN is a top-up, so it always stays)
     good.sort(key=lambda c: (-(c.isin in pk.held_isins), -c.ely))
-    steps_full = int(round(amount / step))
+    steps_full = int(amount / step + 1e-6)          # 4.5.1: whole steps within the amount; ₹1.5 lakh had become ₹2 lakh
     # 4.5.0: an offer whose stock cannot make a position of the least size is no use to this account
     span = {c.isin: (pk.least_steps(c), int(c.stock // step)) for c in good}
     small = sum(1 for c in good if span[c.isin][0] > span[c.isin][1])
@@ -1097,7 +1097,7 @@ def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candid
     if why:
         none = f"No set of bonds passes every rule. The reasons sets fail, most common first: {why}."
     elif good or small:
-        none = (f"₹{amount / LAKH:g} lakh cannot make a position of ₹{p['position_min']:g} lakh in any bond that passes "
+        none = (f"₹{amount / LAKH:g} lakh cannot make a position of ₹{max(p['position_min'], p['step']):g} lakh in any bond that passes "
                 "the checks, and no bond held here can be topped up to it.")
     else:
         none = "No set of bonds passes every rule: no offer passes the bond and issuer checks."
