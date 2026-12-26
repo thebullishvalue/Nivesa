@@ -25,6 +25,9 @@ A second pass over the collector and its readers.
 - Terms Check names a call date the ledger uses as the maturity, and says the money comes later if it is not called.
 - Limits: issuers with equal shares keep one order.
 
+### Changed
+- A rating from ACER alone counts one notch lower for limits and expected loss, as one from Acuité or Infomerics does.
+
 ### Added
 - **The agencies' own ratings are read for the bonds on offer too**, so Pick does not rest on the platform's copy alone.
 - **Watch List: an agency's newer and weaker rating of the issuer**, also when that agency does not rate the bond held.

@@ -146,3 +146,10 @@ def test_an_option_stays_listed_from_its_first_notice_date(intel_db):  # noqa: F
         intel_db.execute("INSERT OR REPLACE INTO instrument (isin, put_call) VALUES (?,?)", (I1, f"Put: {on(put)};{on(last)};{on(first)};NA Call:"))
         intel_db.commit()
         assert len(intel.options_ahead(df, 30)) == int(listed), (first, last, put)
+
+
+def test_acer_alone_counts_one_notch_lower():
+    from core import policy
+    p = policy.params()
+    assert policy.policy_rating({"agencies": {"ACER": {"grade": "BBB"}}}, p)[0] == "BBB-"
+    assert policy.policy_rating({"agencies": {"ACER": {"grade": "BBB"}, "CARE": {"grade": "A"}}}, p)[0] == "BBB"

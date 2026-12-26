@@ -62,7 +62,7 @@ DEFAULTS: dict = {
     "issuer_limit": {"AAA": 5, "AA+": 5, "AA": 5, "AA-": 5, "A+": 5, "A": 5, "A-": 5, "BBB+": 4, "BBB": 4, "BBB-": 3},
     "haircut": {"AAA": 0.05, "AA+": 0.05, "AA": 0.05, "AA-": 0.05, "A+": 0.10, "A": 0.15, "A-": 0.25,
                 "BBB+": 0.40, "BBB": 0.60, "BBB-": 0.90, "BB+": 1.50, "BB": 2.00, "BB-": 2.50},
-    "one_notch_agencies": ["ACUITE", "IVR"], "ignored_agencies": ["BWR"],
+    "one_notch_agencies": ["ACUITE", "IVR", "ACER"], "ignored_agencies": ["BWR"],
     # §3 issuer mix
     "account_issuer": {"min": 10.0, "lakh": 6.0, "max": 12.5},
     "family_group": 7.5, "account_group": {"min": 15.0, "lakh": 9.0, "max": 18.0},
@@ -201,8 +201,8 @@ def notch_down(grade: str) -> str:
 
 
 def policy_rating(live: "dict | None", p: dict) -> "tuple[str | None, str]":
-    """(grade for limits and ELY, why). The lowest agency, Brickwork-only ignored; a grade from Acuité or
-    Infomerics alone counts one notch lower."""
+    """(grade for limits and ELY, why). The lowest agency, Brickwork-only ignored; a grade from Acuité,
+    Infomerics or ACER (4.7.3) alone counts one notch lower."""
     if not live:
         return None, "no rating"
     ags = {a: r for a, r in (live.get("agencies") or {}).items() if a not in p["ignored_agencies"]}
@@ -358,7 +358,7 @@ class Holding:
     grade: "str | None"
     flows: list
     new: bool = False
-    notched: bool = False   # graded only by an agency counted one notch lower (Acuité, Infomerics)
+    notched: bool = False   # graded only by an agency counted one notch lower (Acuité, Infomerics, ACER)
 
 
 def held_flows(df: pd.DataFrame, today: date) -> "dict[tuple, list]":
@@ -422,7 +422,7 @@ def _agg(hs: "list[Holding]", p: dict, groups: dict, today: date) -> dict:
             a["grp"][g] = a["grp"].get(g, 0.0) + h.face
             a["grp90"][g] = a["grp90"].get(g, 0.0) + f90
         # READING (3.15.3): an issuer's limit follows its lowest rating from an agency that counts in full;
-        # a bond graded only by Acuité or Infomerics (one notch lower) sets the issuer's grade only when no
+        # a bond graded only by Acuité, Infomerics or ACER (one notch lower) sets the issuer's grade only when no
         # other agency rates the issuer — its notch is about that rating, not the issuer.
         gk = "grade_n" if h.notched else "grade"
         cur = a[gk].get(h.issuer)

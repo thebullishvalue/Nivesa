@@ -129,7 +129,7 @@ def render_monitor_page() -> None:
                            + f"Shares are of face outstanding, with principal due within {p['repaid_soon_days']} days "
                            f"counted as repaid. Maturity buckets are shares of the principal due from "
                            f"{p['buckets'][0][0]} months on, as it is actually repaid. The family issuer limit follows "
-                           "the issuer's lowest rating; a rating from Acuité or Infomerics alone counts one notch lower. "
+                           "the issuer's lowest rating; a rating from Acuité, Infomerics or ACER alone counts one notch lower. "
                            "ELY is the yield less the rating's expected-loss haircut."))
     _settings(p)
 
