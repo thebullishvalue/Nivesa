@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.5.0] — 2026-12-26
+
+Pick buys positions worth holding in the account they are bought in.
+
+### Changed — Pick and the policy
+- **No small positions.** What an account holds of a bond after a buy is ₹3 lakh or more. A small top-up is fine when it
+  gets there. Offers with too little stock to make a position are passed over.
+- **₹5 lakh is preferred** when it costs no more than 0.25 point of return. It had only broken ties of 0.02.
+- **The maturity ladder is the family's.** An account's own spread is shown and no longer stops a buy: an account whose
+  money comes back in one stretch could buy only in scraps, or not at all.
+- A pick shows what the account holds of each bond after it.
+- **Money that is not placed** says so, and when the account's own interest and principal make it a position.
+- With several accounts, the order kept weighs position size as one account's pick does.
+- **A large pick takes seconds.** Sets over an issuer's limit are no longer tried one by one, so more offers are searched
+  too: ₹30 lakh for an account with little room had run for minutes, holding every failed set in memory.
+
+### Fixed
+- A second account's pick on the same day was offered stock the first had just bought: SMEST's figure is a day's read. A
+  buy in the ledger since that read now comes off it.
+
 ## [4.4.0] — 2026-12-25
 
 The family's standards carried through Nivesa, with what an iPad showed.

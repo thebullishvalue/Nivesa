@@ -161,8 +161,9 @@ _NUMBERS = (
         ("anchor_min", "A- or better, at least", "%", ""),
         ("forward_days", "Limits looked at ahead", "days", "A limit broken within this window counts as broken."))),
     ("§4 Position mix", (
-        ("new_position_aim", "New position, aim", "₹ lakh", ""),
-        ("new_position_min", "New position, least", "₹ lakh", ""),
+        ("position_min", "Position, least", "₹ lakh", "What an account holds of a bond after a buy, at least."),
+        ("position_aim", "Position, aim", "₹ lakh", "Preferred when it costs little return."),
+        ("aim_cost", "Return given up for the aim, at most", "points", ""),
         ("small_account", "Small account below", "₹ lakh", ""),
         ("max_bonds", "Bonds in one pick, at most", "", ""),
         ("step", "Amount step", "₹ lakh", ""))),
@@ -172,7 +173,6 @@ _NUMBERS = (
         ("crowded", "Crowded bucket", "%", ""),
         ("bucket_cap", "Bucket cap", "%", ""),
         ("avg_life_min", "Average life, least", "years", ""),
-        ("account_ladder_min", "Account ladder, least", "%", ""),
         ("repaid_soon_days", "Counted as repaid within", "days", ""))),
     ("§6 Choosing", (
         ("bend_tie", "Bend tie", "points", ""),
@@ -410,7 +410,7 @@ def render_pick_page() -> None:
     render_section_header(title, "Give the face value to buy for one or more accounts. It is not the cash: the bonds may cost more or less than "
                           "their face, and the accrued interest is paid on top. The policy tests every set of today's "
                           "passing offers and chooses, in its own order: every rule kept, the fewest bends of the "
-                          "return and credit targets, then the highest return, then the book's health and the "
+                          "return and credit targets, then full-size positions and the highest return, then the book's health and the "
                           "maturity ladder.", icon="crosshair", accent="amber")
     accounts = sorted(df["account"].unique())
     # 4.0.0: coming back from recording one of its bonds, the last pick and its amounts are still here
@@ -454,11 +454,28 @@ def render_pick_page() -> None:
     asked = dict(saved[0][0])
     for r in res:
         _render_result(r, p, day, asked.get(r.account, r.amount))
+        if (left := asked.get(r.account, r.amount) - r.amount) > 0.5:
+            render_note(_wait(df, r.account, left, p))
     if any(r.chosen for r in res):
         render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
-                    "from the ISIN), then each buy is recorded under Operations · Record Transaction once it settles.")
+                    "from the ISIN), then each buy is recorded under Operations · Record Transaction. Record them before the "
+                    "next pick for any account: a pick knows only what the ledger holds.")
     if res:
         _ruled(res[-1])
+
+
+def _wait(df: pd.DataFrame, account: str, left: float, p: dict) -> str:
+    """What to do with money a pick did not place: hold it, and when the account's own payments make it a position."""
+    from core.views import cashflow_projection
+    need = p["position_min"] * LAKH
+    cdf = cashflow_projection(df, account)[0]
+    said = f"₹{left / LAKH:g} lakh is not placed. Hold it for a later pick: the offers are read again every day."
+    if cdf.empty or left >= need:
+        return said
+    total = left + (cdf["coupon"] + cdf["principal"]).cumsum()
+    hit = cdf.loc[total.values >= need, "date"]
+    return said + (f" With {account}'s next interest and principal it reaches the ₹{p['position_min']:g} lakh a new "
+                   f"position needs by {hit.iloc[0]:%d %b %Y} (projected, before TDS)." if len(hit) else "")
 
 
 def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | None" = None) -> None:
@@ -496,7 +513,7 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
         legs.append({"issuer": c.issuer, "isin": c.isin,
                      "kind": "Top-up" if c.isin in pk.held_isins else "New",
                      "ledger": "Yes" if c.isin in known else "Add Security first",
-                     "rating": c.grade or "—", "amount": f,
+                     "rating": c.grade or "—", "amount": f, "position": pk.have.get(c.isin, 0.0) + f,
                      "units": (f"{units:,.0f}" if units is not None and abs(units - round(units)) < 1e-6
                                else (f"{units:,.2f} — not whole" if units is not None else "—")),
                      "cost": f * c.price / 100, "coupon": c.coupon, "price": c.price, "yield": c.yld, "ely": c.ely,
@@ -516,11 +533,11 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
     render_sub_header("Buy")
     render_table_panel(pd.DataFrame(legs), f"pick-legs-{r.account}", label_col="issuer",
                        context=f"{r.account} · {plural(len(legs), 'bond')} · {fmt_inr(r.amount)} of face",
-                       col_labels={"issuer": "Issuer", "isin": "ISIN", "amount": "Face", "units": "Units",
+                       col_labels={"issuer": "Issuer", "isin": "ISIN", "amount": "Face", "position": "Held after", "units": "Units",
                                    "ledger": "In ledger", "kind": "Kind", "rating": "Rating", "price": "Price",
                                    "yield": "Yield", "coupon": "Coupon", "ely": "ELY", "cost": "Cost",
                                    "stock": "Stock", "substitute": "Substitute"},
-                       col_format={"amount": fmt_inr, "cost": fmt_inr, "stock": fmt_inr, "price": fmt_price,
+                       col_format={"amount": fmt_inr, "position": fmt_inr, "cost": fmt_inr, "stock": fmt_inr, "price": fmt_price,
                                    "yield": fmt_points, "coupon": fmt_points, "ely": fmt_points})
     full_f = pk._full(pk.before, e.after)
     full_a = pk._full(pk.acc_before, e.acc_after)

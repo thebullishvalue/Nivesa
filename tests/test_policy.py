@@ -129,11 +129,11 @@ def test_pick_prefers_return_within_the_rules():
     book = _book()
     cands = [C("INEHI0000001", "HIGH", yld=12.6, stock=3), C("INEMI0000001", "MID", yld=12.2),
              C("INELO0000001", "LOW", yld=11.2), C("INEBAD000001", "BAD", yld=14.0, fails=[("Profit", "loss")])]
-    r = policy.pick(book, "A", 5 * policy.LAKH, cands, P, {}, TODAY)
-    assert r.chosen and r.amount == 5 * policy.LAKH
+    r = policy.pick(book, "A", 6 * policy.LAKH, cands, P, {}, TODAY)        # 4.5.0: two positions of the least size
+    assert r.chosen and r.amount == 6 * policy.LAKH
     legs = {c.isin: f for c, f in r.chosen.legs}
     assert "INEBAD000001" not in legs and legs.get("INEHI0000001", 0) <= 3 * policy.LAKH   # stock respected
-    assert sum(legs.values()) == 5 * policy.LAKH
+    assert sum(legs.values()) == 6 * policy.LAKH
     assert any(c.isin == "INEBAD000001" for c, _ in r.ruled_out)
 
 
@@ -150,10 +150,10 @@ def test_purchase_floor_and_premium_rules():
     book = _book()
     pk = policy.Picker(book, "A", P, {}, TODAY)
     low = C("INELOW000001", "LOWY", yld=10.0, cpn=10.0)
-    ev = pk.evaluate([(low, 2 * policy.LAKH)])
+    ev = pk.evaluate([(low, 3 * policy.LAKH)])
     assert not ev.ok and "purchase floor" in ev.why
     disc = C("INEDIS000001", "DISC", yld=12.5, cpn=10.5, price=97.0)
-    assert pk.evaluate([(disc, 2 * policy.LAKH)]).ok       # a discount bond counts its yield as its coupon
+    assert pk.evaluate([(disc, 3 * policy.LAKH)]).ok       # a discount bond counts its yield as its coupon
 
 
 def test_small_account_takes_top_ups_only():
@@ -171,10 +171,10 @@ def test_small_account_takes_top_ups_only():
 def test_one_isin_per_issuer_and_group_limit():
     book = _book()
     cands = [C("INESAM000001", "SAME", yld=12.6), C("INESAM000002", "SAME", yld=12.5)]
-    r = policy.pick(book, "A", 2 * policy.LAKH, cands, P, {}, TODAY)
+    r = policy.pick(book, "A", 3 * policy.LAKH, cands, P, {}, TODAY)
     assert len({c.issuer for c, _ in r.chosen.legs}) == len(r.chosen.legs) == 1
     groups = {"ISSUER01": "G", "GROUPED": "G"}        # ISSUER01 already ₹5 lakh of ₹90 lakh: 5.6%
-    ev = policy.Picker(book, "A", P, groups, TODAY).evaluate([(C("INEGRP000001", "GROUPED"), 2 * policy.LAKH)])
+    ev = policy.Picker(book, "A", P, groups, TODAY).evaluate([(C("INEGRP000001", "GROUPED"), 3 * policy.LAKH)])
     assert not ev.ok and "group" in ev.why
 
 

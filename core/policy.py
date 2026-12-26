@@ -19,8 +19,9 @@ Sections, as in POLICY.md:
                         stock, ₹1 lakh steps
     §5 maturity spread  rolling buckets 12–24 … 48–66 months, crowded and capped buckets, average life
     §6 choosing         rules; then the fewest and mildest bends of the return and credit targets (order 5
-                        to 3); then the highest ELY; then the health score; then the least ladder bend
-                        (orders 2 and 1); then entry size, then the emptiest bucket (3.15.3: return first)
+                        to 3); then the fewest positions under the aim, when that costs little return (4.5.0);
+                        then the highest ELY; then the health score; then the least ladder bend (orders 2
+                        and 1); then position size, then the emptiest bucket
 
 Where the code has to choose what POLICY.md leaves open, it says so in a comment marked READING.
 """
@@ -61,11 +62,11 @@ DEFAULTS: dict = {
     "account_issuer": {"min": 10.0, "lakh": 6.0, "max": 12.5},
     "family_group": 7.5, "account_group": {"min": 15.0, "lakh": 9.0, "max": 18.0},
     "low_rated_max": 10.0, "anchor_min": 30.0, "forward_days": 90,
-    # §4 position mix (₹ lakh)
-    "new_position_aim": 5.0, "new_position_min": 1.0, "small_account": 40.0, "max_bonds": 4, "step": 1.0,
+    # §4 position mix (₹ lakh). 4.5.0: a position is one ISIN in one account, measured after the buy
+    "position_min": 3.0, "position_aim": 5.0, "aim_cost": 0.25, "small_account": 40.0, "max_bonds": 4, "step": 1.0,
     # §5 maturity spread (months; per cent)
     "buckets": [[12, 24], [24, 36], [36, 48], [48, 66]], "bucket_low": 12.0, "bucket_high": 30.0,
-    "crowded": 35.0, "bucket_cap": 45.0, "avg_life_min": 2.0, "account_ladder_min": 50.0,
+    "crowded": 35.0, "bucket_cap": 45.0, "avg_life_min": 2.0,
     "repaid_soon_days": 30,
     # §6 choosing
     "bend_tie": 0.02, "health_tie": 0.10, "ely_tie": 0.02, "account_weight": 0.5,
@@ -95,7 +96,7 @@ def params(overrides: "dict | str | None" = None) -> dict:
 
 #: Numbers that are a lowest and a highest of the same thing.
 _PAIRS = (("family_floor", "family_cushion"), ("floor_min", "floor_max"), ("price_min", "price_max"),
-          ("term_min_months", "term_max_months"), ("new_position_min", "new_position_aim"), ("bucket_low", "bucket_high"))
+          ("term_min_months", "term_max_months"), ("position_min", "position_aim"), ("bucket_low", "bucket_high"))
 
 
 def params_problem(changes: dict) -> "str | None":
@@ -632,7 +633,7 @@ def group_health_fails(cands: "list[Candidate]", held_health: "dict[str, list]",
 
 
 # ── evaluating a set ─────────────────────────────────────────────────────────
-def _bends(before: dict, after: dict, acc_before: dict, acc_after: dict, acct_ladder: bool, p: dict) -> dict:
+def _bends(before: dict, after: dict, acc_before: dict, acc_after: dict, p: dict) -> dict:
     """{order: [(target, bend)]}: each target's miss after, less what it already missed before."""
     out = {o: [] for _, o in BEND_ORDER}
 
@@ -653,10 +654,6 @@ def _bends(before: dict, after: dict, acc_before: dict, acc_after: dict, acct_la
     add(1, "Average life (family)", life(before), life(after), sc["life"][1])
     for i, (lo, hi) in enumerate(p["buckets"]):
         add(2, f"Bucket {lo}–{hi} (family)", bucket(before, i), bucket(after, i), band)
-    if acct_ladder:
-        add(1, "Average life (account)", life(acc_before), life(acc_after), sc["life"][1])
-        for i, (lo, hi) in enumerate(p["buckets"]):
-            add(2, f"Bucket {lo}–{hi} (account)", bucket(acc_before, i), bucket(acc_after, i), band)
     for k in ("coupon", "yield"):
         add(3, f"Family cushion ({k})", max(0, p["family_cushion"] - before[k]), max(0, p["family_cushion"] - after[k]),
             sc["return"][1])
@@ -701,6 +698,7 @@ class Evaluated:
     coupon: float = 0.0
     yld: float = 0.0
     shortfall: float = 0.0
+    under: int = 0                    # positions still under the aim after the buy (4.5.0)
     empty_fill: float = 0.0
 
 
@@ -719,11 +717,15 @@ class Picker:
         self.book = book
         self.acc = [h for h in book if h.account == account]
         self.held_isins = {h.isin for h in self.acc}
+        self.have: dict = {}
+        for h in self.acc:
+            self.have[h.isin] = self.have.get(h.isin, 0.0) + h.face
         self._fam = _agg(book, p, groups, self.today)
         self._acc = _agg(self.acc, p, groups, self.today)
         self.before = _finish(self._fam)
         self.acc_before = _finish(self._acc)
         self._leg: dict = {}
+        self._grade: dict = {}
         self.floor = purchase_floor(book, p, self.today)
         self.recovery = self.before["coupon"] < p["family_floor"] or self.before["yield"] < p["family_floor"]
         empt = min(range(len(p["buckets"])), key=lambda i: self.before["buckets"][i])
@@ -739,12 +741,35 @@ class Picker:
             m[key] = d
         return m
 
-    def acc_ladder(self, face: float) -> bool:
-        return face >= self.p["account_ladder_min"] * LAKH
+    def least_steps(self, c: Candidate) -> int:
+        """The fewest amount steps of ``c`` that leave the account a position of ``position_min`` in it (§4)."""
+        step = self.p["step"] * LAKH
+        return max(1, math.ceil((self.p["position_min"] * LAKH - self.have.get(c.isin, 0.0)) / step - 1e-9))
+
+    def most_steps(self, c: Candidate, steps: int) -> int:
+        """The most steps of ``c`` a pick of ``steps`` in all may hold: its stock, and its issuer's limit in the
+        family and the account (§3). The totals after a pick depend only on its amount, so a set over this cannot
+        pass whatever else is in it, and need not be tried (4.5.0)."""
+        p, step = self.p, self.p["step"] * LAKH
+        if c.isin not in self._grade:
+            one = _finish(_plus(self._fam, _agg([_holding(c, self.account, step, self.held_isins)], p, self.groups,
+                                                self.today), only_b=True), {c.issuer})
+            self._grade[c.isin] = issuer_limit(one["issuer_grade"].get(c.issuer), p)
+        room = float(c.stock)
+        for a, lim in ((self._fam, self._grade[c.isin]),
+                       (self._acc, account_issuer_limit(self._acc["F"] + steps * step, p))):
+            room = min(room, lim / 100 * (a["F"] + steps * step) - a["iss"].get(c.issuer, 0.0))
+        return min(steps, max(0, int(room / step + 1e-6)))
 
     def evaluate(self, legs) -> Evaluated:
         p = self.p
         ev = Evaluated(legs=tuple(legs), ok=False)
+        # §4 no small positions: what the account holds of each bond after the buy (4.5.0)
+        sizes = [self.have.get(c.isin, 0.0) + f for c, f in legs]
+        for (c, _), size in zip(legs, sizes):
+            if size < p["position_min"] * LAKH - 0.5:
+                ev.why = f"a position would be under ₹{p['position_min']:g} lakh"
+                return ev
         # §1 the purchase floor first: it needs only the legs, and most sets fail here (3.15.3, for speed)
         total_f = sum(f for _, f in legs)
         cost = sum(f * c.price / 100 for c, f in legs)
@@ -807,32 +832,29 @@ class Picker:
                         ev.why = f"{p['min_rating']} and below would be {a[key]:.1f}% of the {scope}" \
                                  f"{' in 90 days' if key == 'low90' else ''}"
                         return ev
-        # §5 crowded and capped buckets (the account's ladder only from account_ladder_min)
-        scopes = [("family", self.before, after)]
-        if self.acc_ladder(acc_after["face"]):
-            scopes.append(("account", self.acc_before, acc_after))
+        # §5 crowded and capped buckets
+        # 4.5.0: the ladder is the family's. Held to it alone, an account whose money comes back in one stretch
+        # could buy only in scraps.
         into = set()
         for h in add:
             for d, a in h.flows:
                 b = bucket_of(_months(d, self.today), p)
                 if b >= 0 and a > 0:
                     into.add(b)
-        for scope, b, a in scopes:
-            for i in into:
-                lo, hi = p["buckets"][i]
-                if a["buckets"][i] > p["crowded"] + 1e-9:
-                    ev.why = f"bucket {lo}–{hi} months would be {a['buckets'][i]:.1f}% of the {scope} (crowded above " \
-                             f"{p['crowded']:g}%)"
-                    return ev
+        for i in into:
+            lo, hi = p["buckets"][i]
+            if after["buckets"][i] > p["crowded"] + 1e-9:
+                ev.why = f"bucket {lo}–{hi} months would be {after['buckets'][i]:.1f}% of the family (crowded above " \
+                         f"{p['crowded']:g}%)"
+                return ev
         ev.ok = True
-        ev.bends = _bends(self.before, after, self.acc_before, acc_after, self.acc_ladder(acc_after["face"]), p)
+        ev.bends = _bends(self.before, after, self.acc_before, acc_after, p)
         # READING: the issuer-mix miss counts every issuer; those outside the pick keep their sums, so their
         # shares are the before-shares scaled by the face before over the face after.
         ev.score = health(self._full(self.before, after), p, account=False) + p["account_weight"] * health(
-            self._full(self.acc_before, acc_after), p, account=True, limit_fn=lambda _i: acc_lim,
-            ladder=self.acc_ladder(acc_after["face"]))
-        ev.shortfall = sum(max(0.0, p["new_position_aim"] - f / LAKH) / p["new_position_aim"]
-                           for (c, f), h in zip(legs, add) if h.new)
+            self._full(self.acc_before, acc_after), p, account=True, limit_fn=lambda _i: acc_lim, ladder=False)
+        ev.under = sum(1 for s in sizes if s < p["position_aim"] * LAKH - 0.5)
+        ev.shortfall = sum(max(0.0, 1 - s / (p["position_aim"] * LAKH)) for s in sizes)
         ev.empty_fill = sum(a for h in add for d, a in h.flows if bucket_of(_months(d, self.today), p) == self.emptiest)
         return ev
 
@@ -844,7 +866,7 @@ LADDER = (2, 1)
 
 
 def choose(evs: "list[Evaluated]", p: dict) -> "list[Evaluated]":
-    """§6 steps 2–6: the passing sets in the policy's order of preference (best first)."""
+    """§6 steps 2–7: the passing sets in the policy's order of preference (best first)."""
     pool = [e for e in evs if e.ok]
     if not pool:
         return []
@@ -856,6 +878,11 @@ def choose(evs: "list[Evaluated]", p: dict) -> "list[Evaluated]":
         amt = {id(e): sum(b for _, b in e.bends[order]) for e in pool}
         lo = min(amt.values())
         pool = [e for e in pool if amt[id(e)] <= lo + p["bend_tie"]]
+    # 4.5.0 (§6 step 3): fewer positions under the aim, as long as it costs no more than aim_cost of return
+    top = max(e.ely for e in pool)
+    near = [e for e in pool if e.ely >= top - p["aim_cost"] - 1e-9]
+    lo = min(e.under for e in near)
+    pool = [e for e in near if e.under == lo]
     top = max(e.ely for e in pool)
     pool = [e for e in pool if e.ely >= top - p["ely_tie"]]
     best = min(e.score for e in pool)
@@ -895,6 +922,22 @@ def consume_stock(cands: "list[Candidate]", res: "PickResult") -> "list[Candidat
     return out
 
 
+def less_bought(cands: "list[Candidate]", day: "str | None") -> "list[Candidate]":
+    """The offers with what the family has bought since they were read taken off their stock (4.5.0): the ledger
+    knows a buy at once, SMEST's figure only at the next read, so a second account's pick the same day was offered
+    the same bonds again."""
+    from core.db import db_query
+    if not day:
+        return cands
+    got = db_query("SELECT s.isin, SUM(t.units * s.face_value) AS face FROM transactions t JOIN securities s USING (bond_id) "
+                   "WHERE t.transaction_type = 'Buy' AND t.trade_date >= ? GROUP BY s.isin", (str(day)[:10],))
+    for isin, face in zip(got["isin"], got["face"]):
+        for c in cands:
+            if c.isin == isin:
+                c.stock = max(0.0, c.stock - float(face))
+    return cands
+
+
 def pick_many(book: "list[Holding]", asks: "list[tuple[str, float]]", cands: "list[Candidate]", p: dict, groups: dict,
               today: "date | None" = None) -> "list[PickResult]":
     """Several accounts. POLICY.md §6 searches them together; this picks them one after another, each
@@ -917,32 +960,50 @@ def pick_many(book: "list[Holding]", asks: "list[tuple[str, float]]", cands: "li
         for order in BEFORE_RETURN:
             key += [sum(_n_bends(r.chosen, order, p) for r in res if r.chosen),
                     round(sum(b for r in res if r.chosen for _, b in r.chosen.bends[order]) / p["bend_tie"])]
+        return tuple(key)
+
+    def finer(res):
         cost = sum(c.price / 100 * f for r in res if r.chosen for c, f in r.chosen.legs)
         ely = sum(c.price / 100 * f * c.ely for r in res if r.chosen for c, f in r.chosen.legs) / cost if cost else 0
         lad = sum(_ladder(r.chosen) for r in res if r.chosen)
-        return tuple(key) + (-round(ely / p["ely_tie"]), round(lad / p["bend_tie"]))
+        return ely, sum(r.chosen.under for r in res if r.chosen), lad
 
     # READING: with up to three accounts every order is tried and the one that places the most money (then
     # bends least, then earns the most) is kept, so one account's pick does not starve another's.
     orders = list(itertools.permutations(asks)) if len(asks) <= 3 else [tuple(sorted(asks, key=lambda x: -x[1]))]
-    best = min((run(o) for o in orders), key=merit)
+    runs = [run(o) for o in orders]
+    keys = [merit(r) for r in runs]
+    runs = [(r, *finer(r)) for r, k in zip(runs, keys) if k == min(keys)]
+    top = max(e for _, e, _, _ in runs)               # 4.5.0: position size weighed here as within one account
+    runs = [x for x in runs if x[1] >= top - p["aim_cost"] - 1e-9]
+    best = min(runs, key=lambda x: (x[2], -round(x[1] / p["ely_tie"]), round(x[3] / p["bend_tie"])))[0]
     pos = {a: i for i, (a, _) in enumerate(asks)}
     return sorted(best, key=lambda r: pos[r.account])
 
 
-def _compositions(total: int, k: int, caps: "list[int]"):
-    """Ways to split ``total`` steps over ``k`` bonds, each at least one step and at most its cap."""
+def _compositions(total: int, k: int, caps: "list[int]", least: "list[int] | None" = None):
+    """Ways to split ``total`` steps over ``k`` bonds, each at least its least and at most its cap."""
+    least = least or [1] * k
     if k == 1:
-        if 1 <= total <= caps[0]:
+        if least[0] <= total <= caps[0]:
             yield (total,)
         return
-    for first in range(1, min(caps[0], total - (k - 1)) + 1):
-        for rest in _compositions(total - first, k - 1, caps[1:]):
+    for first in range(max(least[0], total - sum(caps[1:])), min(caps[0], total - sum(least[1:])) + 1):
+        for rest in _compositions(total - first, k - 1, caps[1:], least[1:]):
             yield (first,) + rest
 
 
-def _count(n: int, steps: int, kmax: int) -> int:
-    return sum(math.comb(n, k) * math.comb(steps - 1, k - 1) for k in range(1, min(kmax, n, steps) + 1))
+def _within_budget(spans: "list[tuple[int, int]]", steps: int, kmax: int, budget: int) -> int:
+    """How many of the offers, best first, can be searched together before the sets pass ``budget``. ``spans``
+    is each offer's fewest and most steps (4.5.0: counted with them, so a least size widens the search)."""
+    ways = [[1] + [0] * steps] + [[0] * (steps + 1) for _ in range(kmax)]     # [bonds][steps placed] → sets
+    for n, (lo, hi) in enumerate(spans):
+        for k in range(kmax, 0, -1):
+            run = list(itertools.accumulate(ways[k - 1], initial=0))
+            ways[k] = [w + (run[s - lo + 1] - run[max(0, s - hi)] if s >= lo else 0) for s, w in enumerate(ways[k])]
+        if n and sum(w[steps] for w in ways[1:]) > budget:
+            return n
+    return len(spans)
 
 
 @dataclass
@@ -971,31 +1032,51 @@ def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candid
     # one ISIN per issuer: keep each issuer's best ISINs (a held ISIN is a top-up, so it always stays)
     good.sort(key=lambda c: (-(c.isin in pk.held_isins), -c.ely))
     steps_full = int(round(amount / step))
-    result = None
-    for steps in range(steps_full, 0, -1):
-        n = len(good)
-        while n > 1 and _count(n, steps, p["max_bonds"]) > p["search_budget"]:
-            n -= 1
-        short = good[:n]
+    # 4.5.0: an offer whose stock cannot make a position of the least size is no use to this account
+    span = {c.isin: (pk.least_steps(c), int(c.stock // step)) for c in good}
+    small = sum(1 for c in good if span[c.isin][0] > span[c.isin][1])
+    good = [c for c in good if span[c.isin][0] <= span[c.isin][1]]
+
+    def search(steps, offers, spans, budget):
+        """Every set of ``steps`` within ``budget``: (those that pass, {why: how many fail}, the offers used)."""
+        n = _within_budget([spans[c.isin] for c in offers], steps, p["max_bonds"], budget)
+        short = offers[:n]
         # READING: a shortlist cut by ELY alone would drop the A- or better bonds the anchor target may
         # need; the best few of them are always kept, in place of the shortlist's weakest.
-        keep = [c for c in good if at_least(c.grade, "A-") and c not in short][:max(0, min(3, n - 1))]
+        keep = [c for c in offers if at_least(c.grade, "A-") and c not in short][:max(0, min(3, n - 1))]
         if keep:
             short = short[:n - len(keep)] + keep
-        caps = [max(0, int(c.stock // step)) for c in short]
-        evs = []
+        least, caps = [spans[c.isin][0] for c in short], [spans[c.isin][1] for c in short]
+        passing, fails = [], {}
         for k in range(1, min(p["max_bonds"], len(short), steps) + 1):
             for combo in itertools.combinations(range(len(short)), k):
                 iss = [short[i].issuer for i in combo]
                 if len(set(iss)) < k:
                     continue
-                for split in _compositions(steps, k, [caps[i] for i in combo]):
-                    evs.append(pk.evaluate([(short[i], s * step) for i, s in zip(combo, split)]))
+                for split in _compositions(steps, k, [caps[i] for i in combo], [least[i] for i in combo]):
+                    e = pk.evaluate([(short[i], s * step) for i, s in zip(combo, split)])
+                    if e.ok:
+                        # the shares after are worked out again for the set chosen: a hundred thousand of them
+                        # held at once is more memory than the server has (4.5.0)
+                        e.after = e.acc_after = None
+                        passing.append(e)
+                    else:
+                        fails[e.why] = fails.get(e.why, 0) + 1
+        return passing, fails, short
+
+    tried = 0
+    for steps in range(steps_full, 0, -1):
+        spans = {c.isin: (span[c.isin][0], pk.most_steps(c, steps)) for c in good}
+        fit = [c for c in good if spans[c.isin][0] <= spans[c.isin][1]]
+        if sum(sorted((spans[c.isin][1] for c in fit), reverse=True)[:p["max_bonds"]]) < steps:
+            continue
+        evs, fails, short = search(steps, fit, spans, p["search_budget"])
+        tried += len(evs) + sum(fails.values())
         ranked = choose(evs, p)
         if ranked:
-            best = ranked[0]
+            best = ranked[0] = pk.evaluate(ranked[0].legs)
             # a ready substitute for each bond: the most preferred passing set that swaps that bond alone
-            order = sorted((e for e in evs if e.ok), key=lambda e: rank_key(e, p))
+            order = sorted(evs, key=lambda e: rank_key(e, p))
             subs = {}
             for c, f in best.legs:
                 rest = {(x.isin, y) for x, y in best.legs if x.isin != c.isin}
@@ -1008,18 +1089,19 @@ def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candid
                             break
             note = "" if steps == steps_full else (f"Nothing passes for the full ₹{amount / LAKH:g} lakh: this is the "
                                                     f"largest amount that does, ₹{steps * p['step']:g} lakh.")
-            return PickResult(account, steps * step, best, ranked, pk, short, ruled, len(evs), subs, note)
-        if result is None:
-            fails = {}
-            for e in evs:
-                fails[e.why] = fails.get(e.why, 0) + 1
-            result = (evs, fails, short)
-    evs, fails, short = result or ([], {}, [])
+            return PickResult(account, steps * step, best, ranked, pk, short, ruled, tried, subs, note)
+    # nothing at any amount: why, from the sets the limits were spared (a sample of them is enough to say)
+    _e, fails, short = search(steps_full, good, span, min(p["search_budget"], 50_000)) if good else ([], {}, [])
     tot = sum(fails.values())
     why = "; ".join(f"{w} ({n:,} of {tot:,} {'set' if tot == 1 else 'sets'})" for w, n in sorted(fails.items(), key=lambda x: -x[1])[:5])
-    return PickResult(account, 0.0, None, [], pk, short, ruled, len(evs), {},
-                      (f"No set of bonds passes every rule. The reasons sets fail, most common first: {why}." if why
-                       else "No set of bonds passes every rule: no offer passes the bond and issuer checks."),
+    if why:
+        none = f"No set of bonds passes every rule. The reasons sets fail, most common first: {why}."
+    elif good or small:
+        none = (f"₹{amount / LAKH:g} lakh cannot make a position of ₹{p['position_min']:g} lakh in any bond that passes "
+                "the checks, and no bond held here can be topped up to it.")
+    else:
+        none = "No set of bonds passes every rule: no offer passes the bond and issuer checks."
+    return PickResult(account, 0.0, None, [], pk, short, ruled, tried or sum(fails.values()), {}, none,
                       tuple(sorted(fails.items(), key=lambda x: -x[1])))
 
 
@@ -1083,8 +1165,7 @@ def findings(mon: dict, p: dict) -> "list[dict]":
                      "status": "Met" if max(m["low"], m["low90"]) <= p["low_rated_max"] else "Broken"})
         row(name, "Issuer mix", "A- or better", m["anchor"], f"≥ {p['anchor_min']:g}%", m["anchor"] >= p["anchor_min"],
             "target")
-        ladder = (not acct) or m["face"] >= p["account_ladder_min"] * LAKH
-        if ladder:
+        if not acct:          # 4.5.0: the ladder is the family's; each account's is shown, and held to nothing
             for (lo, hi), s in zip(p["buckets"], m["buckets"]):
                 row(name, "Maturity spread", f"{lo}–{hi} months", s, f"{p['bucket_low']:g}–{p['bucket_high']:g}%",
                     p["bucket_low"] <= s <= p["bucket_high"], "target")

@@ -127,7 +127,7 @@ def _candidates(sig: tuple):  # noqa: ARG001 — the cache key
     df, _t = _positions(sig)
     p, live, groups, _held = _policy_view(sig)
     m = intel.market()
-    cands = policy.candidates(m, live, df, p)
+    cands = policy.less_bought(policy.candidates(m, live, df, p), m["day"])
     hh = intel.issuer_health(df, p)
     held = {r.issuer: ([x for x in r.fails.split("; ") if x] if r.fails else []) for r in hh.itertuples()} if len(hh) else {}
     policy.group_health_fails(cands, held, groups)
