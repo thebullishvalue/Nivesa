@@ -19,9 +19,9 @@ import pandas as pd
 import streamlit as st
 
 from core import intel, policy
-from core.extras import set_setting, setting
+from core.extras import set_cash_waiting, set_setting, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price, fmt_years
-from ui.book import candidates
+from ui.book import candidates, cash_waiting
 from ui.pages._forms import form_foot, form_panel, render_no_positions
 from ui.components import esc, render_kpi_strip, render_note, render_section_header
 from ui.components import render_sub_header, render_table_panel
@@ -65,7 +65,8 @@ def render_monitor_page() -> None:
         render_section_header(title, icon="shield", accent="violet")
         render_no_positions("Policy")
         return
-    mon = policy.monitor(book, p, groups)
+    cash = cash_waiting(p)[0]
+    mon = policy.monitor(book, p, groups, cash=cash)
     f, fl = mon["family"], mon["floor"]
     rows = policy.findings(mon, p)
     broken = [r for r in rows if r["status"] == "Broken"]
@@ -123,7 +124,9 @@ def render_monitor_page() -> None:
                        context=f"FAMILY AND ACCOUNTS · {plural(len(a) - 1, 'account')} · principal due within "
                                f"{p['repaid_soon_days']} days counted as repaid",
                        col_labels=labels, col_format=fmts, footer=esc(
-                           f"Shares are of face outstanding, with principal due within {p['repaid_soon_days']} days "
+                           (f"Issuer, group and {p['min_rating']} shares count {fmt_inr_short(sum(cash.values()))} of cash "
+                              "waiting to be invested with the bonds. " if cash else "")
+                           + f"Shares are of face outstanding, with principal due within {p['repaid_soon_days']} days "
                            f"counted as repaid. Maturity buckets are shares of the principal due from "
                            f"{p['buckets'][0][0]} months on, as it is actually repaid. The family issuer limit follows "
                            "the issuer's lowest rating; a rating from Acuité or Infomerics alone counts one notch lower. "
@@ -142,6 +145,11 @@ _NUMBERS = (
         ("floor_min", "Purchase floor, lowest", "%", ""),
         ("floor_max", "Purchase floor, highest", "%", ""),
         ("floor_months", "Floor looks ahead", "months", "Principal due in this window raises the floor."),
+        ("market_drop_max", "Market may lower returns by, at most", "points", "When BBB+ and BBB offers yield less than "
+                                                                              "their base, every least return falls "
+                                                                              "with them, up to this."),
+        ("market_days", "Market averaged over", "days", ""),
+        ("market_reads", "Market counts from", "days of offers", "Fewer than this and nothing is lowered."),
         ("discount_price", "Discount below price", "per 100", ""),
         ("premium_price", "Premium above price", "per 100", ""),
         ("premium_min_yield", "Least yield at a premium", "%", ""))),
@@ -159,7 +167,8 @@ _NUMBERS = (
         ("family_group", "Family group limit", "%", "All issuers of one group, of family face."),
         ("low_rated_max", "Low-rated share, at most", "%", "BBB- and below, of family face."),
         ("anchor_min", "A- or better, at least", "%", ""),
-        ("forward_days", "Limits looked at ahead", "days", "A limit broken within this window counts as broken."))),
+        ("forward_days", "Limits looked at ahead", "days", "A limit broken within this window counts as broken."),
+        ("cash_days", "Cash waiting counts for", "days", "After this it must be entered again."))),
     ("§4 Position mix", (
         ("position_min", "Position, least", "₹ lakh", "What an account holds of a bond after a buy, at least."),
         ("position_aim", "Position, aim", "₹ lakh", "Preferred when it costs little return."),
@@ -193,19 +202,38 @@ def _shown(v) -> str:
     return f"{v:g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
 
 
+def _market_line(p: dict) -> str:
+    """Whether the least returns stand at POLICY.md's or lower with the market, and why (4.6.0)."""
+    saved = policy.saved_params()
+    m = policy.market_state(intel.offer_yields(), saved)
+    names = " and ".join(saved["market_base"])
+    if not m["reads"]:
+        return f"The least returns are as set: no day of offers has enough {names} bonds to read the market from."
+    said = f"{names} offers average {m['level']:.2f}% over {plural(m['reads'], 'day')} of offers, against the " \
+           f"{m['base']:.2f}% the returns were set in"
+    if m["reads"] < saved["market_reads"]:
+        return f"{said}. The least returns are as set until {plural(saved['market_reads'], 'day')} are in."
+    if not m["shift"]:
+        return f"{said}, so the least returns are as set."
+    return f"{said}, so every least return is {-m['shift']:.2f} points lower than set."
+
+
 def _settings(p: dict) -> None:
     render_section_header("Policy Numbers", "Every number the policy uses, by POLICY.md section. Change one and "
                           "every page — the monitor, candidates and pick — uses it from the next run; a number "
                           "left at POLICY.md's value is not stored.", icon="scale")
+    render_note(_market_line(p))
+    saved = policy.params(setting("policy") or "{}")
     # 4.0.3: what is in use, then the form that changes it, as on Ratings and Edit Security
     # 4.3.0: each by the name the form gives it, not its key in the file; the tables in a panel of their own, as
     # their long values had set the width of every column.
     known = {k: (sec, label + (f" ({unit})" if unit else "")) for sec, items in _NUMBERS for k, label, unit, _h in items}
     rows = [{"name": known.get(k, ("", k.replace("_", " ").capitalize()))[1], "section": known.get(k, ("Set as JSON", ""))[0],
              "value": _shown(v), "default": _shown(policy.DEFAULTS[k]),
-             "changed": "Yes" if v != policy.DEFAULTS[k] else "—", "table": isinstance(v, (dict, list))}
+             "changed": "Yes" if saved[k] != policy.DEFAULTS[k] else ("By the market" if v != saved[k] else "—"),
+             "table": isinstance(v, (dict, list))}
             for k, v in p.items()]
-    every = pd.DataFrame(rows).sort_values("changed", key=lambda c: c != "Yes", kind="stable")
+    every = pd.DataFrame(rows).sort_values("changed", key=lambda c: c.map({"Yes": 0, "By the market": 1}).fillna(2), kind="stable")
     heads = {"name": "Name", "section": "Section", "value": "In use", "default": "POLICY.md", "changed": "Changed"}
     for table, key, what in ((False, "policy-params", "number"), (True, "policy-tables", "table")):
         shown = every[every["table"] == table].reset_index(drop=True)
@@ -214,7 +242,6 @@ def _settings(p: dict) -> None:
                                      ["name", "section", "changed", "value", "default"]],
                                key, label_col="name", max_height=380,
                                context=f"IN USE · {plural(len(shown), what)} · changed first", col_labels=heads)
-    saved = policy.params(setting("policy") or "{}")
     with form_panel("policy", "Change a number · every page uses it from the next run"), st.form("policy-numbers"):
         for sec, items in _NUMBERS:
             render_sub_header(sec)
@@ -425,11 +452,33 @@ def render_pick_page() -> None:
                                 key=f"pick-amt-{a}",
                                 help=f"Face value to buy for {a}, in steps of ₹{p['step']:g} lakh; 0 leaves the "
                                      "account out.")
+        # 4.6.0: §3's limits are of the bonds and the cash together. The key carries what counts now, so a buy
+        # recorded since shows the smaller figure and not what was typed before it.
+        counts, entered = cash_waiting(p)
+        ckey = {a: f"pick-cash-{a}-{counts.get(a, 0.0):.0f}" for a in accounts}
+        render_sub_header("Cash waiting to be invested")
+        cols = st.columns(len(accounts), gap="small")
+        for col, a in zip(cols, accounts):
+            x = entered.get(a)
+            with col:
+                st.number_input(f"{a} cash", min_value=0.0, max_value=5000.0, step=1.0, key=ckey[a],
+                                value=round(counts.get(a, 0.0) / LAKH, 2), format="%.2f",
+                                help="All the money in this account meant for bonds, this pick's included. The issuer "
+                                     "limits are measured on the bonds and this together. Optional; 0 measures them "
+                                     f"on the bonds alone. Buys recorded later come off it, and it counts for "
+                                     f"{p['cash_days']} days."
+                                     + (f" Entered {x['on']:%d %b %Y}: {fmt_inr_short(x['amount'])}." if x else ""))
         with form_foot("pick"):
             go = st.form_submit_button("Pick", type="primary")
     asks = [(a, float(st.session_state.get(f"pick-amt-{a}") or 0) * LAKH) for a in accounts]
     asks = [(a, x) for a, x in asks if x > 0]
     from ui.book import _signature
+    if go:
+        new = {a: round(float(st.session_state.get(ckey[a]) or 0.0) * LAKH) for a in accounts}
+        new = {a: x for a, x in new.items() if abs(x - counts.get(a, 0.0)) > 1000}      # shown to 0.01 lakh
+        if new:
+            set_cash_waiting(new)
+            counts = cash_waiting(p)[0]
     key = (tuple(asks), json.dumps(p, sort_keys=True), json.dumps(groups, sort_keys=True))
     if go:
         if not asks:
@@ -437,11 +486,11 @@ def render_pick_page() -> None:
             st.stop()
         m, cands = candidates()
         with st.spinner("Testing every set…"):
-            res = policy.pick_many(book, asks, cands, p, groups)
+            res = policy.pick_many(book, asks, cands, p, groups, cash=counts)
         st.session_state["pick-result"] = (key, res, m["day"], _signature())
     saved = st.session_state.get("pick-result")
     if not saved or saved[0] != key:
-        render_note("Amounts are face value. With several accounts, every order of picking them is tried and the "
+        render_note("Amounts are in ₹ lakh of face value. Cash waiting is optional: with it the issuer limits are measured on the bonds and the cash together, so they do not tighten while money waits. With several accounts, every order of picking them is tried and the "
                     "one that places the most, then bends the return targets least and earns the most, is kept — so they never take the same stock "
                     "twice.")
         return
@@ -559,7 +608,8 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
                                              ("acc_before", pk.acc_before), ("acc_after", full_a))}})
     render_sub_header("Before and after")
     render_table_panel(pd.DataFrame(rows), f"pick-ba-{r.account}", label_col="metric",
-                       context=f"FAMILY · {r.account} · shares of face; issuers last",
+                       context=f"FAMILY · {r.account} · shares of face; issuers last"
+                               + (f" · issuers and {p['min_rating']} of bonds and cash" if pk.cash + pk.others else ""),
                        col_labels={"metric": "Measure", "fam_before": "Family before", "fam_after": "Family after",
                                    "acc_before": f"{r.account} before", "acc_after": f"{r.account} after"})
     # The name first, as in every table here: led by the bare order number, the table opened on a blank-looking gutter.

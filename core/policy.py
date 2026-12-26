@@ -10,11 +10,13 @@ is fixed here.
 
 Sections, as in POLICY.md:
     §1 returns          family floor and cushion, account return, expected-loss yield (ELY), the
-                        purchase floor from the 12-month outlook, recovery mode, discount and premium bonds
+                        purchase floor from the 12-month outlook, recovery mode, discount and premium bonds;
+                        all lowered together when the market yields less (4.6.0)
     §2 health check     the bond (monthly, senior secured, rating, documents, price, options, term, spread)
                         and the issuer (profit, size, payment record, group health)
     §3 issuer mix       issuer limits by rating, group limits, the BBB- share and the A- anchor, after the
-                        pick and 90 days ahead, limits already broken grandfathered
+                        pick and 90 days ahead, of the bonds and the cash waiting (4.6.0), limits already
+                        broken grandfathered
     §4 position mix     top-ups and new positions, small accounts, one ISIN per issuer, at most four bonds,
                         stock, ₹1 lakh steps
     §5 maturity spread  rolling buckets 12–24 … 48–66 months, crowded and capped buckets, average life
@@ -47,6 +49,9 @@ DEFAULTS: dict = {
     "family_floor": 11.5, "family_cushion": 11.75, "account_return": 11.5, "ely_target": 11.25,
     "floor_outlook": 11.75, "floor_min": 11.0, "floor_max": 11.5, "floor_months": 12,
     "discount_price": 99.0, "premium_price": 100.0, "premium_min_yield": 11.0,
+    # §1 the market these returns were set in: the usual yield of each core rating, how many days of offers are
+    # averaged, how many days it takes before they say anything, and the most the returns may be lowered (4.6.0)
+    "market_base": {"BBB+": 11.5, "BBB": 12.0}, "market_days": 90, "market_reads": 10, "market_drop_max": 1.0,
     # §2 the bond
     "frequency": "Monthly", "secured": "Senior Secured", "min_rating": "BBB-",
     "price_min": 96.0, "price_max": 101.0, "no_option_months": 12, "term_min_months": 15, "term_max_months": 66,
@@ -62,11 +67,12 @@ DEFAULTS: dict = {
     "account_issuer": {"min": 10.0, "lakh": 6.0, "max": 12.5},
     "family_group": 7.5, "account_group": {"min": 15.0, "lakh": 9.0, "max": 18.0},
     "low_rated_max": 10.0, "anchor_min": 30.0, "forward_days": 90,
+    "cash_days": 30,        # how long an amount entered as cash waiting counts (4.6.0)
     # §4 position mix (₹ lakh). 4.5.0: a position is one ISIN in one account, measured after the buy
     "position_min": 3.0, "position_aim": 5.0, "aim_cost": 0.25, "small_account": 40.0, "max_bonds": 4, "step": 1.0,
     # §5 maturity spread (months; per cent)
     "buckets": [[12, 24], [24, 36], [36, 48], [48, 66]], "bucket_low": 12.0, "bucket_high": 30.0,
-    "crowded": 35.0, "bucket_cap": 45.0, "avg_life_min": 2.0,
+    "crowded": 45.0, "bucket_cap": 45.0, "avg_life_min": 2.0,
     "repaid_soon_days": 30,
     # §6 choosing
     "bend_tie": 0.02, "health_tie": 0.10, "ely_tie": 0.02, "account_weight": 0.5,
@@ -136,6 +142,49 @@ def params_problem(changes: dict) -> "str | None":
 def saved_params() -> dict:
     from core.extras import setting
     return params(setting("policy"))
+
+
+# ── the market's level ───────────────────────────────────────────────────────
+#: §1: every least return, lowered together when the market pays less (4.6.0).
+RETURN_KEYS = ("family_floor", "family_cushion", "account_return", "ely_target", "floor_outlook", "floor_min",
+               "floor_max", "premium_min_yield")
+
+
+def _offer_grade(text: "str | None", p: dict) -> "str | None":
+    """The lowest grade in an offer's ratings as SMEST writes them ("ICRA AA Stable; CARE AA"), ignored agencies out."""
+    skip = {"BRICKWORK" if a == "BWR" else a for a in p["ignored_agencies"]} | set(p["ignored_agencies"])
+    got = [grades.parse(t)[0] for t in (text or "").split(";") if not any(a in t.upper() for a in skip)]
+    return max((g for g in got if g), key=grades.rank, default=None)
+
+
+def market_state(offers: "list[dict]", p: dict, today: "date | None" = None) -> dict:
+    """§1 (4.6.0): how far the market is from the one the returns were set in. Each day's middle yield of the monthly
+    senior secured offers, for each rating in ``market_base``, less that rating's base; their mean, averaged over the
+    days read. Ratings are compared each with itself, so a day with more of one is not read as a fall. ``shift`` is
+    what the least returns move by: never up, never by more than ``market_drop_max``, nothing until
+    ``market_reads`` days are in, and in whole steps of 0.05 so a page's figures do not flicker."""
+    today = today or date.today()
+    since = (today - timedelta(days=p["market_days"])).isoformat()
+    days: dict = {}
+    for o in offers:
+        if o["day"] < since or (o.get("frequency") or "").lower() != p["frequency"].lower() or o.get("secured") != p["secured"]:
+            continue
+        g, y = _offer_grade(o.get("ratings"), p), app_basis(o.get("yield"))
+        if g in p["market_base"] and y:
+            days.setdefault(o["day"], {}).setdefault(g, []).append(y)
+    # READING: a day counts when each of the ratings has three offers, as the spread check asks (§2)
+    gaps = [sum(median(d[g]) - b for g, b in p["market_base"].items()) / len(p["market_base"])
+            for d in days.values() if all(len(d.get(g, ())) >= 3 for g in p["market_base"])] if p["market_base"] else []
+    gap = sum(gaps) / len(gaps) if gaps else 0.0
+    drop = min(p["market_drop_max"], max(0.0, -gap)) if len(gaps) >= p["market_reads"] else 0.0
+    base = sum(p["market_base"].values()) / len(p["market_base"]) if p["market_base"] else 0.0
+    return {"reads": len(gaps), "level": base + gap if gaps else None, "base": base,
+            "shift": -math.floor(drop / 0.05 + 1e-9) * 0.05}
+
+
+def in_force(p: dict, shift: float) -> dict:
+    """The policy's numbers with every least return moved by the market's ``shift`` (zero or less)."""
+    return {**p, **{k: round(p[k] + shift, 4) for k in RETURN_KEYS}} if shift else p
 
 
 # ── yields and ratings ───────────────────────────────────────────────────────
@@ -402,29 +451,32 @@ def _plus(a: dict, b: dict, only_b: bool = False) -> dict:
     return out
 
 
-def _finish(a: dict, only: "set | None" = None) -> dict:
+def _finish(a: dict, only: "set | None" = None, cash: float = 0.0) -> dict:
     """Shares from sums. ``only`` limits the issuer and group shares worked out to those names (the search
-    needs only the pick's own; the others can only fall when money is added elsewhere)."""
-    F, F90 = a["F"], a["F90"]
+    needs only the pick's own; the others can only fall when money is added elsewhere). ``cash`` is the money
+    waiting to be invested: §3's shares are of the bonds and it together, now and 90 days ahead (4.6.0). Of the
+    bonds alone, a limit shrank as they repaid, and stopped the buying that would have put it right."""
+    F = a["F"]
+    B, B90 = F + cash, a["F90"] + cash
     sel = (lambda d: d) if only is None else (lambda d: {k: v for k, v in d.items() if k in only})
     ladder = sum(a["bk"])
     return {"face": F, "cost": a["C"], "coupon": a["Fc"] / F if F else 0.0, "yield": a["Cy"] / a["C"] if a["C"] else 0.0,
             "ely": a["Ce"] / a["C"] if a["C"] else 0.0,
-            "issuer": {k: v / F * 100 for k, v in sel(a["iss"]).items()} if F else {},
-            "issuer90": {k: (v / F90 * 100 if F90 else 0.0) for k, v in sel(a["iss90"]).items()},
-            "group": {k: v / F * 100 for k, v in sel(a["grp"]).items()} if F else {},
-            "group90": {k: (v / F90 * 100 if F90 else 0.0) for k, v in sel(a["grp90"]).items()},
-            "issuer_grade": {**a["grade_n"], **a["grade"]}, "low": a["low"] / F * 100 if F else 0.0,
-            "low90": a["low90"] / F90 * 100 if F90 else 0.0,
+            "issuer": {k: v / B * 100 for k, v in sel(a["iss"]).items()} if B else {},
+            "issuer90": {k: (v / B90 * 100 if B90 else 0.0) for k, v in sel(a["iss90"]).items()},
+            "group": {k: v / B * 100 for k, v in sel(a["grp"]).items()} if B else {},
+            "group90": {k: (v / B90 * 100 if B90 else 0.0) for k, v in sel(a["grp90"]).items()},
+            "issuer_grade": {**a["grade_n"], **a["grade"]}, "low": a["low"] / B * 100 if B else 0.0,
+            "low90": a["low90"] / B90 * 100 if B90 else 0.0,
             "anchor": a["anchor"] / F * 100 if F else 0.0,
             "buckets": [b / ladder * 100 if ladder else 0.0 for b in a["bk"]], "bucket_rupees": list(a["bk"]),
             "back12": a["back12"], "back12_share": a["back12"] / a["tot"] * 100 if a["tot"] else 0.0,
-            "life": a["life"] / a["tot"] if a["tot"] else 0.0, "face90": F90}
+            "life": a["life"] / a["tot"] if a["tot"] else 0.0, "cash": cash, "base": B, "base90": B90}
 
 
-def metrics(hs: "list[Holding]", p: dict, groups: dict, today: "date | None" = None) -> dict:
+def metrics(hs: "list[Holding]", p: dict, groups: dict, today: "date | None" = None, cash: float = 0.0) -> dict:
     """Everything §1–§5 measure for one scope (the family, or one account)."""
-    return _finish(_agg(hs, p, groups, today or date.today()))
+    return _finish(_agg(hs, p, groups, today or date.today()), cash=cash)
 
 
 def account_issuer_limit(face: float, p: dict) -> float:
@@ -711,7 +763,8 @@ def _holding(c: Candidate, account: str, face: float, held_isins: set) -> Holdin
 class Picker:
     """One account's search. Built once per pick; ``evaluate`` tests one set against every rule."""
 
-    def __init__(self, book: "list[Holding]", account: str, p: dict, groups: dict, today: "date | None" = None):
+    def __init__(self, book: "list[Holding]", account: str, p: dict, groups: dict, today: "date | None" = None,
+                 cash: "dict | None" = None):
         self.p, self.groups, self.account = p, groups, account
         self.today = today or date.today()
         self.book = book
@@ -722,8 +775,11 @@ class Picker:
             self.have[h.isin] = self.have.get(h.isin, 0.0) + h.face
         self._fam = _agg(book, p, groups, self.today)
         self._acc = _agg(self.acc, p, groups, self.today)
-        self.before = _finish(self._fam)
-        self.acc_before = _finish(self._acc)
+        # money waiting: the account's own, which a pick spends, and the rest of the family's (4.6.0)
+        self.cash = float((cash or {}).get(account, 0.0))
+        self.others = float(sum((cash or {}).values())) - self.cash
+        self.before = _finish(self._fam, cash=self.others + self.cash)
+        self.acc_before = _finish(self._acc, cash=self.cash)
         self._leg: dict = {}
         self._grade: dict = {}
         self.floor = purchase_floor(book, p, self.today)
@@ -734,12 +790,17 @@ class Picker:
     @staticmethod
     def _full(before: dict, after: dict) -> dict:
         m = dict(after)
-        for key, fk in (("issuer", "face"), ("issuer90", "face90"), ("group", "face"), ("group90", "face90")):
+        for key, fk in (("issuer", "base"), ("issuer90", "base90"), ("group", "base"), ("group90", "base90")):
             r = before[fk] / after[fk] if after[fk] else 0.0
             d = {k: v * r for k, v in before[key].items()}
             d.update(after[key])
             m[key] = d
         return m
+
+    def left(self, face: float) -> float:
+        """The account's cash still waiting after a pick of ``face``. READING: a pick's face stands for its cost
+        (prices are 96 to 101), so the shares depend on its amount alone, as ``most_steps`` needs."""
+        return max(0.0, self.cash - face)
 
     def least_steps(self, c: Candidate) -> int:
         """The fewest amount steps of ``c`` that leave the account a position of ``position_min`` in it (§4)."""
@@ -756,9 +817,10 @@ class Picker:
                                                 self.today), only_b=True), {c.issuer})
             self._grade[c.isin] = issuer_limit(one["issuer_grade"].get(c.issuer), p)
         room = float(c.stock)
-        for a, lim in ((self._fam, self._grade[c.isin]),
-                       (self._acc, account_issuer_limit(self._acc["F"] + steps * step, p))):
-            room = min(room, lim / 100 * (a["F"] + steps * step) - a["iss"].get(c.issuer, 0.0))
+        left = self.left(steps * step)
+        fam, acc = self._fam["F"] + steps * step + self.others + left, self._acc["F"] + steps * step + left
+        for a, base, lim in ((self._fam, fam, self._grade[c.isin]), (self._acc, acc, account_issuer_limit(acc, p))):
+            room = min(room, lim / 100 * base - a["iss"].get(c.issuer, 0.0))
         return min(steps, max(0, int(room / step + 1e-6)))
 
     def evaluate(self, legs) -> Evaluated:
@@ -791,8 +853,9 @@ class Picker:
         ev.coupon, ev.yld = cpn, yl
         ev.ely = sum(h.cost * (h.yld - haircut(h.grade, p)) for h in add) / cost
         names_ = {h.issuer for h in add} | {self.groups[h.issuer] for h in add if h.issuer in self.groups}
-        after = _finish(_plus(self._fam, leg_agg, only_b=True), names_)
-        acc_after = _finish(_plus(self._acc, leg_agg, only_b=True), names_)
+        left = self.left(total_f)
+        after = _finish(_plus(self._fam, leg_agg, only_b=True), names_, self.others + left)
+        acc_after = _finish(_plus(self._acc, leg_agg, only_b=True), names_, left)
         ev.after, ev.acc_after = after, acc_after
         if self.recovery:
             if cpn < p["family_floor"] or yl < p["family_floor"] or after["coupon"] < self.before["coupon"] - 1e-9 \
@@ -807,8 +870,8 @@ class Picker:
             ev.why = f"account below ₹{p['small_account']:g} lakh takes top-ups only"
             return ev
         # §3 issuer and group limits, after and 90 days ahead; a limit already broken is grandfathered
-        acc_lim = account_issuer_limit(acc_after["face"], p)
-        acc_glim = account_group_limit(acc_after["face"], p)
+        acc_lim = account_issuer_limit(acc_after["base"], p)
+        acc_glim = account_group_limit(acc_after["base"], p)
         for h in add:
             i = h.issuer
             for scope, b, a, lim in (("family", self.before, after, issuer_limit(after["issuer_grade"].get(i), p)),
@@ -939,14 +1002,15 @@ def less_bought(cands: "list[Candidate]", day: "str | None") -> "list[Candidate]
 
 
 def pick_many(book: "list[Holding]", asks: "list[tuple[str, float]]", cands: "list[Candidate]", p: dict, groups: dict,
-              today: "date | None" = None) -> "list[PickResult]":
+              today: "date | None" = None, cash: "dict | None" = None) -> "list[PickResult]":
     """Several accounts. POLICY.md §6 searches them together; this picks them one after another, each
     against the book with the earlier picks added and the stock they took removed, so they never compete
     for the same stock."""
     def run(order):
-        out, b, c = [], book, cands
+        out, b, c, w = [], book, cands, dict(cash or {})
         for acct, amt in order:
-            r = pick(b, acct, amt, c, p, groups, today)
+            r = pick(b, acct, amt, c, p, groups, today, w)
+            w[acct] = max(0.0, w.get(acct, 0.0) - r.amount)          # 4.6.0: what this pick spends is waiting no more
             out.append(r)
             b = apply_pick(b, r)
             c = consume_stock(c, r)
@@ -1022,10 +1086,11 @@ class PickResult:
 
 
 def pick(book: "list[Holding]", account: str, amount: float, cands: "list[Candidate]", p: dict, groups: dict,
-         today: "date | None" = None) -> PickResult:
+         today: "date | None" = None, cash: "dict | None" = None) -> PickResult:
     """POLICY.md §6 for one account. ``amount`` in ₹. When nothing passes for the full amount, the largest
-    amount in steps for which a set passes, chosen the same way."""
-    pk = Picker(book, account, p, groups, today)
+    amount in steps for which a set passes, chosen the same way. ``cash`` is what waits to be invested in each
+    account, this pick's money included (₹)."""
+    pk = Picker(book, account, p, groups, today, cash)
     step = p["step"] * LAKH
     good = [c for c in cands if not c.fails]
     ruled = [(c, "; ".join(f"{k}: {w}" for k, w in c.fails)) for c in cands if c.fails]
@@ -1114,12 +1179,13 @@ def apply_pick(book: "list[Holding]", res: PickResult) -> "list[Holding]":
 
 
 # ── the book against the policy ──────────────────────────────────────────────
-def monitor(book: "list[Holding]", p: dict, groups: dict, today: "date | None" = None) -> dict:
+def monitor(book: "list[Holding]", p: dict, groups: dict, today: "date | None" = None, cash: "dict | None" = None) -> dict:
     """The family and each account held to §1, §3 and §5: every limit and target, met or missed."""
     today = today or date.today()
-    out = {"family": metrics(book, p, groups, today), "accounts": {}, "floor": purchase_floor(book, p, today)}
+    cash = cash or {}
+    out = {"family": metrics(book, p, groups, today, sum(cash.values())), "accounts": {}, "floor": purchase_floor(book, p, today)}
     for a in sorted({h.account for h in book}):
-        out["accounts"][a] = metrics([h for h in book if h.account == a], p, groups, today)
+        out["accounts"][a] = metrics([h for h in book if h.account == a], p, groups, today, cash.get(a, 0.0))
     return out
 
 
@@ -1150,9 +1216,9 @@ def findings(mon: dict, p: dict) -> "list[dict]":
         for kn, k90, what in (("issuer", "issuer90", ""), ("group", "group90", " group")):
             for i in sorted(set(m[kn]) | set(m[k90]), key=lambda x: -m[kn].get(x, 0)):
                 if what:
-                    lim = account_group_limit(m["face"], p) if acct else p["family_group"]
+                    lim = account_group_limit(m["base"], p) if acct else p["family_group"]
                 else:
-                    lim = account_issuer_limit(m["face"], p) if acct else issuer_limit(m["issuer_grade"].get(i), p)
+                    lim = account_issuer_limit(m["base"], p) if acct else issuer_limit(m["issuer_grade"].get(i), p)
                 now, later = m[kn].get(i, 0.0), m[k90].get(i, 0.0)
                 if max(now, later) > lim + 1e-9:
                     lim_txt = f"not bought below {p['min_rating']}" if lim <= 0 else f"≤ {lim:.1f}%"

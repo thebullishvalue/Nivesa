@@ -443,6 +443,11 @@ def market() -> dict:
     return {"day": day, "offers": offers, "bonds": bonds, "quotes": quotes, "reports": reports, "fins": fins}
 
 
+def offer_yields() -> "list[dict]":
+    """Every day's offers the collector has kept, as the market's level is read from them (4.6.0)."""
+    return _rows("SELECT day, yield, frequency, secured, ratings FROM offer ORDER BY day")
+
+
 def issuer_health(book: pd.DataFrame, p: dict) -> pd.DataFrame:
     """Each held issuer's SMEST report: payment record, the last years' revenue and profit, and the §2
     issuer checks (profit, size, payment record) with what fails."""

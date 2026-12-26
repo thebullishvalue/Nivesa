@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.6.0] — 2026-12-26
+
+The owner's decision, after the policy was run through simulated futures: money sat idle under the old numbers.
+
+### Changed
+- **A maturity bucket may fill to 45%** of the family before new money is kept out of it (was 35%). The 45% cap stays.
+- **The least returns follow the market down.** When BBB+ and BBB offers yield less than the level the returns were set
+  in (11.5% and 12.0%), averaged over 90 days, every least return falls by as much, up to 1 point. They never rise above
+  what is set, and nothing moves until ten days of offers are in. Policy Monitor says where the market stands.
+- **Issuer, group and BBB- limits are measured on the bonds and the cash waiting together.** Pick has a box for each
+  account's cash. It is kept, buys recorded since come off it, and it counts for 30 days. With none entered, nothing
+  changes. The purchase floor, credit anchor and maturity ladder are of the bonds alone, as before.
+
 ## [4.5.1] — 2026-12-26
 
 ### Fixed

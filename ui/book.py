@@ -108,6 +108,7 @@ def _policy_view(sig: tuple):  # noqa: ARG001 — the cache key (policy numbers,
     from core import intel, policy
     from core.extras import issuer_groups
     p = policy.saved_params()
+    p = policy.in_force(p, policy.market_state(intel.offer_yields(), p)["shift"])       # 4.6.0
     df, _t = _positions(sig)
     live = intel.live_ratings()
     return p, live, issuer_groups(), (policy.book_holdings(df, live, p) if len(df) else [])
@@ -119,6 +120,13 @@ def policy_view() -> tuple:
     sig = _signature()
     p, live, groups, held = _policy_view(sig)
     return p, load_book()[0], live, groups, held
+
+
+def cash_waiting(p: dict) -> "tuple[dict, dict]":
+    """``({account: ₹ that counts}, every entry)``: the cash waiting to be invested (4.6.0)."""
+    from core.extras import cash_waiting as entered
+    every = entered(p["cash_days"])
+    return {a: x["left"] for a, x in every.items() if x["counts"]}, every
 
 
 @st.cache_data(show_spinner=False, max_entries=4)

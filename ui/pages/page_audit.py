@@ -41,7 +41,7 @@ _FIELD = {
     "as_of": "As of", "reason": "Reason", "since": "Since", "key": "Setting", "value": "Value",
 }
 #: What each setting is, by its key.
-_SETTING = {"coupon_tracking_from": "Coupons tracked from", "accounts": "Accounts", "policy": "Policy numbers",
+_SETTING = {"coupon_tracking_from": "Coupons tracked from", "accounts": "Accounts", "policy": "Policy numbers", "cash_waiting": "Cash waiting",
             "price_max_age_days": "Oldest price used, in days"}
 _HIDDEN = {"bond_id", "transaction_id", "schedule_id", "owns_face_adj", "receipt_id", "miss_id", "confirmed_at", "checked_at"}
 _MONEY = {"price", "amount", "face_value", "principal_per_unit", "accrued_paid", "settlement_amount", "credited"}
@@ -106,6 +106,8 @@ def _setting_value(v) -> str:
         d = json.loads(v) if isinstance(v, str) and v[:1] in "[{" else v
     except ValueError:
         d = v
+    if isinstance(d, dict) and all(isinstance(x, dict) and "amount" in x for x in d.values()):      # cash waiting (4.6.0)
+        return " · ".join(f"{k} {_value('amount', x['amount'])}" for k, x in d.items()) or "—"
     if isinstance(d, dict):
         return " · ".join(f"{k.replace('_', ' ')} {x}" for k, x in d.items()) or "—"
     return ", ".join(map(str, d)) if isinstance(d, list) else _value("value", d)
