@@ -186,7 +186,7 @@ def render_maturity_page() -> None:
         footer=html.escape(BUCKET_RULE),
     )
     mine = df if acct == "All" else df[df["account"] == acct]
-    _render_redeploy(mine, scope)
+    _render_redeploy(mine, scope, acct)
     _render_options(mine, scope)
     _render_bonds(mat_df, acct, scope)
 
@@ -216,9 +216,9 @@ def _render_bonds(mat_df, acct: str, scope: str) -> None:
     )
 
 
-def _render_redeploy(df, scope) -> None:
+def _render_redeploy(df, scope, acct) -> None:
     """The cash each account gets back over the next six months — what there will be to reinvest (3.8.0)."""
-    plan = redeploy_plan(df, REDEPLOY_MONTHS)
+    plan = redeploy_plan(df, REDEPLOY_MONTHS, acct)
     render_section_header(
         "Cash Coming Back",
         f"What each account receives over the rest of this month and the next {REDEPLOY_MONTHS}, month by month — principal and coupons "

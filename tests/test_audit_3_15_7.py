@@ -192,13 +192,14 @@ def test_yield_to_is_the_coupon_at_par_and_moves_with_price():
 def test_yield_to_worst():
     call, end = TODAY + timedelta(days=500), TODAY + timedelta(days=1500)
     w = lambda quoted, price, calls=(call,): policy.to_worst(quoted, price, 12.0, _flows(1500), list(calls), end, TODAY)  # noqa: E731
-    to = lambda price, d: policy.yield_to(price, 12.0, _flows(1500), d, TODAY)  # noqa: E731
+    to = lambda price, d: policy.yield_to(price, 12.0, _flows(1500), d, TODAY, end.day)  # noqa: E731
     y, at = w(to(97, call), 97)             # a discount quoted to its call earns less held to maturity
     assert y == pytest.approx(to(97, end)) and at == end
     y, at = w(to(100.9, end), 100.9)        # a premium quoted to maturity earns less if called
     assert y == pytest.approx(to(100.9, call)) and at == call
     assert w(to(97, end), 97) == (to(97, end), None) and w(12.0, 100.0)[1] is None
-    assert w(15.0, 97, ()) == (15.0, None)  # no call: the platform's figure stands
+    y, at = w(15.0, 97, ())                 # 4.7.1: no call, but no bond at that price earns the quote
+    assert y == pytest.approx(to(97, end)) and at == end
 
 
 def test_outlook_and_watch_come_from_the_agencies_that_count():

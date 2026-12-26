@@ -30,7 +30,7 @@ __all__ = [
     "maturity_ladder", "maturity_rows", "cashflow_projection", "cashflow_totals", "nearterm_cashflows",
     "issuer_detail", "ledger_tab", "ledger_page", "securities_master", "account_options",
     "allocation_by_bucket", "matured_mask", "maturing_soon", "tape_items", "command_bar", "book_notices",
-    "is_empty_book", "due_repayment_notices", "principal_ladder", "past_cashflows", "retired_positions",
+    "is_empty_book", "due_repayment_notices", "repayment_mismatch_notices", "principal_ladder", "past_cashflows", "retired_positions",
     "FORWARD_WINDOW_MONTHS", "forward_window_end", "in_forward_window", "CONCENTRATION_CAUTION",
     "CONCENTRATION_DANGER", "concentration_tier", "top_issuers", "top_share", "next_maturities",
 ]
@@ -215,14 +215,14 @@ def ex_interest(schedule: list, p, lots) -> list:
     return [cf for cf in schedule if cf['total'] > 0.005]
 
 
-def _coupons_after_exit(df, recent) -> list:
+def _coupons_after_exit(df, recent, flt='All') -> list:
     """The coupon still to come on bonds sold in full inside its record window (4.7.0): the position has left the
-    book, but the seller was the holder on the record date and is paid it."""
+    book, but the seller was the holder on the record date and is paid it — also when it was the account's only
+    one (4.7.1). ``flt`` is the account asked for."""
     from core.bonds import entitled, generate_amortizing_schedule as project
     from core.schedule import bond_steps, coupon_days, schedules
     held = set(zip(df['bond_id'], df['account'])) if len(df) else set()
-    accts = set(df['account']) if len(df) else set()
-    gone = [k for k, lots in recent.items() if k not in held and k[1] in accts and any(lot[1] < 0 for lot in lots)]
+    gone = [k for k, lots in recent.items() if k not in held and flt in ('All', k[1]) and any(lot[1] < 0 for lot in lots)]
     if not gone:
         return []
     secs = db_query("SELECT * FROM securities LEFT JOIN security_metadata USING (bond_id)").set_index("bond_id")
@@ -282,7 +282,7 @@ def cashflow_projection(df, cf_filter='All'):  # seam
             cf['isin'] = p['isin']          # 3.7.1: issuer and account do not name a bond (15 issuers hold several)
             all_cf.append(cf)
 
-    all_cf += _coupons_after_exit(cf_df, recent)
+    all_cf += _coupons_after_exit(cf_df, recent, cf_filter)
     if not all_cf:  # seam
         return pd.DataFrame(), pd.DataFrame(), has_amort  # seam
     cdf = pd.DataFrame(all_cf)
@@ -574,6 +574,28 @@ def book_notices(df, exclude=()) -> list[dict]:
                     f"{names}.",
         })
     return notices
+
+
+def repayment_mismatch_notices() -> list[dict]:
+    """Repayments whose amount is not the per-bond principal times the bonds the ledger says were held that day
+    (4.7.1): a purchase back-dated, or its units corrected, after the repayment was recorded leaves it covering the
+    old number of bonds. What the bank paid is the user's to say, so it is named, not rewritten."""
+    from core.schedule import units_on
+    reps = db_query("SELECT t.bond_id, t.account, t.trade_date, t.price, t.amount, s.issuer, s.isin FROM transactions t "
+                    "JOIN securities s USING (bond_id) WHERE t.transaction_type='Principal_Repayment' ORDER BY t.trade_date")
+    off = []
+    for r in reps.itertuples():
+        day = pd.Timestamp(r.trade_date).date()
+        held = units_on(r.bond_id, r.account, day)
+        want = held * float(r.price)
+        if abs(want - float(r.amount)) > 1.0 + 0.005 * held:
+            off.append(f"{r.issuer} {r.isin} ({r.account}, {day:%d %b %Y}): {fmt_inr(r.amount)} recorded, "
+                       f"{fmt_inr(want)} for the {held:,.0f} bond{'' if held == 1 else 's'} held")
+    if not off:
+        return []
+    return [{"kind": "warning", "title": "Repayments that do not fit the bonds held",
+             "body": "; ".join(off) + ". The bonds held on those dates were changed after the repayment was recorded. Correct "
+                     "the amount, or the purchase, under Operations → Edit Transaction."}]
 
 
 def due_repayment_notices() -> list[dict]:
@@ -937,10 +959,11 @@ def watch_list(df, today: "date | None" = None) -> pd.DataFrame:
 
 
 # ── planning (3.8.0) ─────────────────────────────────────────────────────────
-def redeploy_plan(df, months: int = 6) -> pd.DataFrame:
+def redeploy_plan(df, months: int = 6, flt: str = 'All') -> pd.DataFrame:
     """The cash each account gets back over the next ``months`` months, month by month: rows are months
-    (``mo``), with principal, coupon and total per account. Principal is the money to put back to work."""
-    cdf, _m, _a = cashflow_projection(df)
+    (``mo``), with principal, coupon and total per account. Principal is the money to put back to work.
+    ``flt`` names the account when ``df`` holds one account's positions."""
+    cdf, _m, _a = cashflow_projection(df, flt)
     if cdf.empty:
         return pd.DataFrame()
     today = pd.Timestamp(date.today())

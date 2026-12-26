@@ -184,3 +184,61 @@ def test_a_year_with_principal_back_but_no_coupon_can_be_drawn(ledger):
 
 def test_a_figure_that_rounds_to_a_crore_says_so():
     assert fmt_inr_short(9999499) == "₹99.99 L" and fmt_inr_short(9999600) == "₹1.00 Cr" and fmt_inr_short(-9999999) == "−₹1.00 Cr"
+
+
+# ── 4.7.1: the second audit ──────────────────────────────────────────────────
+def test_the_last_bond_sold_inside_the_record_window_still_pays_its_account_only(ledger):
+    ledger.bond("EXT", "2026-01-31", "2028-01-31", day=1)
+    ledger.bond("KEP", "2026-01-31", "2028-01-31", day=1)
+    ledger.tx("KEP", "B", "2026-10-01", 1, 1000)
+    ledger.tx("EXT", "A", "2026-10-01", 10, 1000)
+    ledger.tx("EXT", "A", "2026-12-22", -10, 1000, "Sell")
+    df = book.get_positions_dataframe()[0]
+    want = pytest.approx(10000 * .12 * 31 / 365)
+    for flt in ("All", "A"):
+        c = views.cashflow_projection(df, flt)[0]
+        assert c[c["account"] == "A"]["coupon"].sum() == want
+    assert set(views.cashflow_projection(df, "B")[0]["account"]) == {"B"}
+    assert set(views.redeploy_plan(df[df["account"] == "B"], 6, "B")["account"]) == {"B"}
+
+
+def test_a_repayment_that_no_longer_fits_the_bonds_held_is_named(ledger):
+    ledger.bond("FIT", "2026-01-31", "2028-01-31")
+    ledger.tx("FIT", "A", "2026-03-31", 10, 1000)
+    ledger.tx("FIT", "A", "2026-10-31", 0, 250, "Principal_Repayment", held=10)
+    assert views.repayment_mismatch_notices() == []
+    ledger.tx("FIT", "A", "2026-12-01", 5, 750)                       # after it: nothing to say
+    assert views.repayment_mismatch_notices() == []
+    ledger.tx("FIT", "A", "2026-05-31", 10, 1000)                     # back-dated: twenty were repaid, not ten
+    body = views.repayment_mismatch_notices()[0]["body"]
+    assert "₹2,500.00 recorded, ₹5,000.00 for the 20 bonds held" in body
+
+
+def test_a_yield_is_worked_out_on_the_bonds_own_dates():
+    """Par on an interest date earns the coupon exactly; and by hand, one coupon and one instalment."""
+    from core import policy
+    end = D(2028, 12, 26)
+    assert policy.yield_to(100, 12.0, [(end, 1.0)], end, TODAY) == pytest.approx(12.0, abs=0.01)
+    y = policy.yield_to(100, 12.0, [(D(2027, 1, 10), 0.5), (D(2027, 1, 26), 0.5)], D(2027, 1, 26), TODAY)
+    v = 1 + y / 1200
+    cash = 50 / v ** (15 * 12 / 365) + (50 + 12 / 365 * (1.0 * 15 + 0.5 * 16)) / v ** (31 * 12 / 365)
+    assert cash == pytest.approx(100, abs=1e-6)
+    assert policy.interest_day(D(2027, 1, 31), D(2028, 3, 16)) == 31 and policy.interest_day(D(2027, 2, 28), D(2028, 3, 16)) == 31
+    assert policy.interest_day(D(2027, 1, 16), D(2028, 3, 16)) is None and policy.interest_day(D(2027, 1, 9), D(2028, 3, 16)) == 9
+
+
+def test_a_quote_no_price_can_earn_is_not_used():
+    """13% at 100.24 quoted at 13%: a bond above par earns less than its coupon."""
+    from core import policy
+    end = D(2030, 3, 20)
+    y, at = policy.to_worst(13.0, 100.24, 13.0, [(end, 1.0)], [], end, TODAY)
+    assert 12.88 < y < 12.93 and at == end
+    assert policy.to_worst(12.5, 100.24, 13.0, [(end, 1.0)], [], end, TODAY) == (12.5, None)
+
+
+def test_a_yield_to_a_call_keeps_the_bonds_interest_day():
+    from core import policy
+    end, call = D(2030, 3, 20), D(2027, 9, 5)
+    y, at = policy.to_worst(13.0, 101.0, 13.0, [(end, 1.0)], [call], end, TODAY)
+    assert at == call and y == policy.yield_to(101.0, 13.0, [(end, 1.0)], call, TODAY, 20)
+    assert y != policy.yield_to(101.0, 13.0, [(end, 1.0)], call, TODAY)

@@ -261,38 +261,54 @@ def monthly_basis(y_pct: float, frequency: str) -> float:
     return y_pct if m == 12 else 12 * ((1 + y_pct / 100 / m) ** (m / 12) - 1) * 100
 
 
-def yield_to(price: float, coupon: float, flows: "list[tuple[date, float]]", end: date, today: date) -> float:
-    """Nominal yield (%, monthly) of a monthly bond bought at a clean ``price`` per 100 of outstanding face and
-    repaid by ``flows`` [(date, share)] up to ``end``, when everything still outstanding is paid at par."""
-    pays = sorted((d, s) for d, s in flows if today < d < end)
-    pays.append((end, 1 - sum(s for _, s in pays)))
-    n = max(1, math.ceil(_months(end, today) - 1e-6))
-    ts = [_months(end, today) - (n - 1 - i) for i in range(n)]       # months to each coupon, counted back from end
+def interest_day(next_ip: "date | None", end: "date | None") -> "int | None":
+    """The day of the month a bond pays interest, from its next interest date; None = its maturity date's day."""
+    if next_ip is None or end is None or next_ip.day == end.day:
+        return None
+    last = (next_ip + timedelta(days=1)).day == 1
+    return 31 if last and next_ip.day >= 28 else next_ip.day
 
-    def pv(y):
-        v, prev = 0.0, 0.0
-        for t in ts:
-            bal = 1 - sum(s for d, s in pays if _months(d, today) < t - 0.5)
-            v += bal * coupon / 12 * (t - prev) / (1 + y / 1200) ** t
-            prev = t
-        return v + sum(100 * s / (1 + y / 1200) ** _months(d, today) for d, s in pays)
+
+def yield_to(price: float, coupon: float, flows: "list[tuple[date, float]]", end: date, today: date,
+             day: "int | None" = None) -> float:
+    """Nominal yield (%, monthly) of a monthly bond bought at a clean ``price`` per 100 of outstanding face and
+    repaid by ``flows`` [(date, share)] up to ``end``, when everything still outstanding is paid at par.
+
+    Dated (4.7.1): each coupon falls on the bond's interest ``day`` and pays the actual days since the last one on
+    the balance of those days; the price has the interest run up so far added. Counting in average months had
+    missed an instalment or an interest day that is not the maturity's by up to 0.15."""
+    from core.bonds import _coupon_grid, _lift, prev_coupon_date
+    pays = sorted((d, s) for d, s in flows if today < d < end)
+    left = 1 - sum(s for _, s in pays)
+    dates = sorted(_coupon_grid(end, 1, today, day))
+    prev = prev_coupon_date(end, None, today, months=1, coupon_day=day)
+    cash = [(d, 100 * s) for d, s in pays] + [(end, 100 * left)]
+    dirty = price + coupon * (today - prev).days / 365
+    for d in dates:
+        bal = left + sum(s for x, s in pays if x >= d) + _lift(pays, prev, d)
+        cash.append((d, bal * coupon * (d - prev).days / 365))
+        prev = d
+    ts = [((d - today).days * 12 / 365, a) for d, a in cash]
     lo, hi = -50.0, 200.0
-    for _ in range(80):
+    for _ in range(60):
         mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if pv(mid) > price else (lo, mid)
+        v = 1 + mid / 1200
+        lo, hi = (mid, hi) if sum(a / v ** t for t, a in ts) > dirty else (lo, mid)
     return (lo + hi) / 2
 
 
 def to_worst(quoted: float, price: float, coupon: float, flows: list, calls: list, final: "date | None",
-             today: date) -> "tuple[float, date | None]":
+             today: date, day: "int | None" = None) -> "tuple[float, date | None]":
     """§7 yield to worst: the lowest of the platform's yield, the yield to maturity and the yield to each call;
     with the date it falls on when that is lower than the quote. The date a platform says it quotes to is not
-    relied on: on two bonds of 25 Dec 2026 it named the call and gave the yield to maturity. A difference
-    within 0.02 is the solver's day-counting, not a lower yield."""
-    ends = sorted({d for d in [*calls, final] if d and today < d and (not final or d <= final)})
-    if final is None or price <= 0 or not any(today < d for d in calls):
+    relied on: on two bonds of 25 Dec 2026 it named the call and gave the yield to maturity. Nor is the figure, call
+    or none (4.7.1): one bond above par was quoted at its coupon, compounded, whatever the price. A difference
+    within 0.02 is day-counting, not a lower yield."""
+    if final is None or price <= 0 or coupon <= 0 or final <= today:
         return quoted, None
-    worst, at = min((yield_to(price, coupon, flows, d, today), d) for d in ends)
+    ends = sorted({d for d in [*calls, final] if d and today < d <= final})
+    day = day or final.day                # a call keeps the bond's own interest day, not the call's
+    worst, at = min((yield_to(price, coupon, flows, d, today, day), d) for d in ends)
     return (worst, at) if worst < quoted - 0.02 else (quoted, None)
 
 
@@ -628,7 +644,8 @@ def candidates(market: dict, live: dict, book: pd.DataFrame, p: dict, today: "da
         calls = [x for x in (_d(s) for s in json.loads(b.get("calls") or "[]")) if x]
         quoted_app = app_basis(o.get("yield")) or 0.0
         yld, worst_at = to_worst(quoted_app, float(o.get("price") or 0),
-                                 float(b.get("coupon") or 0), flows, calls, final, today)
+                                 float(b.get("coupon") or 0), flows, calls, final, today,
+                                 interest_day(_d(b.get("next_ip")), final))
         c = Candidate(
             isin=o["isin"], issuer=issuer, legal=legal, name=o.get("name") or "", price=float(o.get("price") or 0),
             yld=yld, quoted=float(o.get("yield") or 0), coupon=float(b.get("coupon") or 0),

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.7.1] — 2026-12-26
+
+A second audit: the book replayed on other dates, the forms driven at random, the statement import, and the market feed.
+
+### Fixed
+- **A candidate's yield is checked against its price, call or none.** The platform's figure stood when a bond had no call;
+  one above par was quoted at its coupon, compounded, 0.09 points more than it earns. The lower figure is now used.
+- **The yield to a date is worked out on the bond's own interest dates.** Counting in average months missed an instalment
+  or an interest day that is not the maturity's by up to 0.15 points. A yield to a call
+  keeps the bond's interest day too.
+- **An account that has sold its only bond still sees the coupon coming to it.** 4.7.0 left that case out.
+
+### Added
+- **A notice when a recorded repayment no longer fits the bonds held that day**, after a purchase is back-dated or its units
+  corrected. The amount is the bank's, so it is named, not changed.
+
 ## [4.7.0] — 2026-12-26
 
 An audit of every figure, against a calculator written apart from the app and sharing no code with it.

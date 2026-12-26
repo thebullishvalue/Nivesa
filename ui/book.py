@@ -89,7 +89,7 @@ def _notices(df) -> list[dict]:
     from core.coupons import late_coupon_notices
     from core.intel import notices as intel_notices
     return (intel_notices(df) + views.book_notices(df, exclude=keys) + views.due_repayment_notices()
-            + late_coupon_notices())
+            + views.repayment_mismatch_notices() + late_coupon_notices())
 
 
 def load_book() -> "tuple[pd.DataFrame, dict]":
