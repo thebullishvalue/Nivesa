@@ -341,12 +341,15 @@ def terms_check(secs: pd.DataFrame) -> pd.DataFrame:
 _SRC_ORDER = {"SMEST": 0, "GoldenPi": 1}
 
 
-def latest_prices() -> "dict[str, dict]":
+def latest_prices(today: "date | None" = None, max_age: int = PRICE_MAX_AGE_DAYS) -> "dict[str, dict]":
     """ISIN → the newest price: the latest day any platform priced it; on one day a live quote before a
-    recorded history point, and SMEST before GoldenPi."""
+    recorded history point, and SMEST before GoldenPi. A price shown for a bond that is out of stock comes last,
+    after any other of the last ``max_age`` days (4.7.2): the page keeps the last one on it, and it had passed for
+    today's, before a price SMEST had recorded since."""
+    recent = ((today or date.today()) - timedelta(days=max_age)).isoformat()
     best: "dict[str, dict]" = {}
     for r in _rows("SELECT isin, source, price_date, kind, clean_price, ytm, stock FROM price_obs"):
-        k = (r["price_date"], 1 if r["kind"] == "quote" else 0, -_SRC_ORDER.get(r["source"], 9))
+        k = (r["stock"] != 0 and r["price_date"] >= recent, r["price_date"], 1 if r["kind"] == "quote" else 0, -_SRC_ORDER.get(r["source"], 9))
         cur = best.get(r["isin"])
         if cur is None or k > cur["_k"]:
             best[r["isin"]] = {**r, "_k": k}
@@ -360,7 +363,7 @@ def market_value(df: pd.DataFrame, today: "date | None" = None, max_age: "int | 
         return pd.DataFrame(), pd.DataFrame()
     today = today or date.today()
     max_age = PRICE_MAX_AGE_DAYS if max_age is None else max_age
-    px = latest_prices()
+    px = latest_prices(today, max_age)
     priced, unpriced = [], []
     for _, p in df.iterrows():
         q = px.get(p["isin"])
@@ -373,7 +376,7 @@ def market_value(df: pd.DataFrame, today: "date | None" = None, max_age: "int | 
             continue
         mv = float(p["position_face_value"]) * float(q["clean_price"]) / 100.0
         priced.append({**base, "price": q["clean_price"], "ytm": q["ytm"], "as_of": q["price_date"],
-                       "source": f"{q['source']} {'quote' if q['kind'] == 'quote' else 'recorded'}", "age_days": age,
+                       "source": f"{q['source']} {'out of stock' if q['stock'] == 0 else 'quote' if q['kind'] == 'quote' else 'recorded'}", "age_days": age,
                        "market_value": mv, "unrealized": mv - float(p["cost_basis"])})
     return pd.DataFrame(priced), pd.DataFrame(unpriced)
 
@@ -392,12 +395,17 @@ def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
     today = today or date.today()
     held = set(df["isin"])
     out = []
+    # 4.7.2: from NSDL's record as it stands, not from the change feed, which drops old entries and keeps a flag
+    # NSDL has since lifted
+    names = dict(zip(df["isin"], df["issuer"]))
+    for r in _rows("SELECT isin, file_date FROM instrument WHERE defaulted = 1 ORDER BY isin"):
+        if r["isin"] in held:
+            out.append({"kind": "danger", "title": f"{names[r['isin']]} — defaulted",
+                        "body": f"{r['isin']}: NSDL lists it as defaulted in redemption (file of {r['file_date']}). "
+                                "See Watch · Watch List."})
     ev = events(500)
     for _, e in (ev[ev["isin"].isin(held)].iterrows() if len(ev) else ()):
-        if e["kind"] == "default":
-            out.append({"kind": "danger", "title": f"{e['issuer']} — defaulted",
-                        "body": f"{e['isin']}: {e['detail']} (NSDL, seen {e['seen'][:10]}). See Watch · Watch List."})
-        elif e["kind"] == "rating" and ("downgrade" in e["detail"] or "watch negative" in e["detail"]):
+        if e["kind"] == "rating" and ("downgrade" in e["detail"] or "watch negative" in e["detail"]):
             try:
                 age = (today - date.fromisoformat(str(e["seen"])[:10])).days
             except ValueError:
@@ -415,6 +423,21 @@ def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
                     "body": f"The collector last ran {fr['hours']:.0f} hours ago ({fr['finished']:%d %b %H:%M} UTC); "
                             "ratings, prices and offers are as of then. Check the intel workflow in the data "
                             "repository."})
+    elif fr:            # 4.7.2: the run was fine but one source in it has not been read for as long
+        late = []
+        for s in _rows("SELECT source, last_ok FROM source_status ORDER BY source"):
+            try:
+                ok = datetime.fromisoformat(str(s["last_ok"]).replace("Z", "+00:00"))
+            except ValueError:
+                late.append(f"{s['source']} (never read)")
+                continue
+            if (fr["finished"] - ok).total_seconds() / 3600 > STALE_HOURS:
+                late.append(f"{s['source']} (last read {ok:%d %b})")
+        if late:
+            out.append({"kind": "warning", "title": "A source is not refreshed",
+                        "body": f"{', '.join(late)}: what it supplies is as of then. "
+                                + ("Candidates and Pick use its offers and prices. " if any("SMEST market" in x for x in late)
+                                   else "") + "See Watch · Watch List for the error."})
     return out
 
 

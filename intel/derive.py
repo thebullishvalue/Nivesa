@@ -30,6 +30,13 @@ def _prio(source: str) -> int:
     return _PRIORITY["agency"] if source in AGENCY_SOURCES else _PRIORITY.get(source, 9)
 
 
+def _newer(r) -> tuple:
+    """What decides between two observations of one agency. An agency's own later reading replaces its earlier one;
+    two grades a platform shows side by side with one date are settled by the weaker (4.7.2)."""
+    own = r["source"] in AGENCY_SOURCES
+    return (r.get("rating_date") or "", -_prio(r["source"]), r["first_seen"] if own else "", grades.rank(r["grade"]))
+
+
 def per_agency(rows) -> "dict[str, dict[str, dict]]":
     """``{isin: {agency: chosen observation}}``."""
     rows = [dict(r) for r in rows]
@@ -42,8 +49,7 @@ def per_agency(rows) -> "dict[str, dict[str, dict]]":
         if r["source"] not in AGENCY_SOURCES and r["last_seen"] < latest_look[(r["isin"], r["source"])]:
             continue
         cur = best.setdefault(r["isin"], {}).get(r["agency"])
-        key = (r.get("rating_date") or "", -_prio(r["source"]), r["first_seen"])
-        if cur is None or key > (cur.get("rating_date") or "", -_prio(cur["source"]), cur["first_seen"]):
+        if cur is None or _newer(r) > _newer(cur):
             best[r["isin"]][r["agency"]] = r
     return best
 

@@ -225,6 +225,11 @@ def issuer_groups() -> "dict[str, str]":
 
 def set_issuer_group(issuer: str, group: "str | None") -> None:
     with closing(_connect()) as conn, conn:
+        if not _blank(group):       # 4.7.2: a group as it is already spelled: "embassy" beside "Embassy" was two groups
+            group = " ".join(group.split())
+            for (known,) in conn.execute("SELECT DISTINCT group_name FROM issuer_groups WHERE issuer<>?", (issuer,)):
+                if " ".join(known.split()).casefold() == group.casefold():
+                    group = known
         if _blank(group):
             conn.execute("DELETE FROM issuer_groups WHERE issuer=?", (issuer,))
         else:

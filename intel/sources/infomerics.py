@@ -36,13 +36,42 @@ def parse_feed(doc: dict) -> "list[dict]":
     return out
 
 
+_TABLE = re.compile(r"Instruments?\s*(?:/\s*Facilit\w+)?\s+Amount(.*?)(?:Refer Annex|Note:|\bRationale\b|Total\b|$)", re.I)
+_RATED = re.compile(r"IVR\s*[A-D]{1,3}[+-]?\s*(?:/\s*\w+)?")
+
+
+def debentures(flat: str) -> "list[tuple[str, tuple, bool]]":
+    """The debenture rows of a release's instrument table: ``[(rating as written, parsed, withdrawn)]`` (4.7.2). A
+    release rates the bank loans first and the debentures in a table of their own; each row ends at its regulator."""
+    m = _TABLE.search(flat)
+    out = []
+    for row in re.split(r"\b(?:SEBI|RBI)\b", m.group(1)) if m else ():
+        if re.search(r"debenture|\bNCDs?\b", row, re.I):
+            r = _RATED.search(row)
+            act = re.search(r"Ratings?\s+(?:Reaffirmed|Assigned|Upgraded|Downgraded|Revised)", row, re.I)
+            out.append((r.group(0).strip() + (f" ({act.group(0)})" if act else "") if r else "", grades.parse(r.group(0)) if r else (None, None, None),
+                        "withdraw" in row.lower()))
+    return out
+
+
 def headline(text: str) -> "tuple[str, tuple]":
-    """The first rating line of a press release: ``"Long Term Rating IVR BBB-/Stable (Rating Assigned)"``."""
+    """What a press release says of the issuer's debentures, or its first rating line when it lists none:
+    ``"IVR BBB-/Stable (Rating Assigned)"``. "(Withdrawn)" is written only when every debenture rating went: one
+    release withdrew the bank loan's rating and reaffirmed the debentures', and the issuer's bonds had lost it (4.7.2)."""
     flat = re.sub(r"\s+", " ", text)
+    rows = debentures(flat)
+    if live := [r for r in rows if r[0] and not r[2]]:
+        weak = max(live, key=lambda r: grades.rank(r[1][0]))
+        return f"NCDs {weak[0]}", weak[1]
+    if rows and all(r[2] for r in rows):
+        return f"NCDs {rows[0][0]} (Withdrawn)".replace("  ", " "), rows[0][1]
     m = re.search(r"IVR\s*[A-D]{1,3}[+-]?\s*(?:/\s*\w+)?(?:\s*\([^)]{0,60}\))?", flat)
     if not m:
         return "", (None, None, None)
-    return m.group(0), grades.parse(m.group(0))
+    line = m.group(0)
+    if _TABLE.search(flat) or re.search(r"Bank Loan Facilit", flat[:m.start()], re.I):
+        line = "bank loans " + re.sub(r"\(\s*withdrawn\s*\)", "withdrawn", line, flags=re.I)
+    return line, grades.parse(m.group(0))
 
 
 def collect(ctx) -> int:

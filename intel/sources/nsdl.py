@@ -80,6 +80,8 @@ def parse_rows(raw: bytes, isins: "set[str]") -> "dict[str, dict]":
                           "issue_size": (row.get("TOTAL_ISSUE_SIZE") or "").strip(),
                           "defaulted": 1 if (row.get("DEFAULTED_IN_REDEMPTION") or "").strip().lower()
                           .startswith("y") else 0}
+        elif (row.get("DEFAULTED_IN_REDEMPTION") or "").strip().lower().startswith("y"):
+            e["terms"]["defaulted"] = 1          # 4.7.2: the flag on any of the ISIN's rows counts, not the first's alone
         r = parse_rating(row.get("CREDIT_RATING_CREDIT_RATING_AGENCY"))
         if r:
             e["ratings"].append(r)

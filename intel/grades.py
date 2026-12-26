@@ -30,7 +30,7 @@ AGENCIES = {
 }
 
 _PREFIX = re.compile(r"^\s*(\[?\s*(ICRA|CRISIL|CARE|IND|IVR|ACUITE|ACUITÉ|BWR|ACER|PP-MLD)\s*\]?\s*)+", re.I)
-_GRADE = re.compile(r"(?<![A-Z])(AAA|AA[+-]?|A[+-]?|BBB[+-]?|BB[+-]?|B[+-]?|C|D)(?![A-Z+-])")
+_GRADE = re.compile(r"(?<![A-Z])(AAA|AA[+-]?|A(?!\s?[1-4]\+?(?![\w./-]))[+-]?|BBB[+-]?|BB[+-]?|B[+-]?|C|D)(?![A-Z+-])")
 
 
 def agency(name: "str | None") -> "str | None":
@@ -47,6 +47,7 @@ def agency(name: "str | None") -> "str | None":
 def parse(text: "str | None") -> "tuple[str | None, str | None, str | None]":
     """``(grade, outlook, watch)`` from a rating as written: ``"[ICRA]A- (Stable)"`` → ``("A-", "Stable",
     None)``; ``"BBB Rating Watch with Negative Implications"`` → ``("BBB", None, "Negative")``.
+    A short-term rating ("A1+", "A4") is not a long-term grade and is passed over (4.7.2: it had read as A).
     Credit-enhanced suffixes (CE, SO) are kept off the grade. No grade found → ``(None, None, None)``."""
     if not text:
         return None, None, None

@@ -10,7 +10,9 @@ and INSERTs are otherwise unchanged.
 
 from __future__ import annotations
 
+import sqlite3
 import uuid
+from contextlib import closing
 from datetime import date
 
 import streamlit as st
@@ -18,7 +20,8 @@ import streamlit as st
 from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, logger
 from ui.pages._forms import form_foot, form_panel, rating_status_field
 from core import schedule as sch
-from core.db import db_execute, db_query
+from core.db import _connect, db_query
+from core.extras import set_rating_status
 from core.formatting import fmt_inr
 from core.validate import isin_problem, normalise_isin
 from ui.components import render_section_header, render_sub_header
@@ -99,35 +102,35 @@ def render_add_security_page():
             else:
                 rows = schedule_rows(sched, fv)
                 bid = str(uuid.uuid4())
-                ok = db_execute(
-                    "INSERT INTO securities VALUES (?,?,?,?,?,?,?)",
-                    (bid, issuer, isin, mat.isoformat(), freq, cpn / 100, fv),
-                )
+                paid = 0.0
+                # 4.7.2: the bond, its terms and its schedule in ONE transaction. They were saved one after another, so
+                # a failure part-way left a bond in the master repaying everything at maturity.
+                try:
+                    with closing(_connect()) as conn, conn:
+                        c = conn.cursor()
+                        c.execute("INSERT INTO securities VALUES (?,?,?,?,?,?,?)",
+                                  (bid, issuer, isin, mat.isoformat(), freq, cpn / 100, fv))
+                        c.execute("INSERT INTO security_metadata "
+                                  "(bond_id, bond_type, credit_rating, day_count, issue_date, listing, sector, notes) "
+                                  "VALUES (?,?,?,?,?,?,?,?)",
+                                  (bid, btype, cr, dc, idate.isoformat() if idate else None, listing, sector, notes))
+                        sch.set_coupon_day(bid, cday, conn)
+                        if status:
+                            set_rating_status(c, bid, status)
+                        if rows:
+                            sch.replace_schedule(bid, rows, source=sched["source"] or "entered", conn=conn)
+                            # The instalments already repaid come off the face now (3.9.0): the face is the
+                            # bond's outstanding face per bond, and a bond bought after one is worth less.
+                            paid = sch.apply_face_steps(c, sch.unheld_instalments(conn, bid, after=None))
+                    ok = True
+                except sqlite3.Error as e:
+                    ok = False
+                    form_error(f"Security not added: {e}")
+                    logger.error(f"Security add failed: {e}")
                 if ok:
-                    db_execute(
-                        "INSERT INTO security_metadata "
-                        "(bond_id, bond_type, credit_rating, day_count, issue_date, listing, sector, notes) "
-                        "VALUES (?,?,?,?,?,?,?,?)",
-                        (bid, btype, cr, dc, idate.isoformat() if idate else None, listing, sector, notes),
-                    )
-                    sch.set_coupon_day(bid, cday)
-                    if status:
-                        from contextlib import closing
-                        from core.db import _connect
-                        from core.extras import set_rating_status
-                        with closing(_connect()) as conn, conn:
-                            set_rating_status(conn.cursor(), bid, status)
-                    paid = 0.0
                     if rows:
-                        sch.replace_schedule(bid, rows, source=sched["source"] or "entered")
                         for w in sch.check(rows, face=_face_today(rows, fv), issue=idate, maturity=mat)[1]:
                             set_notification(w[0].upper() + w[1:] + ".", "warning")
-                        # The instalments already repaid come off the face now (3.9.0): the face is the
-                        # bond's outstanding face per bond, and a bond bought after one is worth less.
-                        from contextlib import closing
-                        from core.db import _connect
-                        with closing(_connect()) as conn, conn:
-                            paid = sch.apply_face_steps(conn.cursor(), sch.unheld_instalments(conn, bid, after=None))
                     set_notification(f"Security **{issuer}** ({isin}) added!"
                                      + (f" Repayment schedule: {len(rows)} instalments." if rows else "")
                                      + (f" {fmt_inr(paid)} per bond was repaid before today, so the face per bond "

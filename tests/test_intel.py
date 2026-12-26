@@ -309,14 +309,13 @@ def test_market_value_uses_the_newest_price(intel_db):
 
 def test_notices_for_default_and_recent_downgrade(intel_db):
     from core import intel
-    store.put_event(intel_db, kind="default", isin="INE000X07011", issuer="SAMPLE", detail="Defaulted in redemption",
-                    source="NSDL")
+    intel_db.execute("INSERT INTO instrument (isin, defaulted, file_date) VALUES ('INE000X07011', 1, '2026-12-23')")
     store.put_event(intel_db, kind="rating", isin="INE000X07011", issuer="SAMPLE", detail="CRISIL A → BBB+ — downgrade",
                     source="SMEST")
     store.put_event(intel_db, kind="rating", isin="INE000X07011", issuer="SAMPLE", detail="CRISIL BBB+ → A — upgrade",
                     source="SMEST")
     intel_db.commit()
-    df = pd.DataFrame({"isin": ["INE000X07011"]})
+    df = pd.DataFrame({"isin": ["INE000X07011"], "issuer": ["SAMPLE"]})
     kinds = [n["kind"] for n in intel.notices(df)]
     assert sorted(kinds) == ["danger", "warning"]
 

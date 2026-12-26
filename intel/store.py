@@ -125,6 +125,12 @@ def put_rating(conn, *, isin, agency, source, grade, outlook=None, watch=None, r
 
 def put_action(conn, *, agency, issuer, action_date, title, grade=None, outlook=None, watch=None, link=None,
                matched_issuer=None) -> bool:
+    if link:        # 4.7.2: one document, one action: a title read differently now replaces the old reading
+        old = conn.execute("SELECT title FROM rating_action WHERE agency=? AND link=? AND title<>?",
+                           (agency, link, title)).fetchall()
+        if old:
+            conn.execute("DELETE FROM rating_action WHERE agency=? AND link=? AND title<>?", (agency, link, title))
+            conn.execute("DELETE FROM event WHERE kind='action' AND ref=?", (link,))
     cur = conn.execute("INSERT OR IGNORE INTO rating_action (agency, issuer, action_date, title, grade, outlook, "
                        "watch, link, matched_issuer, first_seen) VALUES (?,?,?,?,?,?,?,?,?,?)",
                        (agency, issuer, action_date, title, grade, outlook, watch, link, matched_issuer, today()))

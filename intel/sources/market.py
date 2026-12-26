@@ -31,6 +31,10 @@ REPORT = "https://admin-api.smestbonds.com/admin/issuer_master/get/analysisRepor
 #: An issuer report is re-read when older than this (they change with results, a few times a year).
 REPORT_MAX_AGE_DAYS = 3
 
+#: Any of these beside "timely" means the record is not clean.
+_NOT_TIMELY = re.compile(r"\b(no|not|never|cannot|without|except|barring|but|however|fail\w*|miss\w*|irregular\w*|overdue|"
+                         r"late|untimely|unpaid|delay\w*|default\w*|restructur\w*)\b|n[’']t\b")
+
 
 def _num(v) -> "float | None":
     try:
@@ -89,11 +93,12 @@ def parse_report(doc: dict) -> "dict | None":
 
 
 def timely(text: "str | None") -> "bool | None":
-    """Whether a payment-record text says payments were timely; None when there is no text."""
+    """Whether a payment-record text says payments were timely; None when there is no text. 4.7.2: "has NOT made
+    timely payments", "failed to make timely payments" and "timely except in FY24" had all read as timely."""
     t = (text or "").lower()
     if not t:
         return None
-    return "timely" in t and not any(w in t for w in ("delay", "not timely", "untimely", "default"))
+    return "timely" in t and not _NOT_TIMELY.search(t)
 
 
 def collect(ctx) -> int:

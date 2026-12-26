@@ -24,14 +24,17 @@ which carry their ratings with dates.
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 import sys
+import time
 import traceback
 from contextlib import closing
 from datetime import date
 
 from intel import grades, derive, store
 from intel.net import Blocked, Fetcher
+from intel.sources._match import issuer_for
 from intel.sources import Ctx, crisil, goldenpi, icra, infomerics, market, nsdl, smest
 
 #: Run order matters: SMEST and NSDL first, so ICRA knows which ISINs ICRA rates.
@@ -85,6 +88,26 @@ def _rating_events(conn, before: dict, after: dict, watch: "list[dict]") -> int:
     return n
 
 
+def _rematch_actions(conn, issuers: "list[dict]") -> None:
+    """Point every stored action at the issuer's name in the ledger today (4.7.2): an issuer renamed there had lost its
+    actions, and a rating an agency had withdrawn counted again."""
+    known = {e["issuer"] for e in issuers}
+    for agency, issuer, matched in conn.execute("SELECT DISTINCT agency, issuer, matched_issuer FROM rating_action").fetchall():
+        e = None if matched in known else issuer_for(issuer, issuers)
+        if e:
+            conn.execute("UPDATE rating_action SET matched_issuer=? WHERE agency=? AND issuer=?", (e["issuer"], agency, issuer))
+
+
+def _lookback(conn, source: str, floor: int) -> int:
+    """How many days back to read a daily feed: ``floor``, or back to the source's last good read when that is longer
+    (4.7.2: filings made while a source was down for longer than the lookback were never read)."""
+    r = conn.execute("SELECT last_ok FROM source_status WHERE source=?", (source,)).fetchone()
+    try:
+        return max(floor, min(90, (date.today() - date.fromisoformat(r[0][:10])).days + 3))
+    except (TypeError, ValueError):
+        return floor
+
+
 def run(ledger: str, out: str, only: "set[str] | None" = None, lookback: int = 10) -> int:
     conn = store.connect(out)
     watch = watch_list(ledger)
@@ -98,11 +121,13 @@ def run(ledger: str, out: str, only: "set[str] | None" = None, lookback: int = 1
     before = _effective(conn)
     fetch = Fetcher()
     ctx = Ctx(conn=conn, fetch=fetch, watch=watch, lookback_days=lookback)
+    _rematch_actions(conn, ctx.issuers())
     detail: dict = {"watched": len(watch), "sources": {}}
     ok_any = False
     for name, mod in SOURCES:
         if only and name not in only:
             continue
+        ctx.lookback_days = _lookback(conn, name, lookback)
         try:
             rows = mod.collect(ctx)
             store.source_result(conn, name, True, rows)
@@ -135,6 +160,11 @@ def main(argv=None) -> int:
     p.add_argument("--only", default="")
     p.add_argument("--lookback", type=int, default=10)
     a = p.parse_args(argv)
+    # the day a price or an offer is filed under is India's, as in the app (4.7.2: the job's machine runs on UTC, so a
+    # late run had filed under the day before)
+    os.environ["TZ"] = os.environ.get("NIVESA_TZ") or "IST-5:30"
+    if hasattr(time, "tzset"):
+        time.tzset()
     only = {s.strip() for s in a.only.split(",") if s.strip()} or None
     return run(a.ledger, a.out, only, a.lookback)
 

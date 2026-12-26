@@ -329,7 +329,9 @@ def render_value_page() -> None:
                                                      "above count the whole book.")
     if acct != "All":
         priced, unpriced = intel.market_value(df[df["account"] == acct], max_age=max_age)
-    caveat = ("A platform's price is its offer price to buy, which is above what a sale would fetch; read the value as an "
+    old = int(priced["source"].str.endswith("out of stock").sum()) if len(priced) else 0
+    caveat = ((f"{plural(old, 'position')} marked out of stock: the platform shows its last price, of a day it does not "
+               "give. " if old else "") + "A platform's price is its offer price to buy, which is above what a sale would fetch; read the value as an "
               "indication, not a bid. Nothing here changes the ledger or its yields.")
     if len(priced):
         v = priced.assign(as_of=[_d(x) for x in priced["as_of"]]).sort_values("market_value", ascending=False).reset_index(drop=True)

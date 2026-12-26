@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.7.2] — 2026-12-26
+
+The parts the second audit had not covered: the collector, its source readers, the Securities pages and the two bond forms.
+
+### Fixed
+- **A rating withdrawn on a bank loan no longer removes the agency from the issuer's bonds.** An Infomerics release rates
+  the loans first and the debentures in their own table; the reader took the first line for the whole issuer, so a bond
+  could carry a better rating than its lowest agency gives.
+- **"Has not made timely payments" no longer passes the payment-record check.** Any text with the word timely had.
+- **A short-term rating (A1+, A4) is not read as A.**
+- **A price shown for a bond that is out of stock comes last on Market Value and says so.** The platform keeps its last
+  price on the page, and it had passed for today's.
+- The defaulted notice follows NSDL's record as it stands; NSDL's flag counts on any of a bond's rows.
+- Renaming an issuer keeps its rating actions, so a withdrawn rating does not come back.
+- After an outage the rating feeds are read back to the last good read, not ten days.
+- The collector files prices and offers under India's date.
+- Add Security saves the bond, its terms and its schedule together or not at all; so does Edit Security's payment terms.
+- An issuer group typed in another case joins the group it matches.
+
+### Added
+- **A notice when one source has not been read for 36 hours**, though the run itself was fine.
+
 ## [4.7.1] — 2026-12-26
 
 A second audit: the book replayed on other dates, the forms driven at random, the statement import, and the market feed.

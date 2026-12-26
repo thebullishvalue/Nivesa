@@ -101,14 +101,17 @@ def coupon_days() -> "dict[str, int]":
     return {r["bond_id"]: int(r["coupon_day"]) for _, r in df.iterrows()}
 
 
-def set_coupon_day(bond_id: str, day: "int | None") -> None:
-    """Set (1-31) or clear (None: the maturity date's day) a bond's interest day."""
-    with closing(_connect()) as conn, conn:
-        if day is None:
-            conn.execute("DELETE FROM bond_terms WHERE bond_id=?", (bond_id,))
-        else:
-            conn.execute("INSERT INTO bond_terms (bond_id, coupon_day) VALUES (?, ?) "
-                         "ON CONFLICT(bond_id) DO UPDATE SET coupon_day=excluded.coupon_day", (bond_id, int(day)))
+def set_coupon_day(bond_id: str, day: "int | None", conn=None) -> None:
+    """Set (1-31) or clear (None: the maturity date's day) a bond's interest day; in the caller's transaction when
+    ``conn`` is given."""
+    if conn is None:
+        with closing(_connect()) as c, c:
+            return set_coupon_day(bond_id, day, c)
+    if day is None:
+        conn.execute("DELETE FROM bond_terms WHERE bond_id=?", (bond_id,))
+    else:
+        conn.execute("INSERT INTO bond_terms (bond_id, coupon_day) VALUES (?, ?) "
+                     "ON CONFLICT(bond_id) DO UPDATE SET coupon_day=excluded.coupon_day", (bond_id, int(day)))
 
 
 def schedule_frame(bond_id: str) -> pd.DataFrame:
@@ -337,13 +340,17 @@ def check(rows, *, face: float, issue: "date | None", maturity: date,
     return errors, warnings
 
 
-def replace_schedule(bond_id: str, rows, source: str = "entered", notes: "str | None" = None) -> None:
-    """Replace a bond's whole schedule in one transaction (an empty ``rows`` clears it)."""
-    with closing(_connect()) as conn, conn:
-        conn.execute("DELETE FROM redemption_schedule WHERE bond_id=?", (bond_id,))
-        conn.executemany(
-            "INSERT INTO redemption_schedule (bond_id, due_date, principal_per_unit, source, notes) VALUES (?,?,?,?,?)",
-            [(bond_id, d.isoformat(), float(a), source, notes) for d, a in rows])
+def replace_schedule(bond_id: str, rows, source: str = "entered", notes: "str | None" = None,
+                     conn=None) -> None:
+    """Replace a bond's whole schedule in one transaction (an empty ``rows`` clears it): the caller's when ``conn``
+    is given."""
+    if conn is None:
+        with closing(_connect()) as c, c:
+            return replace_schedule(bond_id, rows, source, notes, c)
+    conn.execute("DELETE FROM redemption_schedule WHERE bond_id=?", (bond_id,))
+    conn.executemany(
+        "INSERT INTO redemption_schedule (bond_id, due_date, principal_per_unit, source, notes) VALUES (?,?,?,?,?)",
+        [(bond_id, d.isoformat(), float(a), source, notes) for d, a in rows])
     logger.info(f"Redemption schedule set for {bond_id}: {len(rows)} instalments")
 
 

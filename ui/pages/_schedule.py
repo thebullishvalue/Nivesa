@@ -11,12 +11,15 @@ Nivesa — the redemption schedule in the Operations pages.
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from datetime import date
 
 import pandas as pd
 import streamlit as st
 
 from core import schedule as sch
+from core.db import _connect
 from core.formatting import fmt_inr
 from ui.components import render_section_header, render_table_panel
 from ui.notices import form_error, form_warning, set_notification
@@ -80,8 +83,13 @@ def render_schedule_editor(bid: str, sec, meta) -> None:
         st.stop()
     for w in warnings:
         form_warning(w[0].upper() + w[1:] + ".")
-    sch.set_coupon_day(bid, day)
-    sch.replace_schedule(bid, rows, source=fields["source"] or "entered")
+    try:                # the day and the schedule together, or neither (4.7.2)
+        with closing(_connect()) as conn, conn:
+            sch.set_coupon_day(bid, day, conn)
+            sch.replace_schedule(bid, rows, source=fields["source"] or "entered", conn=conn)
+    except sqlite3.Error as e:
+        form_error(f"Payment terms not saved: {e}")
+        st.stop()
     what = f"{len(rows)} instalments" if rows else "repays at maturity"
     set_notification(f"Payment terms saved for **{sec['issuer']}**: {what}.", "success")
     st.rerun()
