@@ -45,7 +45,7 @@ def test_a_table_sorts_on_the_unrounded_value_and_has_exactly_its_height(drawn):
     html, kw = drawn[0]
     assert 'data-v="1.004"' in html and 'data-v="1.001"' in html
     assert "aria-sort" in html and ".stay" in html
-    assert kw["height"] == 30 + 5 * 30 + 4
+    assert kw["height"] == 33 + 5 * 33 + 4
 
 
 def test_a_cell_cannot_break_out_of_its_sort_value(drawn):

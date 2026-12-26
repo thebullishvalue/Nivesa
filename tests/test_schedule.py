@@ -14,6 +14,7 @@ The contractual redemption schedule (``core.schedule``) and what it drives.
 from __future__ import annotations
 
 import datetime as _dt
+import re
 import shutil
 import sqlite3
 
@@ -188,6 +189,7 @@ def test_schedule_changes_are_audited(book):
 
 def test_a_book_without_the_table_reads_as_no_schedules(tmp_path, monkeypatch):
     db = fixture_book.build(tmp_path / "old")
+    fixture_book.nothing_matured(db)
     monkeypatch.setattr(core.db, "DB_FILE", str(db))
     assert sch.schedules() == {} and sch.due_unrecorded().empty and sch.schedule_frame(CEDAR).empty
 
@@ -199,6 +201,7 @@ def app_book(tmp_path, monkeypatch):
     db = fixture_book.build(tmp_path / "data")
     monkeypatch.setattr(core.db, "DB_FILE", str(db))
     core.db.db_init()
+    fixture_book.nothing_matured(db)
     sch.schedule_init()
     sch.replace_schedule(CEDAR, [(D(2025, 6, 10), 100), (D(2026, 6, 10), 100), (D(2026, 9, 10), 100),
                                  (D(2028, 12, 10), 700)], source="test")
@@ -237,6 +240,7 @@ def test_edit_security_saves_a_schedule_from_lines(app_book, apptest):
     assert sch.schedules()[ALDER] == [(D(2027, 3, 15), 500.0), (D(2028, 3, 15), 500.0)]
     md = " ".join(m.value for m in at.markdown)
     assert "Payment terms saved for Alder Finance: 2 instalments" in md
+    md = re.sub(r'<span class="phrase">(.*?)</span>', r"\1", md).replace("\xa0·", " ·")
     assert "REDEMPTION SCHEDULE · 2 instalments · ₹1,000.00 of ₹1,000.00 per bond" in md
 
 

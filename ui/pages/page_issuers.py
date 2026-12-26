@@ -17,6 +17,7 @@ Every figure comes from ``core.views`` (``issuer_concentration``, ``issuer_detai
 from __future__ import annotations
 
 import html
+from textwrap import wrap
 
 import plotly.graph_objects as go
 
@@ -100,17 +101,19 @@ def _concentration_figure(ir):
         x=weights, y=[str(i) for i in rows["issuer"]], orientation="h",
         marker_color=[chart_color(_HUE[t]) for t in tiers], marker_line_width=0,
         text=[fmt_pct(w) for w in weights], textposition="outside", cliponaxis=False,
-        textfont=dict(size=9, family="JetBrains Mono, monospace", color=chart_color("slate")),
+        textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")),
         # The name comes from customdata: %{y} carries the axis's two-space tick suffix ("Elm Micro Credit  : …").
         customdata=[[fmt_pct(w), fmt_inr(c), str(i)] for w, c, i in zip(weights, rows["Cost"], rows["issuer"])],
         hovertemplate="%{customdata[2]}: %{customdata[0]} of cost · %{customdata[1]}<extra></extra>",
     ))
-    height = max(240, 26 * len(rows) + 64)
+    height = max(240, 32 * len(rows) + 64)
     fig.update_layout(**{**chart_layout(height=height, show_legend=False), "hovermode": "closest"}, bargap=0.32)
     style_axes(fig, x_title="share of cost")
     top = max(weights) if weights else 0.0
     fig.update_xaxes(tickformat=".0%", range=[0, max(top * 1.16, CONCENTRATION_DANGER * 1.12)], showspikes=False)
-    fig.update_yaxes(showgrid=False, zeroline=False, automargin=True, ticksuffix="  ")
+    # A long name takes two lines: at 320px it ran off the chart's left edge.
+    fig.update_yaxes(showgrid=False, zeroline=False, automargin=True, ticksuffix="  ", tickmode="array",
+                     tickvals=[str(i) for i in rows["issuer"]], ticktext=["<br>".join(f"{w}  " for w in wrap(str(i), 18)) for i in rows["issuer"]])
     # Above the plot, each label leaning AWAY from the other line: centred over
     # their lines, the two collided on a phone, where 5% and 10% sit ~40px apart.
     for level, hue, word, side in ((CONCENTRATION_CAUTION, "amber", "caution", "right"),
@@ -118,7 +121,7 @@ def _concentration_figure(ir):
         fig.add_vline(x=level, line=dict(color=chart_rgba(hue, 0.55), width=1, dash="dot"),
                       annotation_text=f"{level:.0%} {word}", annotation_position="top",
                       annotation_xanchor=side,
-                      annotation_font=dict(size=9, family="JetBrains Mono, monospace", color=chart_color(hue)))
+                      annotation_font=dict(size=12, family="JetBrains Mono, monospace", color=chart_color(hue)))
     fig.update_layout(margin=dict(t=24, l=20, r=64, b=38))
     return fig
 

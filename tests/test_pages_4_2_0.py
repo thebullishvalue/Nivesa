@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 import core.db
+import fixture_book
 from core import coupons as cp
 from core import policy
 from core.extras import extras_init, issuer_groups, set_issuer_group
@@ -142,6 +143,7 @@ def test_the_same_repayment_twice_is_refused(apptest):   # noqa: F811
 
 
 def test_only_the_ticked_repayments_are_recorded(apptest):   # noqa: F811
+    fixture_book.nothing_matured(core.db.DB_FILE)
     replace_schedule(CEDAR, [(D(2026, 9, 10), 100.0)])
     at = _page(apptest, "record-transaction")
     assert _by(at.button, "Record repayments").disabled

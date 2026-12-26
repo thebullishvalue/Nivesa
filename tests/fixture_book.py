@@ -136,3 +136,11 @@ def build(data_dir) -> Path:
     finally:
         con.close()
     return db
+
+
+def nothing_matured(db) -> None:
+    """Elm Micro Credit matures on 27 Dec 2026. A test about another bond's instalments moves it out of the way,
+    or from that day on Elm's own redemption is due as well."""
+    import sqlite3
+    with sqlite3.connect(str(db)) as c:
+        c.execute("UPDATE securities SET maturity_date='2099-12-27' WHERE issuer='Elm Micro Credit'")

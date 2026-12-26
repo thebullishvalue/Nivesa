@@ -127,7 +127,7 @@ def test_sections_are_in_the_order_they_are_used(book, apptest, url, order):  # 
         box = next(s for s in at.selectbox if s.label == "Select Security")
         box.select(box.options[0]).run()
     assert not at.exception
-    heads = [re.sub(r"<[^>]+>", " ", html.unescape(m.value)) for m in at.main.markdown
+    heads = [re.sub(r"<[^>]+>", " ", html.unescape(re.sub(r'<span class="phrase">(.*?)</span>', r"\1", m.value)).replace("\xa0", " ")) for m in at.main.markdown
              if 'class="section-hdr' in m.value or 'class="sub-head"' in m.value or 'class="panel-hdr' in m.value]
     at_ = [next((i for i, h in enumerate(heads) if h.strip() == x),
                 next((i for i, h in enumerate(heads) if x in h), None)) for x in order]

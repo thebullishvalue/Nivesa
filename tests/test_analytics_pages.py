@@ -57,6 +57,8 @@ def _kpi_values(md: str) -> list[str]:
 
 def _contexts(md: str) -> list[str]:
     import html
+    # each part of "A · B" is a span of its own, so a line breaks at a dot
+    md = re.sub(r'<span class="phrase">(.*?)</span>', r"\1", md).replace("\xa0·", " ·")
     return [html.unescape(v) for v in re.findall(r'<span class="ph-context">(.*?)</span>', md)]
 
 
@@ -353,7 +355,7 @@ def test_maturity_page_shows_a_matured_position_in_amber(apptest, frozen, monkey
     assert ">Matured<" in _table_html(at)
     spec = " ".join(getattr(getattr(n, "proto", None), "spec", "") or "" for n in at.main
                     if type(n).__name__ == "UnknownElement")
-    assert '"Matured"' in spec and "#96660F" in spec          # Paper's amber, resolved at render
+    assert '"Matured"' in spec and "#664A00" in spec          # Paper's amber, resolved at render
 
 
 @pytest.mark.parametrize("url", list(PAGES))

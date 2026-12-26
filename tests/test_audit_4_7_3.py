@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+import core.config  # noqa: F401  (sets India's clock: before it, TODAY was the server's day)
 from intel import derive, store
 from intel.sources import Ctx, _match, crisil, icra, infomerics
 from tests.test_intel import intel_db  # noqa: F401

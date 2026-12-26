@@ -121,7 +121,7 @@ def _ladder_figure(buckets):
         fig.add_trace(go.Bar(
             x=x, y=[v / div for v in vals], name=name, marker_color=hues, marker_line_width=0,
             text=[fmt_inr_short(v) for v in vals], textposition="outside", cliponaxis=False,
-            textfont=dict(size=9, family="JetBrains Mono, monospace", color=chart_color("slate")),
+            textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")),
             customdata=[[fmt_inr(v)] for v in vals],
             hovertemplate=f"{name}: %{{customdata[0]}}<extra></extra>", showlegend=False,
         ))
