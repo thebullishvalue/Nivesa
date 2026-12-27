@@ -1137,7 +1137,11 @@ def _table_extras(t: dict) -> str:
 
     A number starts from its largest and a name from A; a second press turns it round and a third gives the table's
     own order back. A dash is always last. A table of fewer than four rows, or one with a rule across it (history
-    above today), keeps its order. A first column wider than half the frame does not stay: it would hide the rest."""
+    above today), keeps its order. A first column wider than half the frame does not stay: it would hide the rest.
+
+    On a tablet (4.9.3, the widths of theme.css's tick table) a table wider than its frame keeps the issuer in view
+    wherever its column stands (``data-pin``), or else the row's name; a long name or explanation is wrapped, where it
+    had run on one line for up to eight screens; and the frame grows with the rows. A phone and a desk are as before."""
     css = f"""
     th button {{ all:unset; cursor:pointer; }}
     th button:hover, th[aria-sort] button {{ color:{t['ink_primary']}; }}
@@ -1147,12 +1151,40 @@ def _table_extras(t: dict) -> str:
     @media (pointer:coarse) {{ th button {{ padding:8px 0; margin:-8px 0; }} }}
     .stay td.lbl:first-child {{ position:sticky; left:0; z-index:1; background:{t['surface_a']}; }}
     .stay th.lbl:first-child {{ left:0; z-index:3; }}
-    .stay tbody tr:hover td.lbl:first-child {{ background:linear-gradient({t['accent_hover']},{t['accent_hover']}),{t['surface_a']}; }}"""
+    .stay tbody tr:hover td.lbl:first-child {{ background:linear-gradient({t['accent_hover']},{t['accent_hover']}),{t['surface_a']}; }}
+    .stay tr.past td.lbl:first-child, .tab tr.past td.pin {{ opacity:1; color:{t['ink_tertiary']}; }}   /* see-through, it had let the row slide under its text */
+    .tab td.pin {{ position:sticky; left:0; z-index:1; background:{t['surface_a']}; box-shadow:1px 0 0 {t['border_subtle']}; }}
+    .tab th.pin {{ left:0; z-index:3; box-shadow:1px 0 0 {t['border_subtle']}; }}
+    .tab tbody tr:hover td.pin {{ background:linear-gradient({t['accent_hover']},{t['accent_hover']}),{t['surface_a']}; }}
+    .tab td.wrap {{ white-space:normal; overflow-wrap:anywhere; }}
+    .tab.tall td {{ vertical-align:top; }}"""
     js = """(function () {
       const box = document.querySelector('.tt-scroll'), body = document.querySelector('tbody'), heads = [...document.querySelectorAll('thead th')];
       if (!box || !body) return;
       const fit = () => { const c = body.querySelector('td.lbl:first-child'); box.classList.toggle('stay', !!c && c.offsetWidth < box.clientWidth / 2); };
-      fit(); window.addEventListener('resize', fit); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+      // the frame, and the box around it that the page sizes for it
+      const held = (frame, h) => { if (!frame) return; frame.style.height = h;
+        const own = frame.closest('[data-testid=stElementContainer]'); if (own) own.style.height = h && 'auto'; };
+      const tablet = () => {
+        const cells = i => [heads[i], ...[...body.rows].filter(r => r.cells.length === heads.length).map(r => r.cells[i])];
+        let screen = window.innerWidth, frame = null;
+        try { screen = window.parent.innerWidth; frame = window.frameElement; } catch (e) { /* on its own: the frame is the screen */ }
+        box.classList.remove('tab', 'tall'); box.style.maxHeight = ''; held(frame, '');
+        box.querySelectorAll('.pin, .wrap').forEach(c => { c.classList.remove('pin', 'wrap'); c.style.minWidth = ''; });
+        const wide = box.clientWidth, pin = Number(box.dataset.pin);
+        if (screen < 761 || screen > 1359 || box.scrollWidth <= wide + 1 || !heads[pin]) return false;
+        const long = heads.map(h => h.offsetWidth), wrap = (i, w) => cells(i).forEach((c, n) => { if (n) c.classList.add('wrap'); c.style.minWidth = w + 'px'; });
+        box.classList.remove('stay'); box.classList.add('tab'); cells(pin).forEach(c => c.classList.add('pin'));
+        const name = Math.min(long[pin], Math.max(170, Math.round(wide * 0.32)));
+        if (long[pin] > name) wrap(pin, name);
+        heads.forEach((h, i) => { if (i !== pin && !h.classList.contains('num') && long[i] > 340) { wrap(i, Math.max(260, Math.min(440, wide - name - 16))); box.classList.add('tall'); } });
+        const tall = document.querySelector('table').offsetHeight, most = Number(box.dataset.most), h = tall <= most + 66 ? tall : most;
+        if (h > box.clientHeight + 1) { box.style.maxHeight = h + 'px'; held(frame, h + 'px'); }
+        return true;
+      };
+      let was = 0;
+      const lay = again => { if (again !== true && was === window.innerWidth) return; was = window.innerWidth; if (!tablet()) fit(); };
+      lay(true); window.addEventListener('resize', lay); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => lay(true));
       const own = [...body.rows];
       if (own.length < 4 || own.some(r => r.cells.length !== heads.length)) return;
       const raw = (r, i) => { const c = r.cells[i], v = c.dataset.v; return v === undefined ? c.textContent.trim() : v; };
@@ -1340,6 +1372,8 @@ def render_data_table(
     shown_h = _HEADER_H + max(n_rows - past_rows, 3) * row_height + _RULE_H + 4 if past_rows else content_h
     # A longer table stops half-way down a row, so it is plain there are more; one or two rows over, it is shown whole.
     iframe_h = min(content_h, shown_h) if min(content_h, shown_h) <= max_height + 2 * row_height else int(_HEADER_H + (max(1, round((max_height - _HEADER_H) / row_height)) - 0.5) * row_height)
+    _shown = (["__index__"] if show_index else []) + cols
+    _pin = _shown.index("issuer" if "issuer" in cols else label_col) if "issuer" in cols or label_col in _shown else 0
     _pad_x = "0.5rem" if len(cols) + bool(show_index) > 10 else "0.75rem"     # many columns: a desk shows them all
 
     # The iframe cannot see the app's stylesheet, so the design tokens it needs
@@ -1405,7 +1439,7 @@ def render_data_table(
                          border-top:1px solid {t['border']}; border-bottom:1px solid {t['border']}; }}
     tbody tr.today:hover {{ background:transparent; }}
     </style></head><body>
-    <div class="tt-scroll"><table>
+    <div class="tt-scroll" data-pin="{_pin}" data-most="{iframe_h if iframe_h < content_h else max(iframe_h, max_height)}"><table>
     <thead><tr>{_header_cells()}</tr></thead>
     <tbody>{''.join(body_rows)}</tbody>
     </table></div>

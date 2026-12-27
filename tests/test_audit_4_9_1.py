@@ -182,3 +182,23 @@ def test_the_tick_table_scrolls_above_a_phones_width_and_only_there():
     assert "minmax(0" not in cols                    # no column may shrink below its text
     phone = css[css.index("/* On a phone a row is three short lines"):]
     assert '"iss iss amt" "due acct sub" "isin isin st"' in phone[:900]
+
+
+def test_a_tablet_keeps_the_issuer_in_view(monkeypatch):
+    """4.9.3: the column that stays is the issuer's wherever it stands, or else the row's name; a table already cut to
+    its height is not made taller."""
+    from ui import components
+    seen = {}
+    monkeypatch.setattr(components, "_components_html", lambda html, **k: seen.update(html=html, **k))
+
+    def drawn(df, **k):
+        components.render_data_table(df, **k)
+        m = re.search(r'class="tt-scroll" data-pin="(\d+)" data-most="(\d+)"', seen["html"])
+        return int(m.group(1)), int(m.group(2)), seen["height"]
+    row = {"date": "01 Jan 2027", "issuer": "SAMPLE FINVEST", "amount": 1.0}
+    pin, most, high = drawn(pd.DataFrame([row] * 3), label_col="date")
+    assert pin == 1 and most == 520 > high
+    pin, most, high = drawn(pd.DataFrame([row] * 90), label_col="date")
+    assert pin == 1 and most == high
+    assert drawn(pd.DataFrame([{"kind": "x", "name": "y"}] * 3), label_col="name")[0] == 1
+    assert drawn(pd.DataFrame({"a": [1.0]}, index=["Row"]), index_label="Name")[0] == 0

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.9.3] — 2026-12-27
+### Fixed
+- **On a tablet every table keeps its issuer in view when it is swiped sideways**, wherever the column stands, or else the
+  row's name. The Ledger and Cashflows had kept only the date, and Options Ahead, Realized Gains, Candidates, the policy
+  numbers and the change log let the name go.
+- **Long text wraps on a tablet.** Reasons, checks and audit details had run on one line, for up to eight screens. A short
+  table grows with its rows. A phone and a desk are as they were.
+- A faded row above today no longer shows its other cells through the one that stays in view.
+
 ## [4.9.2] — 2026-12-27
 ### Fixed
 - **The tick tables scroll left and right on a tablet**, on Coupons and Record Transaction, as the other tables do. Their
