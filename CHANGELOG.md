@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.10.2] — 2026-12-27
+### Fixed
+- **No developer's warning on the page.** Paper or Slate, or a chart's window, tapped again could print Streamlit's yellow box about
+  "a default value" over the page, once after each start. The chosen one stays chosen, as since 4.9.5.
+
 ## [4.10.1] — 2026-12-27
 ### Fixed
 - **On a phone the menu button has a bar of its own.** It floated over the page with nothing behind it, and lay on whatever

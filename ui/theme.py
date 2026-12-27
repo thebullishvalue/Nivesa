@@ -785,6 +785,23 @@ def kept_appearance(options: "tuple[str, ...]") -> str:
     return kept if kept in options else options[0]
 
 
+def one_stays(key: str, start, then=None):
+    """For a segmented control, as its ``on_change`` and in place of its ``default``: the lit segment pressed again stays lit.
+    Streamlit gives None for that press, so none was marked and the page fell back to the first choice. With a ``default``
+    as well Streamlit prints a developer's warning on the page, so the first choice is put in the session here."""
+    ss = st.session_state
+    if ss.get(key) is None:
+        ss[key] = start
+    ss[f"_one_{key}"] = ss[key]
+
+    def put() -> None:
+        if ss.get(key) is None:
+            ss[key] = ss[f"_one_{key}"]
+        if then:
+            then()
+    return put
+
+
 def _page_guards(theme: str) -> None:
     """What every page carries: the sidebar pop-up guard, the turn guard and the kept appearance."""
     from streamlit.components.v1 import html as _html

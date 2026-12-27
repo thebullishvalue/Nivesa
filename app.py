@@ -62,7 +62,7 @@ from ui.pages.page_overview import render_overview_page  # noqa: E402
 from ui.pages.page_positions import render_positions_page  # noqa: E402
 from ui.pages.page_record_transaction import render_record_transaction_page  # noqa: E402
 from ui.pages.page_securities import render_securities_page  # noqa: E402
-from ui.theme import inject_css, keep_choice, kept_appearance, kept_choice  # noqa: E402
+from ui.theme import inject_css, one_stays, keep_choice, kept_appearance, kept_choice  # noqa: E402
 
 #: What the command bar describes: the whole book, every account.
 SCOPE = "ALL ACCOUNTS"
@@ -131,12 +131,6 @@ def theme_choice() -> str:
     return choice if choice in APPEARANCES else kept_appearance(APPEARANCES)
 
 
-def _keep_one_appearance() -> None:
-    """The chosen appearance tapped again: it stays chosen (4.9.5: neither was marked)."""
-    if st.session_state.get("theme_mode") is None:
-        st.session_state["theme_mode"] = theme_choice()
-
-
 def _render_appearance_control() -> None:
     """The theme switch — LAST control in the rail, pinned to its foot by CSS
     (``.st-key-appearance``). Rendered exactly once per run."""
@@ -144,7 +138,7 @@ def _render_appearance_control() -> None:
         st.markdown('<div class="sidebar-title">Appearance</div>', unsafe_allow_html=True)
         mode = st.segmented_control(
             "Appearance", list(APPEARANCES), key="theme_mode",
-            default=theme_choice(), label_visibility="collapsed", on_change=_keep_one_appearance,
+            on_change=one_stays("theme_mode", theme_choice()), label_visibility="collapsed",
             help="Slate — dark, for working. Paper — light, for reading and print.",
         )
         # Mirror the widget into the DURABLE key and rerun, so the stylesheet at the top of

@@ -541,15 +541,15 @@ def render_window_control(key: str = "window") -> None:
     choice = st.session_state["tf_selected"]
     wkey = f"tf_{key}"
 
+    st.session_state[wkey] = choice      # the lit segment pressed again gives None: it stays lit (no default: Streamlit then warns)
+
     def _sync() -> None:
         picked = st.session_state.get(wkey)
         if picked is not None:
             st.session_state["tf_selected"] = picked
-        else:                       # 4.9.5: the chosen segment tapped again: it stays chosen (none was marked)
-            st.session_state[wkey] = st.session_state["tf_selected"]
 
     picked = st.segmented_control(
-        "Window", options, key=wkey, default=choice, label_visibility="collapsed", on_change=_sync,
+        "Window", options, key=wkey, label_visibility="collapsed", on_change=_sync,
         help="Window. Applies to every chart and table on this page; the cards "
              "and totals above count the whole book.",
     )
