@@ -99,7 +99,7 @@ def render_monitor_page() -> None:
                           f"{len(broken)} broken, {len(missed)} missed, {len(t) - len(broken) - len(missed)} met. A "
                           "limit already broken is not a reason to sell: the pick puts no money into it and "
                           "maturities bring it down.", icon="list", accent="violet")
-    render_table_panel(t[["status", "kind", "scope", "section", "item", "value", "limit"]], "policy-findings",
+    render_table_panel(t[["status", "item", "value", "limit", "scope", "section", "kind"]], "policy-findings",
                        label_col="item",
                        context=f"POLICY · {plural(len(t), 'check')} · broken first",
                        col_labels={"status": "Status", "scope": "Scope", "section": "Section", "item": "Item",
@@ -240,7 +240,7 @@ def _settings(p: dict) -> None:
         shown = every[every["table"] == table].reset_index(drop=True)
         if len(shown):
             render_table_panel(shown[["name", "changed", "value"] if table else
-                                     ["name", "section", "changed", "value", "default"]],
+                                     ["name", "value", "default", "changed", "section"]],
                                key, label_col="name", max_height=380,
                                context=f"IN USE · {plural(len(shown), what)} · changed first", col_labels=heads)
     with form_panel("policy", "Change a number · every page uses it from the next run"), st.form("policy-numbers"):
@@ -363,7 +363,7 @@ def render_health_page() -> None:
     render_section_header("Issuer by Issuer", "Payment record, revenue and profit after tax (₹ crore) for the last "
                           "three years SMEST shows, and the checks; failing first.", icon="list", accent="emerald")
     v = h.assign(pat=[str(x).replace("-", "−") for x in h["pat"]])
-    render_table_panel(v[["issuer", "face", "checks", "fails", "years", "revenue", "pat", "payment", "pros", "cons"]],
+    render_table_panel(v[["issuer", "checks", "fails", "face", "years", "revenue", "pat", "payment", "cons", "pros"]],
                        "issuer-health", label_col="issuer",
                        context=f"ISSUER HEALTH · {plural(len(h), 'issuer')} · failing first",
                        col_labels={"issuer": "Issuer", "checks": "Checks", "fails": "What fails", "years": "Years",
@@ -409,7 +409,7 @@ def render_candidates_page() -> None:
     ], key="cand-kpis")
     render_section_header("Offer by Offer", "Each offer with the policy's rating, price, yields and term; passing "
                           "first by expected-loss yield, then what fails for the rest.", icon="list", accent="cyan")
-    t = t[["issuer", "result", "rating", "price", "yield", "ely", "years", "fails", "held", "coupon", "stock", "isin",
+    t = t[["issuer", "isin", "result", "yield", "ely", "rating", "years", "price", "coupon", "stock", "held", "fails",
            "note"]]
     render_table_panel(t, "candidates", label_col="issuer",
                        context=f"OFFERS · {plural(len(t), 'offer')} · {len(good)} passing first, by ELY",
@@ -509,6 +509,11 @@ def _wait(df: pd.DataFrame, account: str, left: float, p: dict) -> str:
                    f"position needs by {hit.iloc[0]:%d %b %Y} (projected, before TDS)." if len(hit) else "")
 
 
+#: As the order is placed: which bond, how much, at what price; why it is good; then what else to know of it.
+_LEG_ORDER = ("issuer", "isin", "amount", "units", "price", "cost", "yield", "coupon", "ely", "rating", "kind", "position",
+              "stock", "ledger", "substitute")
+
+
 def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | None" = None) -> None:
     pk = r.picker
     e = r.chosen
@@ -567,7 +572,7 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
          "color_class": "warning" if nb else "success"},
     ], key=f"pick-kpis-{r.account}")
     render_sub_header("Buy")
-    render_table_panel(pd.DataFrame(legs), f"pick-legs-{r.account}", label_col="issuer",
+    render_table_panel(pd.DataFrame(legs)[list(_LEG_ORDER)], f"pick-legs-{r.account}", label_col="issuer",
                        context=f"{r.account} · {plural(len(legs), 'bond')} · {fmt_inr(r.amount)} of face",
                        col_labels={"issuer": "Issuer", "isin": "ISIN", "amount": "Face", "position": "Held after", "units": "Units",
                                    "ledger": "In ledger", "kind": "Kind", "rating": "Rating", "price": "Price",
@@ -594,8 +599,8 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
                                             (("fam_before", pk.before), ("fam_after", full_f),
                                              ("acc_before", pk.acc_before), ("acc_after", full_a))}})
     render_sub_header("Before and after")
-    render_table_panel(pd.DataFrame(rows), f"pick-ba-{r.account}", label_col="metric",
-                       context=f"FAMILY · {r.account} · shares of face; issuers last"
+    render_table_panel(pd.DataFrame(rows)[["metric", "acc_before", "acc_after", "fam_before", "fam_after"]], f"pick-ba-{r.account}", label_col="metric",
+                       context=f"{r.account} · FAMILY · shares of face; issuers last"
                                + (f" · issuers and {p['min_rating']} of bonds and repaid money" if pk.cash + pk.others else ""),
                        col_labels={"metric": "Measure", "fam_before": "Family before", "fam_after": "Family after",
                                    "acc_before": f"{r.account} before", "acc_after": f"{r.account} after"})
@@ -605,7 +610,7 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
              for o, bs in sorted(e.bends.items()) for n, b in bs]
     if bends:
         render_sub_header("Bends")
-        render_table_panel(pd.DataFrame(bends), f"pick-bends-{r.account}", label_col="target",
+        render_table_panel(pd.DataFrame(bends)[["target", "bend", "order"]], f"pick-bends-{r.account}", label_col="target",
                            context=f"{r.account} · {plural(len(bends), 'target')} · orders 1–2 (ladder) weigh after return",
                            col_labels={"order": "Order", "target": "Target", "bend": "Worse by"})
 

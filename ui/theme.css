@@ -3048,9 +3048,9 @@
 /* 4.9.2: above a phone's width every column keeps the room its text needs, and where the screen is narrower the table
    scrolls sideways, as the others do. The columns had shrunk instead, down to "₹4,…", with nothing to swipe to. */
 @media (min-width: 761px) {
-    [class*="st-key-ticks-"] { overflow-x: auto !important; overscroll-behavior-x: contain; --tick-n: 95.5; --tick-6: 7.5em;
+    [class*="st-key-ticks-"] { overflow-x: auto !important; overscroll-behavior-x: contain; --tick-n: 97.5; --tick-6: 7.5em;
         --tick-w: calc(var(--tick-n) * 0.6 * var(--fs-xs) + 136px); }   /* its characters, at the data face's 0.6em, and the gaps */
-    [class*="st-key-ticks-repayments"] { --tick-n: 101; --tick-6: 10.8em; }
+    [class*="st-key-ticks-repayments"] { --tick-n: 103; --tick-6: 7.5em; --tick-7: 10.8em; }
     [class*="st-key-ticks-"] > * { min-width: var(--tick-w); }
 }
 [class*="st-key-ticks-"] [data-testid="stElementContainer"], [class*="st-key-ticks-"] [data-testid="stCheckbox"] { width: 100% !important; }
@@ -3067,7 +3067,7 @@
 [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] { flex: 1 1 auto; width: 100%; min-width: 0; }
 [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p {
     display: grid; align-items: center; column-gap: var(--s3); width: 100%; margin: 0 !important;
-    grid-template-columns: 6.9em minmax(15.6em, 2.4fr) 7.5em minmax(4.8em, 1fr) minmax(7.5em, 1.1fr) minmax(var(--tick-6), 1.4fr) minmax(7.5em, 1.1fr);
+    grid-template-columns: minmax(15.6em, 2.4fr) 7.5em minmax(4.8em, 1fr) minmax(var(--tick-6), 1.4fr) minmax(var(--tick-7, 7.5em), 1.1fr) 8.1em minmax(7.5em, 1.1fr);
     font-family: var(--mono) !important; font-size: var(--fs-xs) !important; font-weight: 400 !important;
 }
 [class*="st-key-ticks-"] label p :is(strong, em) { display: contents; font-style: normal; }
@@ -3077,9 +3077,18 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 [class*="st-key-ticks-"] [data-testid="stCheckbox"] label p code { font-family: var(--mono) !important; font-size: var(--fs-xs) !important; font-weight: 400 !important; }
-[class*="st-key-ticks-"] [data-testid="stCheckbox"] label p > code:nth-child(2) { font-weight: 600 !important; color: var(--ink) !important; }
-[class*="st-key-ticks-"] label p > :nth-child(6) { text-align: right; }
-[class*="st-key-ticks-"] label p > :nth-child(7) { text-align: right; color: var(--ink) !important; }
+[class*="st-key-ticks-"] [data-testid="stCheckbox"] label p > code:nth-child(1) { font-weight: 600 !important; color: var(--ink) !important; }
+[class*="st-key-ticks-"] label p > :nth-child(4) { text-align: right; }
+[class*="st-key-ticks-"] label p > :nth-child(5) { text-align: right; color: var(--ink) !important; }
+@media (min-width: 761px) {
+    [class*="st-key-ticks-coupons"] label p > :nth-child(4) { color: var(--ink) !important; }     /* either amount may be the bank's */
+    [class*="st-key-tickhead-"] label p > :nth-child(4) { color: var(--ink-tertiary) !important; }
+    /* a repayment is checked by its principal; the bonds it is made of come after it */
+    [class*="st-key-ticks-repayments"] label p > :nth-child(5) { order: 1; }
+    [class*="st-key-ticks-repayments"] label p > :nth-child(4) { order: 2; }
+    [class*="st-key-ticks-repayments"] label p > :nth-child(n+6) { order: 3; }
+    [class*="st-key-ticks-"] label p > :nth-child(6) { padding-left: 1.2em !important; }          /* a date beside a figure set right */
+}
 [class*="st-key-ticks-"] label p strong code { color: var(--short) !important; }
 [class*="st-key-ticks-"] label p em code { color: var(--caution) !important; }
 
@@ -3111,23 +3120,24 @@ html body [class*="st-key-tickfoot-"] [data-testid^="stBaseButton"]:disabled { b
 
 /* A tablet, or a phone held sideways: the box and the issuer stay in view while the rest is swiped, so what is ticked is always named. */
 @media (min-width: 761px) and (max-width: 1359px) {
-    [class*="st-key-ticks-"] { --tick-n: 87.5; }
-    [class*="st-key-ticks-repayments"] { --tick-n: 93; }
+    [class*="st-key-ticks-"] { --tick-n: 79; --tick-6: 7.2em; }
+    [class*="st-key-ticks-repayments"] { --tick-n: 85; --tick-6: 7.5em; --tick-7: 10.8em; }
     [class*="st-key-ticks-"] [data-testid="stCheckbox"] label { min-height: 42px; padding: 0 var(--s3); gap: 0; --row: transparent; }
     [class*="st-key-ticks-"] [data-testid="stCheckbox"] label:has(input:checked) { --row: var(--accent-fill); }
     [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p {
-        grid-template-columns: 10.8em 6.9em 7.5em minmax(4.8em, 1fr) minmax(7.5em, 1fr) minmax(var(--tick-6), 1fr) minmax(7.5em, 1fr);
+        /* both amounts in view beside the open menu, before any swipe */
+        column-gap: var(--s2); grid-template-columns: 9.6em 7.2em minmax(4.3em, 1fr) minmax(var(--tick-6), 1fr) minmax(var(--tick-7, 7.2em), 1fr) 8.1em minmax(7.5em, 1fr);
     }
     [class*="st-key-ticks-"] [data-testid="stCheckbox"] label[data-baseweb="checkbox"] > span:first-child { position: sticky; left: var(--s3); z-index: 2; }
     /* the hidden input goes with its box: a tap gives it focus, and the browser had scrolled the table back to it */
     [class*="st-key-ticks-"] [data-testid="stCheckbox"] label > input { position: sticky !important; left: var(--s3); }
-    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label p > code:nth-child(2) {
-        order: -1; position: sticky; left: 0; z-index: 1; min-height: 42px; display: flex; align-items: center;
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label p > code:nth-child(1) {
+        position: sticky; left: 0; z-index: 1; min-height: 42px; display: flex; align-items: center;
         margin-left: -38px; padding-left: 38px !important;
         white-space: normal; line-height: 1.25; border-right: 1px solid var(--line-faint) !important;
         background: linear-gradient(var(--row), var(--row)), var(--surface-1) !important;
     }
-    [class*="st-key-tickhead-"] [data-testid="stCheckbox"] label p > code:nth-child(2) { min-height: 34px; background: var(--surface-2) !important; }
+    [class*="st-key-tickhead-"] [data-testid="stCheckbox"] label p > code:nth-child(1) { min-height: 34px; background: var(--surface-2) !important; }
 }
 /* On a phone a row is three short lines: issuer and amount, date and account, ISIN and how it stands. */
 @media (max-width: 760px) {
@@ -3136,13 +3146,13 @@ html body [class*="st-key-tickfoot-"] [data-testid^="stBaseButton"]:disabled { b
         grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s3);
         grid-template-areas: "iss iss amt" "due acct sub" "isin isin st";
     }
-    [class*="st-key-ticks-"] label p > :nth-child(1) { grid-area: due; }
-    [class*="st-key-ticks-"] label p > :nth-child(2) { grid-area: iss; }
-    [class*="st-key-ticks-"] label p > :nth-child(3) { grid-area: isin; }
-    [class*="st-key-ticks-"] label p > :nth-child(4) { grid-area: acct; }
-    [class*="st-key-ticks-"] label p > :nth-child(5), [class*="st-key-ticks-"] label p > :nth-child(5) code { grid-area: st; text-align: right; }
-    [class*="st-key-ticks-"] label p > :nth-child(6) { grid-area: sub; }
-    [class*="st-key-ticks-"] label p > :nth-child(7) { grid-area: amt; }
+    [class*="st-key-ticks-"] label p > :nth-child(1) { grid-area: iss; }
+    [class*="st-key-ticks-"] label p > :nth-child(2) { grid-area: isin; }
+    [class*="st-key-ticks-"] label p > :nth-child(3) { grid-area: acct; }
+    [class*="st-key-ticks-"] label p > :nth-child(4) { grid-area: sub; }
+    [class*="st-key-ticks-"] label p > :nth-child(5) { grid-area: amt; }
+    [class*="st-key-ticks-"] label p > :nth-child(6) { grid-area: due; }
+    [class*="st-key-ticks-"] label p > :nth-child(7), [class*="st-key-ticks-"] label p > :nth-child(7) code { grid-area: st; text-align: right; }
     [class*="st-key-tickhead-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p { display: block; }
     [class*="st-key-tickhead-"] label p > code:not(:nth-child(8)) { display: none; }
     [class*="st-key-tickfoot-"] [data-testid="stHorizontalBlock"] { flex-direction: column; align-items: stretch !important; gap: var(--s2) !important; }

@@ -31,7 +31,7 @@ from ui.components import render_chart_panel, render_empty_state, render_kpi_str
 from ui.components import render_note, render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
 from ui.palette import UI_CHART_HEIGHT_LARGE
-from ui.theme import chart_color, chart_layout, style_axes
+from ui.theme import chart_color, chart_layout, stack_totals, style_axes
 
 #: How far ahead the reinvestment plan looks.
 REDEPLOY_MONTHS = 6
@@ -111,35 +111,26 @@ def _answer(df, totals) -> str:
 
 
 def _ladder_figure(buckets):
-    """2.8.0's maturity profile: face and cost per bucket, grouped, labelled in the short form."""
-    x = list(buckets.index)
-    div, word = chart_unit(max(buckets["Face"].max(), buckets["Cost"].max()) if not buckets.empty else 0)
+    """The principal that comes back in each bucket. 4.10.0: its cost, within a few per cent of it, had a bar of its own
+    beside each one; it is in the figures a bar shows."""
+    x, face, cost = list(buckets.index), buckets["Face"].tolist(), buckets["Cost"].tolist()
+    div, word = chart_unit(max(face) if face else 0)
+    whole = sum(face)
     fig = go.Figure()
-    face_hues = [chart_color("amber") if b == "Matured" else chart_color("cyan") for b in x]
-    for col, name, hues in (("Face", "Principal", face_hues), ("Cost", "Cost Basis", chart_color("slate"))):
-        vals = buckets[col].tolist()
+    for name, hue, mine in (("Principal", "cyan", [b != "Matured" for b in x]), ("Matured", "amber", [b == "Matured" for b in x])):
+        if not any(mine):
+            continue
         fig.add_trace(go.Bar(
-            x=x, y=[v / div for v in vals], name=name, marker_color=hues, marker_line_width=0,
-            customdata=[[fmt_inr(v)] for v in vals],
-            hovertemplate=f"{name}: %{{customdata[0]}}<extra></extra>", showlegend=False,
+            x=[b for b, m in zip(x, mine) if m], y=[v / div for v, m in zip(face, mine) if m], name=name,
+            marker_color=chart_color(hue), marker_line_width=0, showlegend="Matured" in x,
+            customdata=[[fmt_inr(v), fmt_inr(c), fmt_pct(v / whole if whole else 0)] for v, c, m in zip(face, cost, mine) if m],
+            hovertemplate="Principal: %{customdata[0]} · %{customdata[2]}<br>Cost: %{customdata[1]}<extra></extra>",
         ))
-    # One figure a bucket, the principal's, over the pair: a figure on every bar was shrunk to 5px on a phone.
-    fig.add_trace(go.Scatter(x=x, y=buckets[["Face", "Cost"]].max(axis=1) / div, mode="text", showlegend=False, hoverinfo="skip",
-                             text=[f"{v / div:,.2f}" for v in buckets["Face"]], textposition="top center", cliponaxis=False,
-                             textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate"))))
-    # The legend names each colour once. Plotly draws a bar trace's swatch from its first bar, which is the amber
-    # Matured bucket whenever there is one: the legend then called the cyan principal bars amber.
-    keys = [("Principal", chart_color("cyan")), ("Cost Basis", chart_color("slate"))]
-    if "Matured" in x:
-        keys.append(("Matured", chart_color("amber")))
-    for name, hue in keys:
-        fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=name, hoverinfo="skip",
-                                 marker=dict(symbol="square", size=10, color=hue)))
-    fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_LARGE), barmode="group", bargap=0.3,
-                      bargroupgap=0.06, legend_traceorder="normal")
+    fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_LARGE), barmode="stack", bargap=0.3, legend_traceorder="normal")
+    fig.update_xaxes(categoryorder="array", categoryarray=x)
     style_axes(fig, y_title=f"₹ {word}")
-    top = max(buckets["Face"].max(), buckets["Cost"].max()) / div if not buckets.empty else 1.0
-    fig.update_yaxes(range=[0, top * 1.14 if top > 0 else 1])
+    if x:
+        stack_totals(fig, x, [v / div for v in face])
     return fig
 
 
@@ -170,7 +161,7 @@ def render_maturity_page() -> None:
 
     render_section_header(
         "The Ladder",
-        "Principal (blue) and the cost behind it (grey) by when it comes back — instalments on their own "
+        "Principal by when it comes back — instalments on their own "
         "dates, the rest at maturity — for the account chosen below. A bond past its maturity date that "
         "still carries face sits in Matured, in amber, until its principal repayment is recorded.",
         icon="bar-chart", accent="cyan")
@@ -183,8 +174,8 @@ def render_maturity_page() -> None:
         return
     render_chart_panel(
         _ladder_figure(buckets), "maturity-ladder",
-        context=f"{scope} · {plural(len(buckets), 'bucket')} · principal and cost by when it comes back · ₹ "
-                f"{chart_unit(max(buckets['Face'].max(), buckets['Cost'].max()) if not buckets.empty else 0)[1]}",
+        context=f"{scope} · {plural(len(buckets), 'bucket')} · principal by when it comes back · ₹ "
+                f"{chart_unit(buckets['Face'].max() if not buckets.empty else 0)[1]}",
         footer=html.escape(BUCKET_RULE),
     )
     mine = df if acct == "All" else df[df["account"] == acct]
@@ -236,11 +227,13 @@ def _render_redeploy(df, scope, acct) -> None:
     view = tot.reset_index()
     view["mo"] = [m if m == "Total" else f"{m.to_timestamp():%b %Y}" for m in view["mo"]]
     view.columns.name = None
+    each = [c for c in view.columns if c not in ("mo", "All", "Principal")]
+    view = view[["mo", "All", "Principal", *(each if len(each) > 1 else [])]]      # one account is its own total
     money = {c: (lambda v: fmt_inr(v) if v > 0.005 else "—") for c in view.columns if c != "mo"}
     per = plan.groupby("account")["principal"].sum()
     render_table_panel(view, "redeploy", label_col="mo",
                        context=f"{scope} · this month and the next {REDEPLOY_MONTHS} · cash back per account",
-                       col_labels={"mo": "Month", "Principal": "Of which principal", "All": "All accounts"},
+                       col_labels={"mo": "Month", "Principal": "Of which principal", "All": "All accounts" if acct == "All" else "Cash back"},
                        col_format=money,
                        footer=html.escape("Principal to reinvest: " + " · ".join(
                            f"{a} {fmt_inr(v)}" for a, v in per.items() if v > 0.005) + "."
@@ -257,7 +250,7 @@ def _render_options(df, scope) -> None:
     render_section_header("Options Ahead", f"{plural(len(o), 'call or put date')} filed for bonds held, within a "
                           "year. The ladder above counts each bond to its maturity; a call can bring principal back "
                           "early, a put lets the holder ask for it.", icon="alert-triangle", accent="amber")
-    cols = ["date", "days", "kind", "issuer", "isin", "accounts", "face", "notice", "source"]
+    cols = ["date", "days", "kind", "issuer", "isin", "notice", "accounts", "face", "source"]     # a notice missed is the option lost
     # No notice dates filed is "—", as every empty cell here; an empty string left the column blank.
     render_table_panel(o[[c for c in cols if c in o]].assign(
                            date=pd.to_datetime(o["date"]),

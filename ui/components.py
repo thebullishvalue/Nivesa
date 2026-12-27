@@ -1146,7 +1146,8 @@ def _table_extras(t: dict) -> str:
 
     On a tablet (4.9.3, the widths of theme.css's tick table) a table wider than its frame keeps the issuer in view
     wherever its column stands (``data-pin``), or else the row's name; a long name or explanation is wrapped, where it
-    had run on one line for up to eight screens; and the frame grows with the rows. A phone and a desk are as before."""
+    had run on one line for up to eight screens; and the frame grows with the rows. A phone is as before;
+    on a desk (4.10.0) the explanations share the room the figures leave, so that a row is seen whole where it can be."""
     css = f"""
     th button {{ all:unset; cursor:pointer; }}
     th button:hover, th[aria-sort] button {{ color:{t['ink_primary']}; }}
@@ -1177,12 +1178,17 @@ def _table_extras(t: dict) -> str:
         box.classList.remove('tab', 'tall'); box.style.maxHeight = ''; held(frame, '');
         box.querySelectorAll('.pin, .wrap').forEach(c => { c.classList.remove('pin', 'wrap'); c.style.minWidth = ''; });
         const wide = box.clientWidth, pin = Number(box.dataset.pin);
-        if (screen < 761 || screen > 1359 || box.scrollWidth <= wide + 1 || !heads[pin]) return false;
+        if (screen < 761 || box.scrollWidth <= wide + 1 || !heads[pin]) return false;
         const long = heads.map(h => h.offsetWidth), wrap = (i, w) => cells(i).forEach((c, n) => { if (n) c.classList.add('wrap'); c.style.minWidth = w + 'px'; });
         box.classList.remove('stay'); box.classList.add('tab'); cells(pin).forEach(c => c.classList.add('pin'));
         const name = Math.min(long[pin], Math.max(170, Math.round(wide * 0.32)));
         if (long[pin] > name) wrap(pin, name);
-        heads.forEach((h, i) => { if (i !== pin && !h.classList.contains('num') && long[i] > 340) { wrap(i, Math.max(260, Math.min(440, wide - name - 16))); box.classList.add('tall'); } });
+        const text = heads.map((h, i) => i).filter(i => i !== pin && !heads[i].classList.contains('num') && long[i] > 340);
+        // on a desk the sentences share the room the figures leave, so that the row is seen whole where it can be
+        const rest = wide - long.reduce((n, w, i) => n + (i === pin ? name : text.includes(i) ? 0 : w), 0) - 2;
+        const share = Math.floor(rest / (text.length || 1)), desk = screen > 1359;
+        // where they do not all fit, the first is kept narrow beside the row and the others, off the frame, run wide: narrow, they made every row in sight tall
+        text.forEach((i, n) => { wrap(i, Math.min(long[i], !desk ? Math.max(260, Math.min(440, wide - name - 16)) : share >= 220 ? share : n ? 640 : 260)); box.classList.add('tall'); });
         const tall = document.querySelector('table').offsetHeight, most = Number(box.dataset.most), h = tall <= most + 66 ? tall : most;
         if (h > box.clientHeight + 1) { box.style.maxHeight = h + 'px'; held(frame, h + 'px'); }
         return true;

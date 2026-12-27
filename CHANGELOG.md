@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.10.0] — 2026-12-27
+### Changed
+- **Coupons reads as the check is made**: issuer, ISIN, account, interest, after TDS, then the due date and the days waited.
+  Both amounts are in view on a tablet before any swipe. Repayments due, and the confirmed and not-received lists, follow
+  the same order. The phone's rows are as they were.
+- **Every other table was held to its own job**, and its deciding column moved up: the total on Cashflows, the weight on
+  Issuers, the reason on the Watch List, value beside cost and gain on Market Value, the notice dates on Options Ahead, the
+  ISIN and yield on Candidates, the amount on the Ledger, Tax and Import, the whole book before each account on Maturity and
+  the rating and sector tables, and the account before the family in a pick. The tax file (Excel) follows its tables.
+- **Long text wraps on a computer too**, so the Watch List, the change log and the audit trail are seen whole.
+### Charts
+- Overview, Cashflows (up to six months) and Maturity write each bar's total over it.
+- Maturity draws the principal alone. Its cost, almost the same height, had a second bar beside each; it is in the figures
+  a bar shows, with the share of the principal.
+
 ## [4.9.5] — 2026-12-27
 ### Fixed
 - **A finger passing over a chart scrolls the page.** It drew a zoom box instead, and the page stood still. A tap still shows

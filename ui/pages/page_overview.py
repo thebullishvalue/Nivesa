@@ -27,7 +27,7 @@ from ui.components import render_notice_rail
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_table_panel
 from ui.palette import UI_CHART_HEIGHT_MEDIUM
-from ui.theme import chart_color, chart_layout, chart_rgba, style_axes
+from ui.theme import chart_color, chart_layout, chart_rgba, stack_totals, style_axes
 
 TOOLTIPS = {
     "cost": "What the book cost: every live position's running average-cost basis, net of principal "
@@ -71,14 +71,14 @@ def overview_kpis(totals: dict) -> list[dict]:
 #: Capital Allocation columns: (source column, header, formatter) — the 2.8.0 table's nine columns.
 _ALLOC_COLS = (
     ("account", "Account", None),
-    ("Pos", "Positions", lambda v: f"{int(v)}"),
-    ("Issuers", "Issuers", lambda v: f"{int(v)}"),
-    ("Face", "Face", fmt_inr),
     ("Cost", "Cost", fmt_inr),
     ("Wt", "Weight", fmt_pct),
-    ("NY", "Coupon (WA)", fmt_pct),
     ("YC", "Yield to cost", fmt_pct),
+    ("NY", "Coupon (WA)", fmt_pct),
     ("Inc", "Annual income", fmt_inr),
+    ("Face", "Face", fmt_inr),
+    ("Pos", "Positions", lambda v: f"{int(v)}"),
+    ("Issuers", "Issuers", lambda v: f"{int(v)}"),
 )
 
 
@@ -115,6 +115,8 @@ def _book_sits_figure(pv):
             customdata=[[fmt_inr(v)] for v in vals],
             hovertemplate=f"{b}: %{{customdata[0]}}<extra></extra>",
         ))
+    if len(pv.index):
+        stack_totals(fig, list(pv.index), [v / div for v in pv.sum(axis=1)])
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_MEDIUM), barmode="stack", bargap=0.45,
                       legend_traceorder="normal")
     style_axes(fig, y_title=f"cost basis (₹ {word})")

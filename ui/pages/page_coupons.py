@@ -74,23 +74,23 @@ def _tracking_form(since) -> None:
 
 
 _DONE_COLS = (
-    ("due_date", "Due", lambda v: f"{v:%d %b %Y}"),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("account", "Acct", None),
-    ("amount", "Projected", fmt_inr),
     ("received_amount", "Received", fmt_inr),
+    ("amount", "Projected", fmt_inr),
     ("diff", "Difference", _diff),
     ("credited", "Bank credit", lambda v: "—" if pd.isna(v) else fmt_inr(v)),
+    ("due_date", "Due", lambda v: f"{v:%d %b %Y}"),
     ("on", "Credited on", None),
     ("signed", "Confirmed on", None),
 )
 _LOST_COLS = (
-    ("due_date", "Due", lambda v: f"{v:%d %b %Y}"),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("account", "Acct", None),
     ("received_amount", "Received", fmt_inr),
+    ("due_date", "Due", lambda v: f"{v:%d %b %Y}"),
     ("signed", "Confirmed on", None),
 )
 
@@ -121,17 +121,17 @@ def _stands(r) -> "str | tuple[str, str]":
 @st.fragment
 def _tick_list(open_, who: str) -> None:
     """Each open coupon with a box, nothing ticked to begin with: only a statement shows that money came. A
-    fragment, so a tick redraws the table and its total and not the page. The last column is the figure a bank
-    statement shows; the ISIN is there because one issuer can pay twice in a day."""
+    fragment, so a tick redraws the table and its total and not the page. The columns run as the check does (4.10.0):
+    whose bond, by issuer, ISIN and account, then the two amounts a statement may show, then when it was due."""
     rows = open_.assign(_o=open_["status"].map({"missing": 0, "late": 1, "due": 2})).sort_values(
         ["_o", "due_date", "issuer", "account", "isin"]).drop(columns="_o")
     gone = (rows["status"] == "missing").any()
     tick_table("coupons", list(rows.itertuples()), turn=_round(), row_key=_key, actions=_act,
                context=f"To confirm · {plural(len(rows), 'coupon')}{who} · {fmt_inr(rows['amount'].sum())} · "
                        + ("not received, then oldest first" if gone else "oldest first"),
-               heads=("Due", "Issuer", "ISIN", "Acct", "Waiting", "Interest", "After TDS"),
-               cells=lambda r: (f"{r.due_date:%d %b %Y}", r.issuer, r.isin, r.account, _stands(r), fmt_inr(r.amount),
-                                fmt_inr(after_tds(r.amount))))
+               heads=("Issuer", "ISIN", "Acct", "Interest", "After TDS", "Due", "Waiting"),
+               cells=lambda r: (r.issuer, r.isin, r.account, fmt_inr(r.amount), fmt_inr(after_tds(r.amount)),
+                                f"{r.due_date:%d %b %Y}", _stands(r)))
 
 
 def _act(hit: list) -> None:

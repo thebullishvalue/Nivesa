@@ -23,15 +23,15 @@ from ui.components import render_empty_state, render_section_header, render_tabl
 _COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("bond_type", "Type", None),
-    ("sector", "Sector", None),
-    ("live_rating", "Rating in use", None),
-    ("credit_rating", "Rating entered", None),
     ("coupon_rate", "Coupon", fmt_pct),
     ("frequency", "Frequency", None),
-    ("face_value", "Face per unit", fmt_inr),
     ("maturity_date", "Maturity", None),
     ("days", "Days left", lambda v: f"{int(v):,}d"),
+    ("live_rating", "Rating in use", None),
+    ("credit_rating", "Rating entered", None),
+    ("face_value", "Face per unit", fmt_inr),
+    ("sector", "Sector", None),
+    ("bond_type", "Type", None),
 )
 
 #: The CSV export: the same rows and columns at full precision, the coupon in percent to match its label.

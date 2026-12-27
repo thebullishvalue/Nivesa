@@ -158,7 +158,7 @@ def test_maturity_page_every_account(apptest, frozen, acct):
     from core.views import principal_ladder
     nb, nr = len(principal_ladder(get_positions_dataframe()[0], acct)), len(g["maturity_rows"])
     ctx = _contexts(md)
-    assert f"{_scope(acct)} · {nb} bucket{'s' if nb != 1 else ''} · principal and cost by when it comes back · ₹ {_unit(acct)}" in ctx
+    assert f"{_scope(acct)} · {nb} bucket{'s' if nb != 1 else ''} · principal by when it comes back · ₹ {_unit(acct)}" in ctx
     assert any(c.startswith(f"{_scope(acct)} · {nr} position") for c in ctx), ctx
 
 
