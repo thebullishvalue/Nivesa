@@ -384,6 +384,8 @@ PLOTLY_CONFIG = dict(
     ],
     toImageButtonOptions=dict(format="png", scale=2, filename="nivesa-chart"),
     scrollZoom=False,
+    # 4.9.4: an axis' own drag strips held a finger that meant to scroll the page.
+    showAxisDragHandles=False,
     doubleClick="reset",
     responsive=True,
 )
@@ -641,8 +643,17 @@ _POPOVER_GUARD_JS = (  # no double quotes: it is embedded in one below
     "e.stopPropagation();});"
     # On a phone the open rail covers the page, so a run started from it closes it.
     "document.body.addEventListener('click',function(e){var t=e.target;"
-    "if(window.innerWidth<768&&t&&t.closest&&t.closest('[data-testid=stSidebar] button[kind^=primary]'))setTimeout(function(){"
-    "var b=document.querySelector('[data-testid=stSidebarCollapseButton] button');if(b)b.click();},150);});"
+    # 4.9.4: so does a page chosen from it. Streamlit closes it for a phone only, and a small iPad says it is a Mac.
+    "if(window.innerWidth<768&&t&&t.closest&&t.closest('[data-testid=stSidebar] button[kind^=primary],"
+    "[data-testid=stSidebarNavLink]'))setTimeout(function(){"
+    "var b=document.querySelector('[data-testid=stSidebar][aria-expanded=true] [data-testid=stSidebarCollapseButton] button');"
+    "if(b)b.click();},150);});"
+    # 4.9.4: a tap on a chart shows its figures. The browser says the mouse left as soon as the finger does, which
+    # took them away; that is not passed on until the next touch.
+    "var tapped=null;document.addEventListener('touchstart',function(e){var t=e.target;"
+    "tapped=t&&t.closest?t.closest('.js-plotly-plot .drag'):null;},{capture:true,passive:true});"
+    "document.addEventListener('mouseout',function(e){"
+    "if(tapped&&e.target===tapped)e.stopPropagation();},true);"
     # A new query string on the same page replaces its history entry, so Back leaves the page in one press.
     "var h=window.history,p=h.pushState;h.pushState=function(s,x,u){"
     "var n=new URL(u||'',window.location.href);"

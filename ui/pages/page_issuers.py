@@ -102,7 +102,7 @@ def _concentration_figure(ir):
         marker_color=[chart_color(_HUE[t]) for t in tiers], marker_line_width=0,
         # The name comes from customdata: %{y} carries the axis's two-space tick suffix ("Elm Micro Credit  : …").
         customdata=[[fmt_pct(w), fmt_inr(c), str(i)] for w, c, i in zip(weights, rows["Cost"], rows["issuer"])],
-        hovertemplate="%{customdata[2]}: %{customdata[0]} of cost · %{customdata[1]}<extra></extra>",
+        hovertemplate="%{customdata[2]}<br>%{customdata[0]} of cost · %{customdata[1]}<extra></extra>",
     ))
     # Each share is written past the bar and past the danger line: beside a short bar the two lines ran through it.
     fig.add_trace(go.Scatter(

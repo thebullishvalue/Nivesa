@@ -50,7 +50,7 @@ def render_add_security_page():
                                 **_kw("add_freq", index=_at(FREQUENCIES, dflt.get("frequency"))))
         with c2:
             cpn = st.number_input("Coupon Rate (%)", 0.0, 100.0, step=0.01, format="%.2f", **_kw("add_cpn", value=None),
-                                  placeholder="0 for a zero-coupon bond")
+                                  placeholder="0 if none")
             fv = st.number_input("Face Value at Issue (per bond)", min_value=0.0, step=100.0,
                                  **_kw("add_fv", value=float(dflt.get("face_value") or 1000.0)),
                                  help="The face of one bond when it was issued, before any instalment was "

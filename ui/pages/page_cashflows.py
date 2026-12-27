@@ -103,6 +103,28 @@ def _window() -> str:
     return tf if tf in WINDOWS else "6M"
 
 
+#: Month names that stand side by side across a phone.
+MAX_LABELS = 8
+
+
+def _months_across(x) -> int:
+    """Calendar months from the first bar to the last, both counted."""
+    if not len(x):
+        return 0
+    return (x.max().year - x.min().year) * 12 + x.max().month - x.min().month + 1
+
+
+def _label_months(first, last) -> list:
+    """The months named under a window of more than a year: every third, sixth or twelfth from January, so that
+    no more than ``MAX_LABELS`` stand in a row (4.9.4: 73 names were drawn over one another)."""
+    months = pd.date_range(first, last, freq="MS")
+    for step in (3, 6, 12, 24, 60):
+        at = [m for m in months if ((m.year * 12 + m.month - 1) % step) == 0]
+        if len(at) <= MAX_LABELS:
+            break
+    return at
+
+
 def _monthly_figure(mcf):
     """Coupon (emerald) stacked under principal (cyan), one bar per calendar month, in ₹ lakh."""
     x = mcf['mo'].dt.to_timestamp()
@@ -120,7 +142,13 @@ def _monthly_figure(mcf):
                       legend_traceorder="normal")
     style_axes(fig, y_title=f"₹ {word} per month")
     # One tick per month under its bar (3.14.0: auto ticks fell mid-month and named a month twice).
-    fig.update_xaxes(type="date", hoverformat="%b %Y", tickformat="%b %Y", dtick="M1", ticklabelmode="period")
+    months = _months_across(x)
+    fig.update_xaxes(type="date", hoverformat="%b %Y", tickformat="%b<br>%Y" if months <= MAX_LABELS else "%b %Y",
+                     dtick="M1", ticklabelmode="period", autotickangles=[0, 90])
+    if months > 12:
+        at = _label_months(x.min(), x.max())
+        fig.update_xaxes(tickmode="array", tickvals=[m + pd.Timedelta(days=14) for m in at],
+                         ticktext=[m.strftime("%b<br>%Y" if m.month == 1 or m == at[0] else "%b") for m in at], ticklabelmode="instant")
     if len(x):                   # whole months, the first and the last included
         fig.update_xaxes(range=[x.min(), x.max() + pd.offsets.MonthBegin(1)])
     return fig

@@ -3768,6 +3768,14 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
 [data-testid="stTextArea"] textarea {
     font-family: var(--mono) !important; font-size: var(--fs-xs) !important; color: var(--ink) !important;
 }
+/* 4.9.4: Safari on an iPhone or iPad zooms the whole page when a field with type under 16px is touched, and
+   stays there. Under a finger every field is 16px; a mouse keeps the page's 14px. */
+@media (pointer: coarse) {
+    [data-testid="stSelectbox"] [data-baseweb="select"] :is(div[value], div, span, input),
+    [data-testid="stMultiSelect"] [data-baseweb="select"] input,
+    :is([data-testid="stTextInput"], [data-testid="stDateInput"], [data-testid="stNumberInput"]) input,
+    [data-testid="stTextArea"] textarea { font-size: 16px !important; }
+}
 :is([data-testid="stTextInput"], [data-testid="stDateInput"], [data-testid="stNumberInput"]) input::placeholder,
 [data-testid="stTextArea"] textarea::placeholder { color: var(--ink-quaternary) !important; opacity: 1 !important; }
 :is([data-testid="stTextInput"], [data-testid="stDateInput"], [data-testid="stNumberInput"]) input:disabled,
@@ -4014,3 +4022,19 @@ html body [data-testid^="stBaseButton-primary"]:disabled p { color: var(--ink-te
    that was, and a turn to landscape then leaves blank at the side (see the turn guard in
    ui/theme.py, which makes it measure again). */
 html, body { max-width: 100%; overflow-x: clip; }
+
+/* ── A finger, a tablet ─────────────────────────────────────────────────────────── */
+@media (pointer: coarse) {
+    /* Streamlit hides the menu's close button until a mouse passes over the menu: the first tap on it did nothing. */
+    [data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarCollapseButton"] { visibility: visible !important; }
+    [data-testid="stExpandSidebarButton"] { width: 44px !important; height: 44px !important; min-width: 44px !important; }
+}
+/* A message's title stood beside its words and took half the page: on a tablet it stands over them, as on a phone. */
+@media (max-width: 1100px) { .notice { grid-template-columns: minmax(0, 1fr); gap: var(--s1); } }
+/* The 200px rail: the line under the name took three lines, and the name was pushed to the edge of its band. */
+@media (max-width: 1024px) {
+    [data-testid="stSidebar"] .nav-brand { padding-right: 58px; }
+    [data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: 0; }
+}
+/* What the uploader takes was cut in a narrow column ("XLSX, XLS…"). */
+[data-testid="stFileUploaderDropzoneInstructions"] :is(span, small, div) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }

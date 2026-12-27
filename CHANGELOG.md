@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.9.4] — 2026-12-27
+### Fixed
+- **A finger passing over a chart scrolls the page.** It drew a zoom box instead, and the page stood still. A tap still shows
+  a bar's figures. To zoom or move a chart, choose Zoom or Pan in its toolbar first, on a computer too.
+- **Cashflows names its months where they can be read.** Under All, 73 names were drawn over one another, and six ran
+  together on a phone. A window over a year now names every third month or each January.
+- **An iPhone or iPad no longer zooms the page when a field is touched.** Safari does so for type under 16px, so under a
+  finger every field is 16px, the sign-in's too. A computer keeps 14px.
+- **The menu's close button works at the first tap on a tablet.** It was hidden until the menu was touched. The button that opens
+  the menu is a full finger wide, and on a small tablet held upright the menu closes once a page is chosen.
+- Paper or Slate, or a chart's window, tapped again stays chosen. None was marked.
+- On Issuers a phone shows the whole name with a bar's figures. Its start was cut.
+- On a tablet a message's title stands over its words, not beside them; the name at the top of the menu is clear of the edge; and
+  Import and Add Security show their hints whole.
+
 ## [4.9.3] — 2026-12-27
 ### Fixed
 - **On a tablet every table keeps its issuer in view when it is swiped sideways**, wherever the column stands, or else the
