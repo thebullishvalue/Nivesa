@@ -197,3 +197,17 @@ def test_the_turn_guard_compares_the_page_with_the_window():
     js = theme._TURN_GUARD_JS
     assert "outerWidth" in js and "visibilitychange" in js and "innerWidth" not in js
     assert not set('"\\\n') & set(js)
+
+
+def test_the_open_page_is_blue_with_no_bar_and_a_row_is_as_wide_as_the_fields():
+    css = Path(theme.__file__).with_name("theme.css").read_text(encoding="utf8")
+    row = css[css.index('[data-testid="stSidebarNavLink"] {'):]
+    row = row[:row.index("}")]
+    here = css[css.index('[data-testid="stSidebarNavLink"][aria-current="page"] {'):]
+    here = here[:here.index("}")]
+    assert "border-left" not in row + here and "--accent)" in here
+    assert '[data-testid="stSidebarNavLinkContainer"] { margin: 1px 0; }' in css
+    # Paper has its own rule for a page's name: it kept the open one black
+    text = Path(theme.__file__).read_text(encoding="utf8")
+    paper = re.search(r'aria-current="page"\] :is\(span, p\) \{ color: ([^;]*)', text)
+    assert paper and "--accent" in paper[1]

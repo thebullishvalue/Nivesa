@@ -132,11 +132,11 @@ LIGHT_TOKENS = """
    Paper-specific remainder. */
 [data-testid="stSidebarNavLink"],
 [data-testid="stSidebarNavLink"] span,
-[data-testid="stSidebarNavLink"] p { color: var(--ink-tertiary) !important; }
+[data-testid="stSidebarNavLink"] p { color: var(--ink-secondary) !important; }
 [data-testid="stSidebarNavLink"]:hover,
 [data-testid="stSidebarNavLink"]:hover span { color: var(--ink) !important; }
 [data-testid="stSidebarNavLink"][aria-current="page"],
-[data-testid="stSidebarNavLink"][aria-current="page"] span { color: var(--ink) !important; }
+[data-testid="stSidebarNavLink"][aria-current="page"] :is(span, p) { color: color-mix(in srgb, var(--accent) 86%, var(--ink)) !important; }
 [data-testid="stNavSectionHeader"] { color: var(--ink-quaternary) !important; }
 
 /* Buttons: Streamlit's dark-base face is a dark pill, which on paper reads

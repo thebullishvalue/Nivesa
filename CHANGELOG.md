@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.11.0] — 2026-12-27
+### Changed
+- **The page list, after Samhita's.** A page's row is as wide as the fields and buttons under it; it stood 8px in from both sides.
+  The open page has a blue icon and a blue, heavier name on a soft ground, and no bar at its edge.
+  The titles of the groups stand in line with the rest of the menu.
+
 ## [4.10.2] — 2026-12-27
 ### Fixed
 - **No developer's warning on the page.** Paper or Slate, or a chart's window, tapped again could print Streamlit's yellow box about
