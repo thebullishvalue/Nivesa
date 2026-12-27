@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.8.3] — 2026-12-27
+### Fixed
+- **Section titles are drawn at the weight they were made for.** They asked for 650, which was not loaded, and came out as 700.
+- **₹, ▲ ▼, ≈, → and the name in Devanagari look the same on every device**, on the page and in tables. Neither face's usual files have them, so each device drew its own.
+- **The family skill** checks both: every weight is loaded, and every sign has a face.
+
 ## [4.8.2] — 2026-12-27
 ### Fixed
 - An error or a warning has no coloured edge, like the other messages. Four kinds had kept theirs.
