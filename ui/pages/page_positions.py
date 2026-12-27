@@ -103,15 +103,15 @@ _COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("account", "Acct", None),
-    ("credit_rating", "Rating", None),
-    ("current_units", "Units", lambda v: f"{int(v)}"),
-    ("position_face_value", "Face", fmt_inr),
     ("cost_basis", "Cost", fmt_inr),
-    ("nominal_yield", "Coupon", fmt_pct),
+    ("position_face_value", "Face", fmt_inr),
     ("yield_to_cost", "Yield to cost", lambda v: fmt_pct(v) if v > 0 else "—"),
+    ("nominal_yield", "Coupon", fmt_pct),
     ("annual_coupon_income", "Annual income", fmt_inr),
-    ("macaulay_duration", "Duration", lambda v: f"{v:.2f}y" if v > 0 else "—"),
     ("maturity_date", "Maturity", None),
+    ("credit_rating", "Rating", None),
+    ("macaulay_duration", "Duration", lambda v: f"{v:.2f}y" if v > 0 else "—"),
+    ("current_units", "Units", lambda v: f"{int(v)}"),
 )
 _PNL = ("realized_pnl", "Realized P&L", _signed_inr)
 

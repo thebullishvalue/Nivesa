@@ -132,23 +132,23 @@ def _concentration_figure(ir):
 #: 2.8.0's Concentration Risk table (issuer level) and Issuer Detail table (issuer × ISIN).
 _CONC_COLS = (
     ("issuer", "Issuer", None),
-    ("Pos", "Positions", lambda v: f"{int(v)}"),
-    ("Face", "Face", fmt_inr),
-    ("Cost", "Cost", fmt_inr),
     ("Wt", "Weight", fmt_pct),
-    ("NY", "Coupon (WA)", fmt_pct),
+    ("Cost", "Cost", fmt_inr),
+    ("Face", "Face", fmt_inr),
+    ("Pos", "Positions", lambda v: f"{int(v)}"),
     ("YC", "Yield to cost", lambda v: fmt_pct(v) if v > 0 else "—"),
+    ("NY", "Coupon (WA)", fmt_pct),
 )
 _DETAIL_COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("Units", "Units", lambda v: f"{int(v)}"),
-    ("Face", "Face", fmt_inr),
-    ("Cost", "Cost", fmt_inr),
     ("Wt", "Weight", fmt_pct),
-    ("NY", "Coupon (WA)", fmt_pct),
+    ("Cost", "Cost", fmt_inr),
+    ("Face", "Face", fmt_inr),
     ("YC", "Yield to cost", lambda v: fmt_pct(v) if v > 0 else "—"),
+    ("NY", "Coupon (WA)", fmt_pct),
     ("Inc", "Annual income", fmt_inr),
+    ("Units", "Units", lambda v: f"{int(v)}"),
 )
 
 
@@ -215,9 +215,9 @@ def render_issuers_page() -> None:
 #: Issuer groups: issuers under one parent, counted together.
 _GROUP_COLS = (
     ("group", "Group", None),
-    ("Pos", "Positions", lambda v: f"{int(v)}"),
-    ("Cost", "Cost", fmt_inr),
     ("Wt", "Weight", fmt_pct),
+    ("Cost", "Cost", fmt_inr),
+    ("Pos", "Positions", lambda v: f"{int(v)}"),
     ("members", "Issuers held", None),
 )
 
@@ -242,6 +242,7 @@ def _render_groups(df, acct, scope) -> None:
 def _share_table(frame, key: str, context: str, label: str, footer: str = "") -> None:
     view = frame.reset_index().rename(columns={frame.index.name or "index": "row"})
     view = view.rename(columns={view.columns[0]: "row"})
+    view = view[["row", "All", *[c for c in view.columns if c not in ("row", "All")]]]     # the book, then who makes it so
     render_table_panel(view, key, context=context, label_col="row", footer=footer,
                        col_labels={"row": label},
                        col_format={c: (lambda v: fmt_pct(v) if v > 0 else "—") for c in view.columns if c != "row"})

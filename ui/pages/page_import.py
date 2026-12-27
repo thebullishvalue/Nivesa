@@ -38,8 +38,8 @@ _COLS = (
     ("date", "Date", lambda v: f"{v:%d %b %Y}"),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("kind", "Payment", lambda v: "Interest" if v == "interest" else "Principal"),
     ("amount", "Amount", fmt_inr),
+    ("kind", "Payment", lambda v: "Interest" if v == "interest" else "Principal"),
     ("label", "Status", None),
     ("note", "Check", None),
 )

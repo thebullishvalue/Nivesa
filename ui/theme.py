@@ -29,6 +29,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import plotly.graph_objects as go
 import streamlit as st
 
 from core.config import COMPANY, PRODUCT_NAME, VERSION  # noqa: F401 — re-exported for app.py
@@ -42,7 +43,7 @@ from ui.palette import (  # noqa: F401 — single source of truth, re-exported
 )
 
 __all__ = [
-    "inject_css", "LIGHT_TOKENS", "chart_color", "chart_rgba", "panel_bg", "grid_rgba", "PLOTLY_CONFIG",
+    "inject_css", "LIGHT_TOKENS", "chart_color", "stack_totals", "chart_rgba", "panel_bg", "grid_rgba", "PLOTLY_CONFIG",
     "PLOTLY_MODEBAR", "PLOTLY_LEGEND", "PLOTLY_MARGIN", "chart_layout", "style_axes", "apply_default_hover",
     # re-exported single sources
     "COLOR_ACCENT", "COLOR_AMBER", "COLOR_CYAN", "COLOR_GREEN", "COLOR_PURPLE", "COLOR_RED",
@@ -476,6 +477,16 @@ def chart_layout(
 #: text as a table's column headers rather than Plotly's default sans.
 _AXIS_TICK_FONT = dict(size=12, family="JetBrains Mono, monospace")
 _AXIS_TITLE_FONT = dict(size=12, family="JetBrains Mono, monospace")
+
+
+def stack_totals(fig, x, y, **kw) -> None:
+    """Each bar's total over it, in the axis' unit, and the room it needs (4.10.0): a stacked bar showed its parts and
+    left the figure the chart is for to be read off the scale."""
+    fig.add_trace(go.Scatter(x=x, y=y, mode="text", text=[f"{v:,.2f}" for v in y], textposition="top center",
+                             showlegend=False, hoverinfo="skip", cliponaxis=False, **kw,
+                             textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate"))))
+    top = max(y, default=0)
+    fig.update_yaxes(range=[0, top * 1.14 if top > 0 else 1])
 
 
 def style_axes(fig, y_title: str = "", x_title: str = "", y_range=None, row=None, col=None) -> None:

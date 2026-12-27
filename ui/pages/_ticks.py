@@ -6,8 +6,8 @@ hairlines). The tables themselves are iframes and cannot hold a widget, so each 
 the row: one ``code`` per cell, which theme.css (section "Tick table") lays out as columns. The whole row is the
 target, and a screen reader hears it in full.
 
-Seven columns, the same in both places: due, issuer, ISIN, account, how it stands, how the amount is made up, and
-last the figure to look for in the bank.
+Seven columns, the same in both places, in the order the check is made (4.10.0): issuer, ISIN, account; the two figures
+to hold against the bank statement; then when it was due and how long it has waited.
 """
 
 from __future__ import annotations

@@ -44,9 +44,9 @@ _COLS = (
     ("isin", "ISIN", None),
     ("account", "Acct", None),
     ("transaction_type", "Type", lambda v: str(v).replace("_", " ")),
+    ("amount", "Amount", fmt_inr),
     ("units", "Units", lambda v: "—" if v == 0 else f"{v:+,.0f}".replace("-", "−")),
     ("price", "Price per unit", lambda v: "—" if v == 0 else fmt_inr(v)),
-    ("amount", "Amount", fmt_inr),
     ("notes", "Notes", None),
 )
 

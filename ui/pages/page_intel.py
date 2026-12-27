@@ -61,8 +61,9 @@ _KIND = {"rating": "Rating", "action": "Agency action", "default": "Default flag
 
 
 _WATCH_COLS = (
-    ("issuer", "Issuer", None), ("rating", "Rating", None), ("Cost", "Cost", fmt_inr), ("why", "Why", None),     # the reason in sight
-    ("maturity", "Maturity", lambda v: f"{v:%d %b %Y}"), ("accounts", "Held in", None), ("isin", "ISIN", None),
+    ("issuer", "Issuer", None), ("isin", "ISIN", None), ("why", "Why", None),     # which bond, and the reason
+    ("Cost", "Cost", fmt_inr), ("accounts", "Held in", None), ("rating", "Rating", None),
+    ("maturity", "Maturity", lambda v: f"{v:%d %b %Y}"),
 )
 
 
@@ -130,7 +131,7 @@ def render_watch_page() -> None:
         render_section_header("What Changed", f"{plural(len(ev), 'change')} logged, the newest on {latest}"
                               + (f": {kinds}." if kinds else "."), icon="activity")
         t = ev.assign(seen=[_d(x) for x in ev["seen"]], kind=[_KIND.get(k, k) for k in ev["kind"]])
-        render_table_panel(t[["seen", "kind", "issuer", "detail", "source", "isin"]], "intel-events",
+        render_table_panel(t[["seen", "issuer", "isin", "detail", "kind", "source"]], "intel-events",
                            context=f"CHANGE LOG · {plural(len(t), 'entry', 'entries')} · newest first",
                            label_col="issuer",
                            col_labels={"seen": "Seen", "kind": "Kind", "issuer": "Issuer", "isin": "ISIN",
@@ -335,8 +336,8 @@ def render_value_page() -> None:
               "indication, not a bid. Nothing here changes the ledger or its yields.")
     if len(priced):
         v = priced.assign(as_of=[_d(x) for x in priced["as_of"]]).sort_values("market_value", ascending=False).reset_index(drop=True)
-        render_table_panel(v[["issuer", "isin", "account", "face", "cost_basis", "price", "market_value", "unrealized",
-                              "accrued_interest", "ytm", "as_of", "source"]], "market-value",
+        render_table_panel(v[["issuer", "isin", "account", "market_value", "cost_basis", "unrealized", "price", "as_of",
+                              "ytm", "accrued_interest", "face", "source"]], "market-value",
                            label_col="issuer",
                            context=f"{scope_of(acct)} · {plural(len(v), 'position')} priced · largest value first",
                            col_labels={"issuer": "Issuer", "isin": "ISIN", "account": "Acct", "face": "Face",
@@ -353,7 +354,7 @@ def render_value_page() -> None:
     if len(unpriced):
         render_sub_header("Not priced")
         u = unpriced.assign(last_priced=[_d(x) for x in unpriced["last_priced"]])
-        render_table_panel(u[["issuer", "isin", "account", "face", "cost_basis", "last_price", "last_priced"]],
+        render_table_panel(u[["issuer", "isin", "account", "last_price", "last_priced", "cost_basis", "face"]],
                            "unpriced", label_col="issuer",
                            context=f"{scope_of(acct)} · {plural(len(u), 'position')} · no platform price in the last "
                                    f"{max_age} days",

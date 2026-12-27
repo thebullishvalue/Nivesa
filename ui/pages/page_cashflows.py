@@ -33,7 +33,7 @@ from ui.components import WINDOWS, panel, render_chart_panel, render_empty_state
 from ui.components import render_section_header, render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
 from ui.palette import UI_CHART_HEIGHT_LARGE
-from ui.theme import chart_color, chart_layout, style_axes
+from ui.theme import chart_color, chart_layout, stack_totals, style_axes
 
 TOOLTIPS = {
     "coupons": "Every coupon still to come on the chosen account's live positions, projected on each bond's "
@@ -138,6 +138,9 @@ def _monthly_figure(mcf):
             customdata=[[fmt_inr(v)] for v in vals],
             hovertemplate=f"{name}: %{{customdata[0]}}<extra></extra>",
         ))
+    if 0 < len(x) <= 6:      # 4.10.0: what the month brings in all, over its bar; a longer window has no room
+        tot = (mcf["Coupon"] + mcf["Principal"]).tolist()
+        stack_totals(fig, x, [v / div for v in tot], xperiod="M1", xperiodalignment="middle")
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_LARGE), barmode="stack", bargap=0.3,
                       legend_traceorder="normal")
     style_axes(fig, y_title=f"₹ {word} per month")
@@ -244,7 +247,7 @@ def render_cashflows_page() -> None:
         f"{fmt_inr_short(n_cpn)} of coupons and {fmt_inr_short(n_prin)} of principal. Scroll up for the last "
         f"twelve months ({fmt_inr_short(p_tot)} received), dimmed above today.",
         icon="activity", accent="cyan")
-    cols = ["date", "issuer", "isin", "account", "type", "coupon", "principal", "total"]
+    cols = ["date", "issuer", "isin", "account", "total", "coupon", "principal", "type"]
     view = pd.concat([past[cols], n12[cols]], ignore_index=True) if not past.empty else n12[cols].reset_index(drop=True)
     ics = cashflows_ics(cdf)
     render_table_panel(
