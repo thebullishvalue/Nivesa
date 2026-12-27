@@ -107,10 +107,11 @@ def test_password_gates_the_app(monkeypatch, apptest):
     assert not at.exception
     assert [t.label for t in at.text_input] == ["Password"]
     assert not any("Capital Allocation" in m.value for m in at.markdown)
-    # 3.16.0: the landing page is the front door, the form is in its sidebar, and no account is named
-    assert [t.label for t in at.sidebar.text_input] == ["Password"]
-    shown = " ".join(m.value for m in at.markdown)
-    assert "What It Shows" in shown and "Start Here" not in shown
+    # 4.9.0: a screen of its own, with nothing in the sidebar, nothing about the app and no account named
+    assert not at.sidebar.text_input and not at.sidebar.markdown and not at.sidebar.button
+    assert [b.label for b in at.button] == ["Sign in"]
+    shown = " ".join(m.value for m in at.markdown if "<style" not in m.value)
+    assert "What It Shows" not in shown and "Engines" not in shown
     from core.config import ACCOUNTS
     assert not any(a.lower() in shown.lower() for a in ACCOUNTS)
 

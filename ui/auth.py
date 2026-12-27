@@ -1,6 +1,6 @@
 """
 Nivesa — the sign-in gate: one shared password in front of the ledger. Signed out, the app shows its
-landing page with the form in the sidebar; nothing of the ledger is loaded or named until it is right.
+name and the form, and nothing else; nothing of the ledger is loaded or named until it is right.
 
 The password is read from ``NIVESA_PASSWORD`` (environment) or ``[auth] password`` in
 ``.streamlit/secrets.toml`` / the host's secrets panel — never from the repository. Set one wherever
@@ -126,12 +126,11 @@ def render_device_cookie() -> None:
 
 
 def render_sign_in() -> None:
-    """The sign-in form, in the landing page's sidebar (3.16.0; it had been a screen of its own). The right
+    """The sign-in form, a screen of its own again (4.9.0; from 3.16.0 it stood in a sidebar). The right
     password reruns the app, which then opens the ledger; a wrong one says so under the field."""
     pw = configured_password() or ""
-    st.markdown('<div class="sidebar-title">Sign in</div>', unsafe_allow_html=True)
-    with st.form("signin", border=False):
-        given = st.text_input("Password", type="password", key="signin_pw")
+    with st.form("signin", border=True):
+        given = st.text_input("Password", type="password", key="signin_pw", autocomplete="current-password")
         keep = st.checkbox("Keep me signed in", key="signin_keep",
                            help=f"On this device, for {_DAYS} days or until you sign out. Leave it off on a shared one.")
         submitted = st.form_submit_button("Sign in", type="primary", width="stretch")

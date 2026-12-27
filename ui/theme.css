@@ -2788,6 +2788,12 @@
    which left the button outside the box), and the "Press Enter to submit form" hint, which ran under
    the button, is not drawn. */
 [data-testid="stForm"]:has(input[type="password"]) { max-width: 440px; }
+/* Signing in: the name, the form, and nothing else. There is nothing in the rail before someone is in. */
+.stApp:has(.st-key-gate) :is([data-testid="stSidebar"], [data-testid="stExpandSidebarButton"]) { display: none !important; }
+.st-key-gate { width: 100% !important; max-width: 400px; margin: clamp(8px, 9vh, 96px) auto 0 !important; gap: 16px !important; }
+.st-key-gate .nav-brand { padding: 0 0 16px !important; margin: 0 !important; border: 0 !important; text-align: center; background: none !important; position: static !important; }
+.st-key-gate .nav-brand .mark { font-size: var(--fs-2xl) !important; }
+.st-key-gate [data-testid="stForm"] { max-width: none; background: var(--surface-1) !important; border: 1px solid var(--line) !important; border-radius: var(--r-lg) !important; padding: 20px !important; }
 [data-testid="stForm"]:has(input[type="password"]) [data-testid="InputInstructions"] { display: none !important; }
 .stTextInput [data-baseweb="base-input"]:has(input[type="password"]) {
     background: var(--bg) !important; border: 1px solid var(--line-strong) !important;

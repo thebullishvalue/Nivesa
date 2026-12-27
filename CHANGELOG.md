@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.9.0] — 2026-12-27
+### Changed
+- **Signing in is a screen of its own: the name, the password, and nothing else**, as in Samhita. The form stood in the
+  sidebar of a landing page about the app. A phone keeps the sidebar closed, so nothing there said how to get in.
+- The password, *Keep me signed in* for 30 days and the wait after wrong tries are as they were, and a link to one page
+  still opens that page after signing in. Paper or Slate is chosen in the sidebar once in.
+- The landing page is for an empty ledger only, after signing in.
+
 ## [4.8.3] — 2026-12-27
 ### Fixed
 - **Section titles are drawn at the weight they were made for.** They asked for 650, which was not loaded, and came out as 700.
