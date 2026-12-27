@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.8.2] — 2026-12-27
+### Fixed
+- An error or a warning has no coloured edge, like the other messages. Four kinds had kept theirs.
+- **Charts group figures as the page does.** A scale or a hover reads 1,30,000, not 130,000.
+- A chosen item in a list shows its whole name where there is room, and a message stands level in its box.
+- **The family skill** has what Samhita's pass taught.
+
 ## [4.8.1] — 2026-12-27
 ### Changed
 - Issuers writes each share past its bar and past the danger line, and a two-line name has room.
