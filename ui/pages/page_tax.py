@@ -19,6 +19,7 @@ import streamlit as st
 
 from core.formatting import fmt_inr
 from core.tax import TDS_RATE, fy_bounds, fy_choices, fy_label, fy_start
+from ui import usage
 from ui.book import load_book, tax_year
 from ui.components import render_kpi_strip, render_note, render_section_header, render_sub_header, render_table_panel
 from ui.pages._analytics import plural, remember, remembered
@@ -146,7 +147,7 @@ def render_tax_page() -> None:
     # 4.3.0: on the strip that chooses the year and the account, as the file holds that choice's every table
     stem = label.replace(' ', '_') + ("" if acct == "All" else f"_{acct}")
     with c3:
-        st.download_button(f"Download {label}{who} (Excel)", _xlsx(label, parts), f"nivesa_{stem}.xlsx",
+        st.download_button(f"Download {label}{who} (Excel)", usage.file("tax year as Excel", lambda: _xlsx(label, parts)), f"nivesa_{stem}.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tax-xlsx",
                            on_click="ignore")
     render_sub_header("By account")

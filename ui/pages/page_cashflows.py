@@ -27,6 +27,7 @@ from core.formatting import fmt_inr, fmt_inr_short, chart_unit
 from core.views import cashflows_ics
 from core.views import (FORWARD_WINDOW_MONTHS, cashflow_totals, forward_window_end,
                         in_forward_window, is_empty_book, nearterm_cashflows)
+from ui import usage
 from ui.book import coming_cashflows, load_book, paid_cashflows
 from ui.pages._forms import render_no_positions
 from ui.components import WINDOWS, panel, render_chart_panel, render_empty_state, render_kpi_strip
@@ -88,7 +89,8 @@ def _past_due() -> str:
     try:
         from core.schedule import due_unrecorded
         d = due_unrecorded()
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        usage.event("source", "failed", "repayments due", once=True, why=f"{type(e).__name__}: {e}", instead="no note of them")
         return ""
     if d.empty:
         return ""
@@ -253,7 +255,7 @@ def render_cashflows_page() -> None:
     render_table_panel(
         view, "cashflow-nearterm",
         actions=(lambda: st.download_button(
-            "Add the projected payments to a calendar (.ics)", ics,
+            "Add the projected payments to a calendar (.ics)", usage.file("payments as a calendar", ics),
             f"nivesa_cashflows{'' if acct == 'All' else '_' + acct.lower()}.ics", "text/calendar",
             key="cashflow-ics", on_click="ignore",
             help="One all-day event per date and account, naming each bond and amount — for "

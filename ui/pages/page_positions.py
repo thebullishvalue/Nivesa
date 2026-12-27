@@ -17,6 +17,7 @@ import streamlit as st
 
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
 from core.views import add_weight_columns, is_empty_book, positions_export, positions_table, with_interest_paid
+from ui import usage
 from ui.book import load_book, paid_cashflows
 from ui.components import render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_table_panel
@@ -156,6 +157,7 @@ def render_positions_page() -> None:
         col_format={c: f for c, _h, f in cols if f is not None},
         sign_color_cols={"realized_pnl"},
         footer="The file has yields in percent, and adds modified duration, interest received on each and days to maturity.",
-        actions=lambda: st.download_button("Download positions (CSV)", exp.to_csv(index=False), "nivesa_positions.csv",
-                                           "text/csv", key="dl-positions"),
+        actions=lambda: st.download_button("Download positions (CSV)", usage.file("positions as CSV", lambda: exp.to_csv(index=False)), "nivesa_positions.csv",
+                                           "text/csv", key="dl-positions",
+                                           on_click="ignore"),
     )

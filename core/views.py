@@ -22,7 +22,7 @@ import pandas as pd
 from core.bonds import calc_days_to_maturity, generate_amortizing_schedule
 from core.book import MATURITY_BUCKET_ORDER, _maturity_bucket, get_transaction_ledger_dataframe
 from core.db import db_query
-from core.config import FREQ_MAP
+from core.config import FREQ_MAP, said
 from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
 
 __all__ = [
@@ -920,7 +920,8 @@ def watch_reasons(df, today: "date | None" = None) -> "dict[str, list[str]]":
             add(bid, f"repayment due {min(g['due_date']):%d %b %Y} not recorded")
     try:
         cs = coupon_status(today)
-    except Exception:
+    except Exception as e:
+        said("source", "failed", "coupon status", why=f"{type(e).__name__}: {e}", once="coupons", instead="no coupon reasons")
         cs = pd.DataFrame()
     if not cs.empty:
         for bid, g in cs[cs["status"] == "missing"].groupby("bond_id"):       # 4.1.0: looked for, not there

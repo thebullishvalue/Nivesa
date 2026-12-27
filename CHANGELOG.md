@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.12.0] — 2026-12-28
+### Added
+- **The terminal says what was done with the app**, one line for each thing, always in the same columns: time, session, page,
+  event, result, time taken, facts. Visits, pages, every save and refusal, the store, ratings, downloads and failures. A
+  click that changes nothing adds no line, and nothing private is written: no bond, account or amount. The log had named
+  bonds, and totals of the book.
+### Fixed
+- **A refresh no longer asks for the password again.** Without *Keep me signed in*, only this one connection was remembered:
+  a refresh, a lost connection or an update signed you out. You now stay signed in until the browser is closed, or for half a
+  day without use.
+- **With *Keep me signed in*, Safari keeps it for the thirty days.** It drops after a week what a page's script wrote, so it
+  is written again, to the same day, each time you come back. Signing out in one tab is not undone by another.
+- **An update applies whole, also with changes waiting to be saved.** New pages ran on old code until a restart. What waits
+  to be saved is held through an update, so the stored ledger is not loaded over it.
+
+---
+
 ## [4.11.2] — 2026-12-27
 ### Fixed
 - **Streamlit's own Share, star, edit and GitHub buttons are gone from the top bar**, as in the rest of the family. Only the owner saw them,

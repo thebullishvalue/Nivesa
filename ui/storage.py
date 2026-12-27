@@ -23,12 +23,16 @@ from pathlib import Path
 
 import streamlit as st
 
+import boot
 import core.db as _db
+from core.config import said
 from core.store import GitHubStore, Replica, _has_securities, check_file
 from ui.components import render_header, render_notice_rail
 
-_LOCK = threading.Lock()
-_REPLICA: "dict[tuple, Replica]" = {}
+_LOCK = boot.kept("store lock", threading.Lock)
+#: What each replica knows (what was loaded, what is saved), by store. Plain state, held through an update of the app:
+#: a replica that forgot it would load the stored ledger again, over changes still waiting to be saved.
+_REPLICA: "dict[tuple, dict]" = boot.kept("replicas", dict)
 
 #: Streamlit Community Cloud checks repositories out under /mount/src.
 ON_STREAMLIT_CLOUD = str(Path(__file__).resolve()).startswith("/mount/src/")
@@ -63,9 +67,13 @@ def replica() -> "Replica | None":
         return None
     key = (cfg["repo"], cfg["path"], cfg["branch"], _db.DB_FILE)
     with _LOCK:
-        if key not in _REPLICA:
-            _REPLICA[key] = Replica(make_store(cfg), lambda: _db.DB_FILE)
-        return _REPLICA[key]
+        rep = Replica(make_store(cfg), lambda: _db.DB_FILE)
+        state = _REPLICA.setdefault(key, {})
+        for name, first in rep.__dict__.items():
+            state.setdefault(name, first)
+        state["store"], state["_db_file"] = rep.store, rep._db_file      # this loading's code, not the last one's
+        rep.__dict__ = state
+        return rep
 
 
 def load_book() -> bool:
@@ -86,7 +94,7 @@ def load_book() -> bool:
 
 #: intel.db (core.intel), the collector's file beside the ledger: fetched at most this often, in seconds.
 INTEL_REFRESH_SECONDS = 1800
-_INTEL: dict = {"at": 0.0, "sha": None, "error": None}
+_INTEL: dict = boot.kept("intel", lambda: {"at": 0.0, "sha": None, "error": None})
 
 
 def refresh_intel(force: bool = False) -> None:
@@ -114,9 +122,11 @@ def refresh_intel(force: bool = False) -> None:
                 f.write(data)
             os.replace(tmp, INTEL_FILE)
             _INTEL["sha"] = sha
+            said("source", "live", "ratings and prices (intel.db)")
         _INTEL["error"] = None
     except Exception as e:  # noqa: BLE001 — intel is an extra; the book must load without it
         _INTEL["error"] = str(e)
+        said("source", "failed", "ratings and prices (intel.db)", why=f"{type(e).__name__}: {e}", instead="the last copy")
 
 
 def save_book() -> None:

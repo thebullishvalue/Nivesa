@@ -246,7 +246,7 @@ def _override_form(t: pd.DataFrame) -> None:
                 logger.error(f"rating override failed: {e}")
                 st.stop()
             set_notification(f"Rating for **{pick}** " + (f"fixed at {g}." if g else "back to the live rating."),
-                             "success")
+                             "success", "rating override" if g else "rating override cleared")
             st.rerun()
 
 

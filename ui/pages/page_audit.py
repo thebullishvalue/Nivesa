@@ -16,6 +16,7 @@ import streamlit as st
 from core.audit import audit_entries
 from core.db import db_query
 from core.formatting import fmt_inr
+from ui import usage
 from ui.components import render_empty_state, render_section_header, render_table_panel
 
 _LIMIT = 500
@@ -175,5 +176,6 @@ def render_audit_page() -> None:
                        footer="A principal repayment leaves more than one entry: the transaction, and the step-down of "
                               "the bond&#x27;s face value it makes.",
                        actions=lambda: st.download_button(
-                           "Download the full audit trail (CSV)", audit_entries(10**9).to_csv(index=False),
-                           "nivesa_audit.csv", "text/csv", key="audit-csv", on_click="ignore"))
+                           "Download the full audit trail (CSV)", usage.file("audit trail as CSV", lambda: audit_entries(10**9).to_csv(index=False)),
+                           "nivesa_audit.csv", "text/csv", key="audit-csv",
+                           on_click="ignore"))

@@ -69,7 +69,7 @@ def _tracking_form(since) -> None:
             open_ = cs[cs["status"] != "received"] if not cs.empty else cs
             set_notification(f"Coupons are tracked from **{d:%d %b %Y}**." + (
                 f" {plural(len(open_), 'coupon')} since then to confirm, {fmt_inr(open_['amount'].sum())}."
-                if len(open_) else ""), "success")
+                if len(open_) else ""), "success", "coupon tracking date")
             st.rerun()
 
 
@@ -194,7 +194,7 @@ def _refuse(why: str) -> None:
 
 def _saved(message: str) -> None:
     st.session_state["cpn_n"] = _round() + 1
-    set_notification(message, "success")
+    set_notification(message, "success", "coupons")
     st.session_state["cpn_said"] = ("Saved", message)
     st.rerun()
 
@@ -341,7 +341,7 @@ def _received(done, lost, who: str) -> None:
                 form_error("Choose the confirmation to remove.")
                 st.stop()
             unconfirm(undo[u])
-            set_notification(f"{plural(len(undo[u]), 'confirmation')} removed.", "success")
+            set_notification(f"{plural(len(undo[u]), 'confirmation')} removed.", "success", "coupon confirmation removed")
             st.rerun()
 
 

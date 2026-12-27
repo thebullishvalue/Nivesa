@@ -254,7 +254,7 @@ def render_edit_transaction_page():
                             
                         conn.commit()
                         
-                    set_notification("Transaction updated!", "success")
+                    set_notification("Transaction updated!", "success", "transaction updated")
                     st.rerun()
                 except sqlite3.Error as e:
                     form_error(f"Update failed: {e}")
@@ -291,7 +291,7 @@ def render_edit_transaction_page():
                         
                     conn.commit()
                     
-                set_notification("Transaction deleted!", "success")
+                set_notification("Transaction deleted!", "success", "transaction deleted")
                 st.rerun()
             except sqlite3.Error as e:
                 form_error(f"Deletion failed: {e}")

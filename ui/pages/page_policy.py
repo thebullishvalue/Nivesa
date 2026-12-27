@@ -277,7 +277,7 @@ def _settings(p: dict) -> None:
             for k, *_ in items:
                 st.session_state.pop(f"pol-{k}", None)
         st.session_state.pop("policy-settings-text", None)
-        set_notification("Policy numbers back to POLICY.md.", "success")
+        set_notification("Policy numbers back to POLICY.md.", "success", "policy numbers reset")
         st.rerun()
     if go:
         try:
@@ -300,7 +300,7 @@ def _settings(p: dict) -> None:
             form_error(f"Not saved — {err}")
             st.stop()
         set_notification(f"Policy numbers saved: {len(changes)} differ from POLICY.md." if changes
-                         else "Policy numbers saved: all as POLICY.md.", "success")
+                         else "Policy numbers saved: all as POLICY.md.", "success", "policy numbers")
         st.rerun()
 
 

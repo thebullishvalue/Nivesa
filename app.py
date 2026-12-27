@@ -30,39 +30,43 @@ if str(PROJECT_ROOT) in sys.path:
     sys.path.remove(str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from core.config import (  # noqa: E402
-    ACCOUNTS, BOND_TYPES, COMPANY, DAY_COUNT_CONVENTIONS, PRODUCT_NAME, TAGLINE, VERSION, refresh_accounts,
-)
-from core.audit import audit_init  # noqa: E402
-import core.db as _db  # noqa: E402
-from core.db import db_init  # noqa: E402
-from core.schedule import schedule_init  # noqa: E402
-from core.extras import extras_init  # noqa: E402
-from ui import book, nav, storage  # noqa: E402
-from ui.components import (  # noqa: E402
-    WINDOWS, render_header, render_kpi_strip, render_nav_brand, render_note, render_section_header,
-    render_outcome_grid, render_system_grid, render_ticker, render_top_bar, render_warning_box,
-)
-from ui.auth import open_notice, render_device_cookie, render_sign_in, render_sign_out, signed_in  # noqa: E402
-from ui.notices import drain_notifications, open_rail  # noqa: E402
-from ui.pages.page_audit import render_audit_page  # noqa: E402
-from ui.pages.page_add_security import render_add_security_page  # noqa: E402
-from ui.pages.page_cashflows import render_cashflows_page  # noqa: E402
-from ui.pages.page_edit_security import render_edit_security_page  # noqa: E402
-from ui.pages.page_edit_transaction import render_edit_transaction_page  # noqa: E402
-from ui.pages.page_issuers import render_issuers_page  # noqa: E402
-from ui.pages.page_policy import render_candidates_page, render_health_page, render_monitor_page, render_pick_page  # noqa: E402
-from ui.pages.page_intel import render_watch_page, render_ratings_page, render_terms_page, render_value_page  # noqa: E402
-from ui.pages.page_coupons import render_coupons_page  # noqa: E402
-from ui.pages.page_tax import render_tax_page  # noqa: E402
-from ui.pages.page_import import render_import_page  # noqa: E402
-from ui.pages.page_ledger import render_ledger_page  # noqa: E402
-from ui.pages.page_maturity import render_maturity_page  # noqa: E402
-from ui.pages.page_overview import render_overview_page  # noqa: E402
-from ui.pages.page_positions import render_positions_page  # noqa: E402
-from ui.pages.page_record_transaction import render_record_transaction_page  # noqa: E402
-from ui.pages.page_securities import render_securities_page  # noqa: E402
-from ui.theme import inject_css, one_stays, keep_choice, kept_appearance, kept_choice  # noqa: E402
+import boot
+
+for attempt in boot.attempts():
+    with attempt:
+        from core.config import (  # noqa: E402
+            ACCOUNTS, BOND_TYPES, COMPANY, DAY_COUNT_CONVENTIONS, PRODUCT_NAME, TAGLINE, VERSION, refresh_accounts,
+        )
+        from core.audit import audit_init  # noqa: E402
+        import core.db as _db  # noqa: E402
+        from core.db import db_init  # noqa: E402
+        from core.schedule import schedule_init  # noqa: E402
+        from core.extras import extras_init  # noqa: E402
+        from ui import book, nav, storage, usage  # noqa: E402
+        from ui.components import (  # noqa: E402
+            WINDOWS, render_header, render_kpi_strip, render_nav_brand, render_note, render_section_header,
+            render_outcome_grid, render_system_grid, render_ticker, render_top_bar, render_warning_box,
+        )
+        from ui.auth import open_notice, render_device_cookie, render_sign_in, render_sign_out, signed_in  # noqa: E402
+        from ui.notices import drain_notifications, open_rail  # noqa: E402
+        from ui.pages.page_audit import render_audit_page  # noqa: E402
+        from ui.pages.page_add_security import render_add_security_page  # noqa: E402
+        from ui.pages.page_cashflows import render_cashflows_page  # noqa: E402
+        from ui.pages.page_edit_security import render_edit_security_page  # noqa: E402
+        from ui.pages.page_edit_transaction import render_edit_transaction_page  # noqa: E402
+        from ui.pages.page_issuers import render_issuers_page  # noqa: E402
+        from ui.pages.page_policy import render_candidates_page, render_health_page, render_monitor_page, render_pick_page  # noqa: E402
+        from ui.pages.page_intel import render_watch_page, render_ratings_page, render_terms_page, render_value_page  # noqa: E402
+        from ui.pages.page_coupons import render_coupons_page  # noqa: E402
+        from ui.pages.page_tax import render_tax_page  # noqa: E402
+        from ui.pages.page_import import render_import_page  # noqa: E402
+        from ui.pages.page_ledger import render_ledger_page  # noqa: E402
+        from ui.pages.page_maturity import render_maturity_page  # noqa: E402
+        from ui.pages.page_overview import render_overview_page  # noqa: E402
+        from ui.pages.page_positions import render_positions_page  # noqa: E402
+        from ui.pages.page_record_transaction import render_record_transaction_page  # noqa: E402
+        from ui.pages.page_securities import render_securities_page  # noqa: E402
+        from ui.theme import inject_css, one_stays, keep_choice, kept_appearance, kept_choice  # noqa: E402
 
 #: What the command bar describes: the whole book, every account.
 SCOPE = "ALL ACCOUNTS"
@@ -272,6 +276,7 @@ def _render_rail(ctx: dict) -> None:
         if st.button("Refresh", type="secondary", width="stretch",
                      help="Re-read the ledger from the database and recompute the book (clears the cache)."):
             book.clear()
+            usage.event("session", "reset", by="Refresh")
             st.rerun()
         render_sign_out()
         _render_appearance_control()
@@ -306,6 +311,7 @@ def _safe_render(name: str, fn) -> None:
     try:
         fn()
     except Exception as e:  # noqa: BLE001 — one page, not the app
+        usage.broken(name, e)
         render_warning_box(f"{name} could not be drawn", f"{type(e).__name__}: {e}")
 
 
@@ -313,11 +319,13 @@ def _page_fn(title: str, url: str, render, windowed: bool):
     def _page() -> None:
         ctx = book.shell_context()
         if url == "overview" and ctx["empty"]:
-            _render_header()
-            _render_landing_page()
+            with usage.drawing("Start"):
+                _render_header()
+                _render_landing_page()
             return
-        _top_bar(ctx, windowed=windowed, overview=url == "overview")
-        _safe_render(title, render)
+        with usage.drawing(title):
+            _top_bar(ctx, windowed=windowed, overview=url == "overview")
+            _safe_render(title, render)
     _page.__name__ = f"page_{url.replace('-', '_')}"
     return _page
 
@@ -367,7 +375,7 @@ def _terminal() -> None:
     from core.logger_config import capture_library_output, console, route_logging
     capture_library_output()
     h = route_logging(console, names=(PRODUCT_NAME,))
-    h.addFilter(lambda r: "initialized / migrated" not in r.getMessage())
+    h.addFilter(lambda r: "initialized / migrated" not in r.getMessage() and not getattr(r, "said", False))   # said: an event, printed already
     console.banner(PRODUCT_NAME, VERSION, TAGLINE, {"Maintainer": COMPANY, "Database": DB_FILE})
 
 
@@ -379,10 +387,13 @@ def main() -> None:
     st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
     inject_css(theme=st.session_state["theme"])
     _terminal()
+    usage.begin()
+    usage.view(theme=theme_choice())
     inside = signed_in()
     render_device_cookie()
     if not inside:
-        _render_signed_out()            # nothing of the ledger is loaded before the password is right
+        with usage.drawing("Sign in"):
+            _render_signed_out()        # nothing of the ledger is loaded before the password is right
         return
     # The book's home is the private store when one is set up (ui.storage): load it before the database
     # is opened, and never open a stale or empty copy when it cannot be loaded.

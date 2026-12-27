@@ -18,7 +18,7 @@ os.environ["TZ"] = os.environ.get("NIVESA_TZ") or "IST-5:30"
 if hasattr(time, "tzset"):
     time.tzset()
 
-VERSION = "4.11.2"
+VERSION = "4.12.0"
 BUILD = "2026.11.GRAPHITE"
 PRODUCT_NAME = "Nivesa"
 PRODUCT_DEVANAGARI = "निवेसा"
@@ -62,6 +62,14 @@ logging.basicConfig(
     datefmt='%Y-%m-%d %H:%M:%S'
 )
 logger = logging.getLogger(PRODUCT_NAME)
+
+
+def said(name: str, result: str = "ok", what: str = "", **facts) -> None:
+    """An event of the terminal's log (core.logger_config), kept in the file log too. Never a bond, an account or an amount."""
+    from core.logger_config import console
+    console.event(name, result, what, **facts)
+    told = " · ".join([what, *(f"{k.replace('_', ' ')} {v}" for k, v in facts.items() if v not in (None, "") and k != "once")])
+    logger.log(logging.ERROR if result in ("failed", "refused") else logging.INFO, f"{name} {result} {told}", extra={"said": True})
 
 
 def _accounts(db_file: "str | None" = None) -> list:

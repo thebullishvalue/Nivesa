@@ -595,6 +595,7 @@ def _one_step_not_two(o_db: dict, n_db: dict, where: str) -> None:
 # ── the ledger's exports ─────────────────────────────────────────────────────
 def _capture_downloads(mp: pytest.MonkeyPatch) -> list:
     """Every file a download button hands the browser, as ``(filename, mimetype, bytes)``."""
+    from streamlit.runtime.media_file_manager import MediaFileManager
     from streamlit.runtime.memory_media_file_storage import MemoryMediaFileStorage
     files: list = []
     real = MemoryMediaFileStorage.load_and_get_id
@@ -604,7 +605,15 @@ def _capture_downloads(mp: pytest.MonkeyPatch) -> list:
             files.append((filename, mimetype, path_or_data))
         return real(self, path_or_data, mimetype, kind, filename)
 
+    later = MediaFileManager.add_deferred
+
+    def add_deferred(self, data_callable, mimetype, coordinates, file_name=None):       # made when the button is pressed: press it
+        made = data_callable()
+        files.append((file_name, mimetype, made.encode() if isinstance(made, str) else made))
+        return later(self, data_callable, mimetype, coordinates, file_name)
+
     mp.setattr(MemoryMediaFileStorage, "load_and_get_id", load_and_get_id)
+    mp.setattr(MediaFileManager, "add_deferred", add_deferred)
     return files
 
 
