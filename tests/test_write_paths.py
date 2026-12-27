@@ -408,7 +408,7 @@ class _Driver:
                     "reject": [_plain(e.value) for e in self.at.main.error],
                     "check": [c for c in (_plain(w.value).removeprefix("Warning: ") for w in self.at.main.warning)
                               if not any(d in c for d in DROPPED)]}
-        rows = [(k, html.unescape(t), html.unescape(b)) for m in self.at.markdown
+        rows = [(k, html.unescape(t), html.unescape(b).replace("\u00a0", " ")) for m in self.at.markdown
                 for k, t, b in _NOTICE.findall(m.value)]
         return {"ok": [b for k, _t, b in rows if k == "success"],
                 "reject": [b for k, _t, b in rows if k == "danger"],

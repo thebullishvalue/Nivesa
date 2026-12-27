@@ -72,7 +72,7 @@ def test_an_empty_journal_is_not_a_change(book):  # noqa: F811
 # ── coupons: the sections in the order the work is done (4.0.2) ─────────────
 def _heads(at):
     import re
-    md = _md(at)
+    md = _md(at).replace("\u00a0", " ")
     return [x for x in ("Did the Interest Arrive?", "To Confirm",
                         "The coupons confirmed as received", "Tracking Date") if re.search(re.escape(x), md)], md
 

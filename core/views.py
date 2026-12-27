@@ -393,7 +393,7 @@ def securities_master(sm_type='All', sm_rating='All', sm_search=''):  # seam
     if sm_rating != 'All':
         filtered_secs = filtered_secs[filtered_secs['credit_rating'] == sm_rating]
     if sm_search:
-        filtered_secs = filtered_secs[filtered_secs['issuer'].str.contains(sm_search, case=False, na=False)]
+        filtered_secs = filtered_secs[filtered_secs['issuer'].str.contains(sm_search, case=False, na=False, regex=False)]  # seam
     filtered_secs['days'] = [calc_days_to_maturity(m) for m in filtered_secs['maturity_date']]  # seam
     return filtered_secs  # seam
 

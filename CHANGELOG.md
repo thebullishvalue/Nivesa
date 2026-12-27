@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.11.1] — 2026-12-27
+### Fixed
+- **On the narrowest phones a coupon to confirm shows its account and issuer whole.** Both had been cut.
+- A search for "(" or "+" finds what holds it. It failed, or found everything.
+- **Wide tables**: a text column that starts past the edge of the frame runs on one line. Wrapped, it made every row tall for words nobody
+  could see yet.
+- **A date or a figure is not split at the end of a line.** "to 29 / Dec" and "₹2.72 / L" were. Now the whole of it moves down.
+- A list in the cards of the start screen breaks after its dot. A line could begin with one.
+- The upload box is as tall as its words, which had run out of it.
+
+---
+
 ## [4.11.0] — 2026-12-27
 ### Changed
 - **The page list, after Samhita's.** A page's row is as wide as the fields and buttons under it; it stood 8px in from both sides.

@@ -3154,6 +3154,17 @@ html body [class*="st-key-tickfoot-"] [data-testid^="stBaseButton"]:disabled { b
     [class*="st-key-tickfoot-"] [data-testid="stColumn"] { width: 100% !important; flex: none !important; min-width: 0 !important; }
     [class*="st-key-tickhead-"] label p > :nth-child(8) { position: static; width: auto; height: auto; clip-path: none; }
 }
+/* 4.11.1: on the narrowest phones a seven-letter account was cut: the gaps give way first. */
+@media (max-width: 380px) {
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p { column-gap: 6px; }
+    [class*="st-key-ticks-"] label p > code { letter-spacing: -.01em; }
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label p > code:nth-child(1) { white-space: normal; overflow: visible; }
+}
+@media (max-width: 345px) {
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p {
+        grid-template-areas: "iss iss iss" "due due amt" "acct acct sub" "isin isin st";
+    }
+}
 
 
 [class*="st-key-tickfoot-"] [data-testid="stElementContainer"]:has(> .stMarkdown .tick-total) { align-self: center !important; }
@@ -4051,3 +4062,5 @@ html, body { max-width: 100%; overflow-x: clip; }
 }
 /* What the uploader takes was cut in a narrow column ("XLSX, XLS…"). */
 [data-testid="stFileUploaderDropzoneInstructions"] :is(span, small, div) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+/* Streamlit fixes the box at one height, so five wrapped lines ran out of it above and below. */
+[data-testid="stFileUploaderDropzone"] { height: auto !important; min-height: 68px; }
