@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.9.4] — 2026-12-27
+### Fixed
+- **Turning an iPad in Chrome.** The page could keep the width and height of the way it was held, with the rest of the
+  screen blank, also when its tab was in the background at the turn. It now takes the window's own size in one step.
+- An address ending in `?turncheck` shows a small box with the sizes the device reports, for checking this on a real one.
+
 ## [4.9.3] — 2026-12-27
 ### Fixed
 - **On a tablet every table keeps its issuer in view when it is swiped sideways**, wherever the column stands, or else the
