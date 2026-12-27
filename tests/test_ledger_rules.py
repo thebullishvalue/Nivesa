@@ -143,6 +143,7 @@ def test_face_value_is_locked_once_repayments_set_it(book, apptest):
 def test_a_matured_position_is_listed_once(book):
     import core.views as v
     from core.book import get_positions_dataframe
+    fixture_book.nothing_matured(book)
     df, _t = get_positions_dataframe()
     i = df.index[(df["bond_id"] == CEDAR) & (df["account"] == "MANTHAN")][0]
     df.loc[i, "maturity_date"] = pd.Timestamp("2026-10-01")          # pretend it matured unredeemed
