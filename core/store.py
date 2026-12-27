@@ -140,6 +140,25 @@ def snapshot(db_file: str) -> bytes:
             return f.read()
 
 
+def check_file(data: bytes, table: str) -> None:
+    """Raise StoreError unless ``data`` is a sound SQLite file that holds ``table`` (4.9.1). A damaged download had been
+    put in place of the good copy: the ledger's gave a bare error page, the ratings' dropped every live rating unsaid."""
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "check.db")
+        with open(f, "wb") as out:
+            out.write(data)
+        try:
+            with closing(sqlite3.connect(f)) as con:
+                sound = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+                has = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+        except sqlite3.DatabaseError as e:
+            raise StoreError("the stored file is damaged or is not a database") from e
+    if not sound:
+        raise StoreError("the stored file is damaged")
+    if not has:
+        raise StoreError(f"the stored file has no {table} table")
+
+
 def install(db_file: str, data: bytes) -> None:
     """Put a downloaded book where ``core.db`` reads it. Only before any connection is open: the old
     write-ahead log and index go first (applied to the new file they would corrupt it)."""
@@ -176,6 +195,8 @@ class Replica:
                 return True
             try:
                 data, sha = self.store.fetch()
+                if data is not None:
+                    check_file(data, "securities")
             except StoreError as e:
                 self.pull_error = str(e)
                 logger.error(f"Store pull failed: {e}")

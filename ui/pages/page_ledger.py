@@ -1,5 +1,5 @@
 """
-Nivesa — Operations · Ledger: the audit trail — every entry the book is built from.
+Nivesa — Records · Ledger: the audit trail — every entry the book is built from.
 
 Tattva's "The Record" grammar, for a ledger: the section header states what the ledger holds, with live
 numbers and the sign convention → a filterbar strip scoping the one table (the 2.8.0 page's own filters:
@@ -124,7 +124,7 @@ def _filters() -> tuple[str, str, str]:
 
 
 def render_ledger_page() -> None:
-    """Operations · Ledger — the audit trail."""
+    """Records · Ledger — the audit trail."""
     full = ledger_page()
     if full.empty:
         render_section_header("Ledger — What Has Been Recorded?", "No transactions yet.", icon="database", accent="cyan")

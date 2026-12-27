@@ -1,5 +1,5 @@
 """
-Nivesa — Operations · Securities: the master registry — every bond the ledger can transact.
+Nivesa — Records · Securities: the master registry — every bond the ledger can transact.
 
 Tattva's record grammar: the section header answers "what is registered" with live numbers → a filterbar
 strip scoping the one table (the 2.8.0 page's own filters: Bond Type, Credit Rating, Search) → the
@@ -82,7 +82,7 @@ def _filters(secs: pd.DataFrame) -> tuple[str, str, str]:
 
 
 def render_securities_page() -> None:
-    """Operations · Securities — the master registry."""
+    """Records · Securities — the master registry."""
     secs = securities_master()
     if secs.empty:
         render_section_header("Securities — Which Bonds Are Registered?", "No securities registered.", icon="cube")

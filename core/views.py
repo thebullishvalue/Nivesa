@@ -108,6 +108,16 @@ def positions_table(df, acct_filter='All'):  # seam
     return filtered  # seam
 
 
+def with_interest_paid(filtered, paid):
+    """The positions with ``interest_received`` as the coupons each was paid (``past_cashflows``, "not received" ones
+    marked ``missing``). Interest is worked out, not recorded, so the export's column read 0 on every row while the
+    page named the sum (4.9.1)."""
+    got = paid[~paid["missing"].astype(bool)] if "missing" in paid else paid
+    got = got.groupby(["isin", "account"])["coupon"].sum() if len(got) else {}
+    return filtered.assign(interest_received=[round(float(got.get(k, 0.0)), 2)
+                                              for k in zip(filtered["isin"], filtered["account"])])
+
+
 def positions_export(filtered):
     """The positions CSV export frame (yields scaled to percent to match their '(%)' labels)."""
     export_cols = [
@@ -595,7 +605,7 @@ def repayment_mismatch_notices() -> list[dict]:
         return []
     return [{"kind": "warning", "title": "Repayments that do not fit the bonds held",
              "body": "; ".join(off) + ". The bonds held on those dates were changed after the repayment was recorded. Correct "
-                     "the amount, or the purchase, under Operations → Edit Transaction."}]
+                     "the amount, or the purchase, under Records → Edit Transaction."}]
 
 
 def due_repayment_notices() -> list[dict]:
@@ -999,4 +1009,15 @@ def cashflows_ics(cdf, name: str = "Nivesa") -> str:
                   f"SUMMARY:{esc(f'{acct}: {fmt_inr(prin + cpn)} {what}')}",
                   f"DESCRIPTION:{esc(detail)}", "TRANSP:TRANSPARENT", "END:VEVENT"]
     lines.append("END:VCALENDAR")
-    return "\r\n".join(lines) + "\r\n"
+
+    def fold(s: str) -> str:
+        """No line over 75 bytes (RFC 5545, 3.1): the rest follows on lines that start with a space (4.9.1)."""
+        out, cur = [], ""
+        for ch in s:
+            if len((cur + ch).encode()) > 74:
+                out.append(cur)
+                cur = ""
+            cur += ch
+        return "\r\n ".join([*out, cur])
+
+    return "\r\n".join(fold(x) for x in lines) + "\r\n"

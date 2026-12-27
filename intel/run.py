@@ -33,13 +33,15 @@ from contextlib import closing
 from datetime import date
 
 from intel import grades, derive, store
-from intel.net import Blocked, Fetcher
+from intel.net import Blocked, Fetcher, TooSlow
 from intel.sources._match import issuer_for
 from intel.sources import Ctx, crisil, goldenpi, icra, infomerics, market, nsdl, smest
 
 #: Run order matters: SMEST and NSDL first, so ICRA knows which ISINs ICRA rates.
-SOURCES = (("SMEST", smest), ("SMEST market", market), ("NSDL", nsdl), ("GoldenPi", goldenpi), ("CRISIL", crisil), ("ICRA", icra),
-           ("IVR", infomerics))
+SOURCES = (("SMEST", smest), ("SMEST market", market), ("NSDL", nsdl), ("CRISIL", crisil), ("ICRA", icra),
+           ("IVR", infomerics), ("GoldenPi", goldenpi))      # the least needed last: a slow run cuts it, not the ratings
+SOURCE_SECONDS = 8 * 60       # the most one source may take
+RUN_SECONDS = 24 * 60         # and the run: the job that runs it is stopped at 30 minutes
 
 
 def watch_list(ledger: str) -> "list[dict]":
@@ -125,12 +127,17 @@ def run(ledger: str, out: str, only: "set[str] | None" = None, lookback: int = 1
     _rematch_actions(conn, ctx.issuers())
     detail: dict = {"watched": len(watch), "sources": {}}
     ok_any = False
+    began = time.time()
     for name, mod in SOURCES:
         if only and name not in only:
             continue
         ctx.lookback_days = _lookback(conn, name, lookback)
         try:
+            # 4.9.1: one slow site had taken 16 of 20 minutes; at 30 the job is killed and every source's news with it
+            fetch.until, fetch.late = min(time.time() + SOURCE_SECONDS, began + RUN_SECONDS), False
             rows = mod.collect(ctx)
+            if fetch.late:
+                raise TooSlow(f"too slow: read in part ({rows} new rows kept)")
             store.source_result(conn, name, True, rows)
             detail["sources"][name] = {"ok": True, "new_rows": rows}
             ok_any = True

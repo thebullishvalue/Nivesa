@@ -24,6 +24,10 @@ class Blocked(RuntimeError):
     """The site refused the request (403, 401, or a bot-challenge page)."""
 
 
+class TooSlow(RuntimeError):
+    """The source has used up its time (``Fetcher.until``): what it gave is kept and the run moves on."""
+
+
 class Fetcher:
     def __init__(self, pause: float = _PAUSE):
         self.s = requests.Session()
@@ -31,10 +35,15 @@ class Fetcher:
         self.pause = pause
         self._last: "dict[str, float]" = {}
         self.count = 0
+        self.until: "float | None" = None     # time.time() after which no request is started
+        self.late = False
 
     def get(self, url: str, *, tries: int = 3, method: str = "GET", **kw) -> requests.Response:
         host = urlparse(url).netloc
         for attempt in range(tries):
+            if self.until is not None and time.time() > self.until:
+                self.late = True
+                raise TooSlow(f"{host} was too slow: stopped to leave time for the other sources")
             wait = self.pause - (time.time() - self._last.get(host, 0))
             if wait > 0:
                 time.sleep(wait)

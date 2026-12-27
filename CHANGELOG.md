@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.9.1] — 2026-12-27
+### Fixed
+- **One slow site can no longer cost the whole ratings run.** GoldenPi took 16 of a run's 20 minutes; at 30 the job is
+  stopped and every source's news is lost. A source now has 8 minutes and the run 24. One that is cut short is marked
+  failed with what it read kept, and GoldenPi, the least needed, is read last.
+- **A damaged download never takes the place of a good file.** The ledger's gave a bare error page, and now the usual
+  "Not loaded" with Try again. The ratings file's was put in use without a word, and now the last good one stays and
+  the page says so.
+- **The positions file has the interest each position was paid.** The column read 0 on every row.
+- Edit Transaction lists one day's entries with the last recorded on top. They came in no set order.
+- The calendar file keeps its lines within 75 bytes, as the format asks.
+- The notice about a repayment that does not fit named Edit Transaction under Operations. It is under Records.
+
 ## [4.9.0] — 2026-12-27
 ### Changed
 - **Signing in is a screen of its own: the name, the password, and nothing else**, as in Samhita. The form stood in the

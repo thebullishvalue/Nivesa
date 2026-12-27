@@ -1,5 +1,5 @@
 """
-Nivesa — Operations · Audit Trail: every change made to the book, newest first.
+Nivesa — Records · Audit Trail: every change made to the book, newest first.
 
 The rows come from ``audit_log`` (``core.audit``), which SQLite triggers write on every insert, update
 and delete — the app cannot skip it and cannot edit it. Each row reads as one sentence: what changed,
@@ -132,7 +132,7 @@ def _changes(row) -> str:
 
 
 def render_audit_page() -> None:
-    """Operations · Audit Trail — the append-only record of every change."""
+    """Records · Audit Trail — the append-only record of every change."""
     log = audit_entries(_LIMIT)
     if log.empty:
         render_section_header("Audit Trail — What Changed, and When?", "No change has been recorded since the trail was switched on.",

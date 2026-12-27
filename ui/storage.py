@@ -24,7 +24,7 @@ from pathlib import Path
 import streamlit as st
 
 import core.db as _db
-from core.store import GitHubStore, Replica, _has_securities
+from core.store import GitHubStore, Replica, _has_securities, check_file
 from ui.components import render_header, render_notice_rail
 
 _LOCK = threading.Lock()
@@ -106,14 +106,15 @@ def refresh_intel(force: bool = False) -> None:
         _INTEL["at"] = time.time()
     try:
         data, sha = GitHubStore(cfg["repo"], cfg["token"], "intel.db", cfg["branch"]).fetch()
-        _INTEL["error"] = None
         if data and sha != _INTEL["sha"]:
+            check_file(data, "rating_obs")        # a damaged file never takes the good one's place (4.9.1)
             os.makedirs(os.path.dirname(INTEL_FILE), exist_ok=True)
             tmp = INTEL_FILE + ".part"
             with open(tmp, "wb") as f:
                 f.write(data)
             os.replace(tmp, INTEL_FILE)
             _INTEL["sha"] = sha
+        _INTEL["error"] = None
     except Exception as e:  # noqa: BLE001 — intel is an extra; the book must load without it
         _INTEL["error"] = str(e)
 

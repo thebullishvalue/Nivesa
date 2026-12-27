@@ -63,7 +63,9 @@ def parse(page: str, today: str) -> dict:
 def collect(ctx) -> int:
     n, answered, err = 0, 0, None
     today = store.today()
-    for w in ctx.watch:
+    # 4.9.1: a slow day is cut short, so the bonds listed here go first, longest unread on top; half were never listed
+    seen = dict(ctx.conn.execute("SELECT isin, MAX(price_date) FROM price_obs WHERE source = ? GROUP BY isin", (NAME,)).fetchall())
+    for w in sorted(ctx.watch, key=lambda w: seen.get(w["isin"]) or "9999"):
         try:
             r = ctx.fetch.get(URL.format(isin=w["isin"]))
         except Exception as e:  # noqa: BLE001

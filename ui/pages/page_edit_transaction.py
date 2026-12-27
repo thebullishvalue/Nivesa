@@ -1,5 +1,5 @@
 """
-Nivesa — Operations · Edit Transaction: correct or delete one ledger entry.
+Nivesa — Records · Edit Transaction: correct or delete one ledger entry.
 
 The 2.8.0 form, restyled; Update is the primary action and Delete a secondary ("Delete transaction").
 Both handlers — the type-change guard, date bounds, price confirmation, units and repayment-cap checks,
@@ -29,12 +29,13 @@ from ui.pages._forms import (_safe_index, deal_problem, form_foot, form_panel, r
 
 
 def render_edit_transaction_page():
-    """Operations · Edit Transaction — correct or delete one ledger entry."""
+    """Records · Edit Transaction — correct or delete one ledger entry."""
     render_section_header("Edit Transaction", "Correct or delete one entry in the ledger. A change is checked exactly as a new entry is; a type change is refused — delete the entry and record it again.", icon="layers", accent="rose")
 
+    # one day's entries, last recorded first: they came in no set order, so the one just saved was not on top (4.9.1)
     txns = db_query(
         "SELECT t.*, s.issuer, s.isin FROM transactions t "
-        "JOIN securities s ON t.bond_id=s.bond_id ORDER BY t.trade_date DESC"
+        "JOIN securities s ON t.bond_id=s.bond_id ORDER BY t.trade_date DESC, t.rowid DESC"
     )
     if txns.empty:
         render_no_transactions("Edit Transaction")

@@ -1,5 +1,5 @@
 """
-Nivesa — Operations · Edit Security: correct a bond's terms and metadata.
+Nivesa — Records · Edit Security: correct a bond's terms and metadata.
 
 The 2.8.0 form, restyled. The submit handler (validation, both UPDATEs, the notification) is the 2.8.0
 handler verbatim; its messages and the retroactive-change caution land in the notice rail.
@@ -26,7 +26,7 @@ from core.extras import carry_issuer_group, issuer_groups, rating_statuses, set_
 
 
 def render_edit_security_page():
-    """Operations · Edit Security — correct a bond's terms and metadata."""
+    """Records · Edit Security — correct a bond's terms and metadata."""
     render_section_header("Edit Security", "Correct a bond's terms or metadata. The ISIN is fixed; a change to face value or coupon re-prices every position in it.", icon="scale", accent="violet")
 
     secs = db_query("SELECT * FROM securities")
