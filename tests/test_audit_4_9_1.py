@@ -170,3 +170,15 @@ def test_the_newest_entry_of_a_day_is_on_top(tmp_path, monkeypatch):
     assert not at.exception
     opts = next(x for x in at.selectbox if x.label == "Select Transaction").options
     assert [o.rsplit("| ", 1)[1] for o in opts[:3]] == [i[:8] for i in reversed(ids)]
+
+
+def test_the_tick_table_scrolls_above_a_phones_width_and_only_there():
+    """4.9.2: on a tablet its columns had shrunk to "₹4,…" with nothing to swipe to. A phone keeps its three lines."""
+    css = (REPO / "ui/theme.css").read_text(encoding="utf-8")
+    part = css[css.index("/* Tick table (4.2.1"):css.index("/* Its foot: what is ticked")]
+    base = part[: part.index("@media (min-width: 761px)")]
+    assert "overflow-x" not in base and "overflow-x: auto !important" in part
+    cols = re.search(r"grid-template-columns: ([^;]+);", part).group(1)
+    assert "minmax(0" not in cols                    # no column may shrink below its text
+    phone = css[css.index("/* On a phone a row is three short lines"):]
+    assert '"iss iss amt" "due acct sub" "isin isin st"' in phone[:900]

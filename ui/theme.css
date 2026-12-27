@@ -3045,6 +3045,14 @@
 [class*="st-key-ticks-"], [data-testid="stLayoutWrapper"]:has(> [class*="st-key-ticks-"]) {
     gap: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; scrollbar-width: thin;
 }
+/* 4.9.2: above a phone's width every column keeps the room its text needs, and where the screen is narrower the table
+   scrolls sideways, as the others do. The columns had shrunk instead, down to "₹4,…", with nothing to swipe to. */
+@media (min-width: 761px) {
+    [class*="st-key-ticks-"] { overflow-x: auto !important; overscroll-behavior-x: contain; --tick-n: 95.5; --tick-6: 7.5em;
+        --tick-w: calc(var(--tick-n) * 0.6 * var(--fs-xs) + 136px); }   /* its characters, at the data face's 0.6em, and the gaps */
+    [class*="st-key-ticks-repayments"] { --tick-n: 101; --tick-6: 10.8em; }
+    [class*="st-key-ticks-"] > * { min-width: var(--tick-w); }
+}
 [class*="st-key-ticks-"] [data-testid="stElementContainer"], [class*="st-key-ticks-"] [data-testid="stCheckbox"] { width: 100% !important; }
 [class*="st-key-ticks-"] [data-testid="stCheckbox"] label {
     display: flex; width: 100%; min-height: 32px; align-items: center; margin: 0;
@@ -3058,8 +3066,8 @@
 [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stWidgetLabel"],
 [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] { flex: 1 1 auto; width: 100%; min-width: 0; }
 [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p {
-    display: grid; align-items: center; column-gap: var(--s5); width: 100%; margin: 0 !important;
-    grid-template-columns: 7.6em minmax(0, 2.4fr) 8.5em minmax(0, 1fr) minmax(7.6em, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
+    display: grid; align-items: center; column-gap: var(--s3); width: 100%; margin: 0 !important;
+    grid-template-columns: 6.9em minmax(15.6em, 2.4fr) 7.5em minmax(4.8em, 1fr) minmax(7.5em, 1.1fr) minmax(var(--tick-6), 1.4fr) minmax(7.5em, 1.1fr);
     font-family: var(--mono) !important; font-size: var(--fs-xs) !important; font-weight: 400 !important;
 }
 [class*="st-key-ticks-"] label p :is(strong, em) { display: contents; font-style: normal; }
@@ -3078,9 +3086,8 @@
 /* The context strip above ends in its own rule, as over every table (Streamlit's -16px on markdown pulled the rows over it). */
 [class*="st-key-panel-tick-"] [data-testid="stMarkdownContainer"]:has(> .panel-hdr) { margin-bottom: 0 !important; }
 
-/* An iPad held upright: the same columns, closer together. */
-@media (min-width: 761px) and (max-width: 900px) {
-    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p { column-gap: var(--s3); }
+@media (min-width: 1360px) {
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p { column-gap: var(--s5); }
 }
 
 /* Its heading row: the box ticks every row; the label's eighth cell says so where the columns do not show. */
@@ -3092,7 +3099,7 @@
     font-size: var(--fs-2xs) !important; font-weight: 600 !important; text-transform: uppercase; letter-spacing: 0.12em !important;
     color: var(--ink-tertiary) !important;
 }
-[class*="st-key-tickhead-"] label p > :nth-child(8) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+[class*="st-key-tickhead-"] label p > :nth-child(8) { position: absolute; left: 0; width: 1px; height: 1px; clip-path: inset(50%); }
 
 /* Its foot: what is ticked on the left, what can be done with it on the right. */
 [class*="st-key-tickfoot-"] { padding: var(--s3) var(--s4) !important; border-top: 1px solid var(--line); background: var(--surface-2); gap: var(--s3) !important; }
@@ -3102,6 +3109,26 @@
 html body [class*="st-key-tickfoot-"] [data-testid^="stBaseButton"]:disabled { background: transparent !important; border-color: var(--line) !important; cursor: not-allowed; }
 [class*="st-key-tickfoot-"] button:disabled p { color: var(--ink-quaternary) !important; }
 
+/* A tablet, or a phone held sideways: the box and the issuer stay in view while the rest is swiped, so what is ticked is always named. */
+@media (min-width: 761px) and (max-width: 1359px) {
+    [class*="st-key-ticks-"] { --tick-n: 87.5; }
+    [class*="st-key-ticks-repayments"] { --tick-n: 93; }
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label { min-height: 42px; padding: 0 var(--s3); gap: 0; --row: transparent; }
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label:has(input:checked) { --row: var(--accent-fill); }
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label [data-testid="stMarkdownContainer"] p {
+        grid-template-columns: 10.8em 6.9em 7.5em minmax(4.8em, 1fr) minmax(7.5em, 1fr) minmax(var(--tick-6), 1fr) minmax(7.5em, 1fr);
+    }
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label[data-baseweb="checkbox"] > span:first-child { position: sticky; left: var(--s3); z-index: 2; }
+    /* the hidden input goes with its box: a tap gives it focus, and the browser had scrolled the table back to it */
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label > input { position: sticky !important; left: var(--s3); }
+    [class*="st-key-ticks-"] [data-testid="stCheckbox"] label p > code:nth-child(2) {
+        order: -1; position: sticky; left: 0; z-index: 1; min-height: 42px; display: flex; align-items: center;
+        margin-left: -38px; padding-left: 38px !important;
+        white-space: normal; line-height: 1.25; border-right: 1px solid var(--line-faint) !important;
+        background: linear-gradient(var(--row), var(--row)), var(--surface-1) !important;
+    }
+    [class*="st-key-tickhead-"] [data-testid="stCheckbox"] label p > code:nth-child(2) { min-height: 34px; background: var(--surface-2) !important; }
+}
 /* On a phone a row is three short lines: issuer and amount, date and account, ISIN and how it stands. */
 @media (max-width: 760px) {
     [class*="st-key-ticks-"] [data-testid="stCheckbox"] label { padding: var(--s2) var(--s3); gap: var(--s2); }

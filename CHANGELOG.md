@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.9.2] — 2026-12-27
+### Fixed
+- **The tick tables scroll left and right on a tablet**, on Coupons and Record Transaction, as the other tables do. Their
+  columns had shrunk until the amounts were cut, with nothing to swipe to. The box and the issuer stay in view, so what
+  is ticked is always named. A phone held upright keeps its three-line rows.
+
 ## [4.9.1] — 2026-12-27
 ### Fixed
 - **One slow site can no longer cost the whole ratings run.** GoldenPi took 16 of a run's 20 minutes; at 30 the job is
