@@ -95,3 +95,10 @@ def test_the_chosen_window_tapped_again_stays_chosen():
     assert at.text[0].value == "1Y"
     at.button_group[0].set_value([]).run()
     assert at.text[0].value == "1Y" and at.button_group[0].value in ("1Y", ["1Y"])
+
+
+def test_the_menu_button_stands_on_a_bar_of_its_own():
+    """4.10.1: it lay on the page. The bar is painted with a colour that exists, and is not drawn on paper."""
+    rule = re.search(r'stExpandSidebarButton[^{}]*\[data-testid="stHeader"\] \{ ([^}]*)\}', CSS)[1]
+    name = re.search(r"background: var\((--[\w-]+)\)", rule)[1]
+    assert f"{name}:" in CSS and "height: 52px" in rule

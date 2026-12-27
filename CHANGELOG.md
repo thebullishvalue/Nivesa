@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.10.1] — 2026-12-27
+### Fixed
+- **On a phone the menu button has a bar of its own.** It floated over the page with nothing behind it, and lay on whatever
+  was scrolled under it. The same on a wider screen when the menu is folded away.
+
 ## [4.10.0] — 2026-12-27
 ### Changed
 - **Coupons reads as the check is made**: issuer, ISIN, account, interest, after TDS, then the due date and the days waited.

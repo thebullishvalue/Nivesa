@@ -4039,6 +4039,14 @@ html, body { max-width: 100%; overflow-x: clip; }
     [data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarCollapseButton"] { visibility: visible !important; }
     [data-testid="stExpandSidebarButton"] { width: 44px !important; height: 44px !important; min-width: 44px !important; }
 }
+/* Folded, the menu's button has a bar of its own (4.10.1): it floated over the page and lay on whatever was scrolled under it. */
+@media screen {
+    .stApp:has([data-testid="stExpandSidebarButton"]):not(:has(.st-key-gate)) [data-testid="stHeader"] { height: 52px !important; min-height: 0 !important; background: var(--bg) !important; border-bottom: 1px solid var(--line); }
+    .stApp:has([data-testid="stExpandSidebarButton"]):not(:has(.st-key-gate)) [data-testid="stToolbar"] { height: 100%; min-height: 0; }
+    .stApp:has([data-testid="stExpandSidebarButton"]):not(:has(.st-key-gate)) [data-testid="stMain"] { scroll-padding-top: 60px; }
+    .stApp:has([data-testid="stExpandSidebarButton"]):not(:has(.st-key-gate)) [data-testid="stMain"] .block-container { padding-top: 64px !important; }
+    .stApp:has([data-testid="stExpandSidebarButton"]):not(:has(.st-key-gate)) .command-bar { top: 52px; }
+}
 /* A message's title stood beside its words and took half the page: on a tablet it stands over them, as on a phone. */
 @media (max-width: 1100px) { .notice { grid-template-columns: minmax(0, 1fr); gap: var(--s1); } }
 /* The 200px rail: the line under the name took three lines, and the name was pushed to the edge of its band. */
