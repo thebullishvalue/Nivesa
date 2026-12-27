@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.11.2] — 2026-12-27
+### Fixed
+- **Streamlit's own Share, star, edit and GitHub buttons are gone from the top bar**, as in the rest of the family. Only the owner saw them,
+  and their icons could hardly be seen on white.
+
+---
+
 ## [4.11.1] — 2026-12-27
 ### Fixed
 - **On the narrowest phones a coupon to confirm shows its account and issuer whole.** Both had been cut.

@@ -1824,6 +1824,8 @@
     max-width: 100% !important;
 }
 [data-testid="stToolbar"] { right: var(--s3); }
+/* The host's own Share, star, edit and GitHub buttons, which the owner alone sees: over the page, their icons lost on white. */
+[data-testid="stToolbarActions"] { display: none !important; }
 /* The command bar sticks BELOW Streamlit's own floating header rather than
    under it, so a long page (FVO, Diagnostics) keeps the instrument and its
    freshness state visible while it is read. */

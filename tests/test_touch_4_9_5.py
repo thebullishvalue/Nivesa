@@ -102,3 +102,8 @@ def test_the_menu_button_stands_on_a_bar_of_its_own():
     rule = re.search(r'stExpandSidebarButton[^{}]*\[data-testid="stHeader"\] \{ ([^}]*)\}', CSS)[1]
     name = re.search(r"background: var\((--[\w-]+)\)", rule)[1]
     assert f"{name}:" in CSS and "height: 52px" in rule
+
+
+def test_the_hosts_own_buttons_are_hidden():
+    """Streamlit Cloud draws Share, star, edit and GitHub for the owner; the rest of the family hid them, Nivesa did not."""
+    assert '[data-testid="stToolbarActions"] { display: none !important; }' in CSS
