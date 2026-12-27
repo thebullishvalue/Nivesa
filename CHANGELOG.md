@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
-## [4.9.4] — 2026-12-27
+## [4.9.5] — 2026-12-27
 ### Fixed
 - **A finger passing over a chart scrolls the page.** It drew a zoom box instead, and the page stood still. A tap still shows
   a bar's figures. To zoom or move a chart, choose Zoom or Pan in its toolbar first, on a computer too.
@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - On Issuers a phone shows the whole name with a bar's figures. Its start was cut.
 - On a tablet a message's title stands over its words, not beside them; the name at the top of the menu is clear of the edge; and
   Import and Add Security show their hints whole.
+
+## [4.9.4] — 2026-12-27
+### Fixed
+- **Turning an iPad in Chrome.** The page could keep the width and height of the way it was held, with the rest of the
+  screen blank, also when its tab was in the background at the turn. It now takes the window's own size in one step.
+- An address ending in `?turncheck` shows a small box with the sizes the device reports, for checking this on a real one.
 
 ## [4.9.3] — 2026-12-27
 ### Fixed

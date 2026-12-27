@@ -132,7 +132,7 @@ def theme_choice() -> str:
 
 
 def _keep_one_appearance() -> None:
-    """The chosen appearance tapped again: it stays chosen (4.9.4: neither was marked)."""
+    """The chosen appearance tapped again: it stays chosen (4.9.5: neither was marked)."""
     if st.session_state.get("theme_mode") is None:
         st.session_state["theme_mode"] = theme_choice()
 

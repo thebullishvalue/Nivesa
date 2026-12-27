@@ -116,7 +116,7 @@ def _months_across(x) -> int:
 
 def _label_months(first, last) -> list:
     """The months named under a window of more than a year: every third, sixth or twelfth from January, so that
-    no more than ``MAX_LABELS`` stand in a row (4.9.4: 73 names were drawn over one another)."""
+    no more than ``MAX_LABELS`` stand in a row (4.9.5: 73 names were drawn over one another)."""
     months = pd.date_range(first, last, freq="MS")
     for step in (3, 6, 12, 24, 60):
         at = [m for m in months if ((m.year * 12 + m.month - 1) % step) == 0]

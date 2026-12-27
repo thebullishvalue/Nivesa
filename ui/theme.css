@@ -3768,7 +3768,7 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
 [data-testid="stTextArea"] textarea {
     font-family: var(--mono) !important; font-size: var(--fs-xs) !important; color: var(--ink) !important;
 }
-/* 4.9.4: Safari on an iPhone or iPad zooms the whole page when a field with type under 16px is touched, and
+/* 4.9.5: Safari on an iPhone or iPad zooms the whole page when a field with type under 16px is touched, and
    stays there. Under a finger every field is 16px; a mouse keeps the page's 14px. */
 @media (pointer: coarse) {
     [data-testid="stSelectbox"] [data-baseweb="select"] :is(div[value], div, span, input),

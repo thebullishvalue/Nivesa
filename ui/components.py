@@ -493,7 +493,7 @@ def render_chart_panel(
     with panel(key, title, context=ctx, meta=meta, chip=chip, footer=footer,
                window=window):
         fix_hover_formats(fig)
-        # 4.9.4: a finger passing over a chart drew a zoom box and the page stood still. A drag does nothing until
+        # 4.9.5: a finger passing over a chart drew a zoom box and the page stood still. A drag does nothing until
         # Zoom or Pan is chosen in the chart's toolbar.
         fig.update_layout(dragmode=False)
         st.plotly_chart(fig, width="stretch", key=f"chart-{key}", config=PLOTLY_CONFIG)
@@ -545,7 +545,7 @@ def render_window_control(key: str = "window") -> None:
         picked = st.session_state.get(wkey)
         if picked is not None:
             st.session_state["tf_selected"] = picked
-        else:                       # 4.9.4: the chosen segment tapped again: it stays chosen (none was marked)
+        else:                       # 4.9.5: the chosen segment tapped again: it stays chosen (none was marked)
             st.session_state[wkey] = st.session_state["tf_selected"]
 
     picked = st.segmented_control(
