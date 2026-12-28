@@ -18,7 +18,7 @@ os.environ["TZ"] = os.environ.get("NIVESA_TZ") or "IST-5:30"
 if hasattr(time, "tzset"):
     time.tzset()
 
-VERSION = "4.13.6"
+VERSION = "4.13.7"
 BUILD = "2026.11.GRAPHITE"
 PRODUCT_NAME = "Nivesa"
 PRODUCT_DEVANAGARI = "निवेसा"

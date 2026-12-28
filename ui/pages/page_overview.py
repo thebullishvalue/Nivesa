@@ -17,12 +17,11 @@ from datetime import date, timedelta
 import pandas as pd
 import plotly.graph_objects as go
 
-from core.book import MATURITY_BUCKET_ORDER
 from core.formatting import chart_unit, fmt_inr, fmt_inr_short, fmt_pct
 from core.views import (add_weight_columns, allocation_by_bucket, capital_allocation, cashflow_totals, is_empty_book,
                         watch_list)
 from ui.book import load_book
-from ui.pages._analytics import plural
+from ui.pages._analytics import bucket_name, plural
 from ui.components import render_notice_rail
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_table_panel
@@ -105,17 +104,17 @@ def _book_sits_figure(pv):
         i = live.index(b) if b in live else 0
         vals = pv[b].tolist()
         fig.add_trace(go.Bar(
-            x=list(pv.index), y=[v / div for v in vals], name=b, marker_color=_bucket_hue(b, i, len(live)),
+            x=list(pv.index), y=[v / div for v in vals], name=bucket_name(b), marker_color=_bucket_hue(b, i, len(live)),
             marker_line_width=0,
             # In full, as on Maturity and Cashflows: the short form mixed "₹3.00 L" with "₹14,700.00" in one hover.
             customdata=[[fmt_inr(v)] for v in vals],
-            hovertemplate=f"{b}: %{{customdata[0]}}<extra></extra>",
+            hovertemplate=f"{bucket_name(b)}: %{{customdata[0]}}<extra></extra>",
         ))
     if len(pv.index):
         stack_totals(fig, list(pv.index), [v / div for v in pv.sum(axis=1)])
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_MEDIUM), barmode="stack", bargap=0.45,
                       legend_traceorder="normal")
-    style_axes(fig, y_title=f"cost basis (₹ {word})")
+    style_axes(fig, y_title=f"cost (₹ {word})")
     return fig
 
 
@@ -140,7 +139,7 @@ def render_overview_page() -> None:
         view = acct[[c for c, _h, _f in _ALLOC_COLS]].reset_index(drop=True)
         render_table_panel(
             view, "overview-allocation",
-            context=f"ALL ACCOUNTS · {plural(len(acct), 'account')} · cost basis by account",
+            context=f"ALL ACCOUNTS · {plural(len(acct), 'account')} · cost by account",
             label_col="account",
             col_labels={c: h for c, h, _f in _ALLOC_COLS},
             col_format={c: f for c, _h, f in _ALLOC_COLS if f is not None},
@@ -161,9 +160,9 @@ def render_overview_page() -> None:
         render_section_header("Where the Book Sits", desc, icon="bar-chart")
         render_chart_panel(
             _book_sits_figure(pv), "overview-ladder",
-            context="ALL ACCOUNTS · cost basis by account · stacked by when the principal comes back",
-            footer=f"Each repayment's cost in the bucket of its own date — instalments as scheduled, the rest at "
-                   f"maturity, as on the Maturity page: {' · '.join(b for b in MATURITY_BUCKET_ORDER)}.",
+            context="ALL ACCOUNTS · cost by account · stacked by when the principal comes back",
+            footer="Each repayment's cost, by the time left to its own date: instalments as scheduled, the rest at maturity, as on "
+                   "Analytics · Maturity.",
         )
 
 

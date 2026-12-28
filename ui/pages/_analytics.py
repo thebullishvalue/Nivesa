@@ -75,3 +75,12 @@ def matches(df, text: str):
     q = " ".join(text.split()).casefold()
     return (df["issuer"].astype(str).str.casefold().str.contains(q, regex=False)
             | df["isin"].astype(str).str.casefold().str.contains(q, regex=False))
+
+
+#: The ladder's buckets as they are read (4.13.7: a chart's legend, axis and table had the code's own "0-3M" and "5Y+").
+BUCKET_NAMES = {"0-3M": "0–3 months", "3-6M": "3–6 months", "6-12M": "6–12 months", "1-2Y": "1–2 years", "2-3Y": "2–3 years",
+                "3-5Y": "3–5 years", "5Y+": "Over 5 years"}
+
+
+def bucket_name(bucket) -> str:
+    return BUCKET_NAMES.get(str(bucket), str(bucket))

@@ -134,7 +134,7 @@ def _monthly_figure(mcf):
     x = mcf['mo'].dt.to_timestamp()
     div, word = chart_unit((mcf["Coupon"] + mcf["Principal"]).max() if not mcf.empty else 0)
     fig = go.Figure()
-    for col, name, hue in (("Coupon", "Coupon", "emerald"), ("Principal", "Principal", "cyan")):
+    for col, name, hue in (("Coupon", "Coupons", "emerald"), ("Principal", "Principal", "cyan")):
         vals = mcf[col].tolist()
         fig.add_trace(go.Bar(
             x=x, y=[v / div for v in vals], name=name, marker_color=chart_color(hue), marker_line_width=0,
@@ -218,6 +218,9 @@ def render_cashflows_page() -> None:
         w_cpn, w_prin, w_tot = cashflow_totals(wc)
         foot = (f"In this window: {fmt_inr_short(w_cpn)} of coupons and {fmt_inr_short(w_prin)} of principal, "
                 f"{fmt_inr_short(w_tot)} in all.")
+        now = pd.Timestamp.today().to_period("M")
+        if (wm["mo"] == now).any():      # 4.13.7: its bar leaves out what was due earlier in the month
+            foot += f" {now.strftime('%b %Y')} counts only what is still to come."
     if has_amort:
         foot = f"{foot} {AMORT_NOTE}".strip()
     if wm.empty:

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.13.7] — 2026-12-28
+### Fixed
+- **Every chart says what it shows, in words.** Each caption, axis, legend, hover and footnote was read against the code. No figure changed.
+  - The time bands read "0–3 months", "1–2 years", "Over 5 years"; they were "0-3M", "1-2Y", "5Y+" on Overview's and Maturity's charts and in
+    Maturity's table. Under Maturity's bars, "months" and "years" stand once under the bars they are said of, so a phone has room for them.
+  - Maturity's axis says it is principal, not "₹ lakh" alone, and its hover names the percentage: the bar's share of all the principal shown.
+  - Cashflows says that this month's bar counts only what is still to come in it.
+  - "Cost basis" is "cost" on Overview's chart and table, as on the cards; Cashflows' legend reads "Coupons".
+
 ## [4.13.6] — 2026-12-28
 ### Fixed
 - **Every card says what its figure is.** Each label was read against the code behind it. These were not so:

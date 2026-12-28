@@ -29,7 +29,7 @@ from ui.book import coming_cashflows, load_book
 from ui.pages._forms import render_no_positions
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_table_panel
-from ui.pages._analytics import account_filter, plural, scope_of
+from ui.pages._analytics import account_filter, bucket_name, plural, scope_of
 from ui.palette import UI_CHART_HEIGHT_LARGE
 from ui.theme import chart_color, chart_layout, stack_totals, style_axes
 
@@ -48,9 +48,8 @@ TOOLTIPS = {
 }
 
 #: The ladder's buckets (``core.book._maturity_bucket``), for the chart footer.
-BUCKET_RULE = ("Each repayment sits in the bucket of its own date — instalments as scheduled, the rest at maturity: "
-               "0-3M ≤ 90 days · 3-6M ≤ 180 · 6-12M ≤ 365 · 1-2Y ≤ 730 · 2-3Y ≤ 1,095 · 3-5Y ≤ 1,825 · 5Y+ "
-               "beyond; Matured = face still held past its maturity date.")
+BUCKET_RULE = ("Each repayment sits in the bucket of its own date: instalments as scheduled, the rest at maturity. The buckets end "
+               "90, 180, 365, 730, 1,095 and 1,825 days from today. Matured, or past due, is principal still owed after the maturity date.")
 
 
 def maturity_kpis(df, totals: dict) -> list[dict]:
@@ -108,10 +107,23 @@ def _answer(df, totals) -> str:
     return out
 
 
+def _name_buckets(fig, x: "list[str]") -> None:
+    """Under each bar its numbers alone, and "months" or "years" once under the bars it is said of: the whole name under each
+    ran into the next on a phone. The hover has the name whole."""
+    fig.update_xaxes(tickmode="array", tickvals=x, tickangle=0,
+                     ticktext=["5+" if b == "Over 5 years" else "past<br>due" if b == "Matured" else b.removesuffix(" months").removesuffix(" years") for b in x])
+    for unit in ("months", "years"):
+        at = [i for i, b in enumerate(x) if b.endswith(unit)]
+        if at:
+            fig.add_annotation(x=(at[0] + at[-1]) / 2, y=0, yref="paper", yanchor="top", yshift=-24, text=unit, showarrow=False,
+                               font=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")))
+    fig.update_layout(margin_b=52)
+
+
 def _ladder_figure(buckets):
     """The principal that comes back in each bucket. 4.10.0: its cost, within a few per cent of it, had a bar of its own
     beside each one; it is in the figures a bar shows."""
-    x, face, cost = list(buckets.index), buckets["Face"].tolist(), buckets["Cost"].tolist()
+    x, face, cost = [bucket_name(b) for b in buckets.index], buckets["Face"].tolist(), buckets["Cost"].tolist()
     div, word = chart_unit(max(face) if face else 0)
     whole = sum(face)
     fig = go.Figure()
@@ -121,12 +133,14 @@ def _ladder_figure(buckets):
         fig.add_trace(go.Bar(
             x=[b for b, m in zip(x, mine) if m], y=[v / div for v, m in zip(face, mine) if m], name=name,
             marker_color=chart_color(hue), marker_line_width=0, showlegend="Matured" in x,
-            customdata=[[fmt_inr(v), fmt_inr(c), fmt_pct(v / whole if whole else 0)] for v, c, m in zip(face, cost, mine) if m],
-            hovertemplate="Principal: %{customdata[0]} · %{customdata[2]}<br>Cost: %{customdata[1]}<extra></extra>",
+            customdata=[[fmt_inr(v), fmt_inr(c), fmt_pct(v / whole if whole else 0), "Past maturity" if b == "Matured" else f"Due in {b.lower()}"]
+                        for b, v, c, m in zip(x, face, cost, mine) if m],
+            hovertemplate="%{customdata[3]}<br>Principal: %{customdata[0]}<br>Share of all: %{customdata[2]}<br>Cost: %{customdata[1]}<extra></extra>",
         ))
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_LARGE), barmode="stack", bargap=0.3, legend_traceorder="normal")
     fig.update_xaxes(categoryorder="array", categoryarray=x)
-    style_axes(fig, y_title=f"₹ {word}")
+    style_axes(fig, y_title=f"principal (₹ {word})")
+    _name_buckets(fig, x)
     if x:
         stack_totals(fig, x, [v / div for v in face])
     return fig
@@ -194,6 +208,7 @@ def _render_bonds(mat_df, acct: str, scope: str) -> None:
     if not gone.empty:
         gone = gone.assign(mb=[f"{m} {d:%d %b %Y}" for m, d in zip(gone["mb"], gone["exit_date"])])
         view = pd.concat([gone[[c for c, _h, _f in _COLS]], view], ignore_index=True)
+    view["mb"] = view["mb"].map(bucket_name)
     view["maturity_date"] = pd.to_datetime(view["maturity_date"])
     render_table_panel(
         view, "maturity-rows",

@@ -56,9 +56,9 @@ def test_the_bars_carry_their_totals():
     b = pd.DataFrame({"Face": [2e5, 6e5], "Cost": [1.9e5, 6.1e5]}, index=["Matured", "1-2Y"])
     f = _ladder_figure(b)
     bars = {t.name: t for t in f.data if t.type == "bar"}
-    assert list(bars["Principal"].x) == ["1-2Y"] and list(bars["Matured"].x) == ["Matured"]
+    assert list(bars["Principal"].x) == ["1–2 years"] and list(bars["Matured"].x) == ["Matured"]
     assert bars["Principal"].customdata[0][1].startswith("₹6,10,000") and bars["Principal"].customdata[0][2] == "75.00%"
-    assert list(f.layout.xaxis.categoryarray) == ["Matured", "1-2Y"]
+    assert list(f.layout.xaxis.categoryarray) == ["Matured", "1–2 years"]
     long = pd.DataFrame({"mo": pd.period_range("2027-01", periods=24, freq="M"), "Coupon": [1e5] * 24, "Principal": [0.0] * 24})
     assert not [t for t in _monthly_figure(long).data if t.type == "scatter"], "no room for a figure on each of 24"
 
