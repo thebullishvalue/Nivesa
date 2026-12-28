@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.13.8] — 2026-12-28
+### Fixed
+- **The note behind the small ? on a card is whole on a tablet and a desk too.** 4.13.4 cured the phone alone: the first card's note still ran
+  up to 33px under the sidebar. A note is now a little wider than its card, wherever the card stands.
+
+---
+
 ## [4.13.7] — 2026-12-28
 ### Fixed
 - **Every chart says what it shows, in words.** Each caption, axis, legend, hover and footnote was read against the code. No figure changed.

@@ -87,5 +87,5 @@ def test_the_menu_button_and_help_marks_keep_their_ink():
     for rule in ('[data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"]',
                  '[data-testid="stTooltipIcon"] [data-testid="stIconMaterial"]',
                  '[data-testid="stMain"] [data-testid="stWidgetLabel"] p { color: var(--ink-secondary); }',
-                 '[data-testid="stColumn"]:nth-last-child(even) .metric-card .metric-tooltip-text'):
+                 '.metric-card.metric-card .metric-tooltip-text { left: auto; right: calc('):
         assert rule in css, rule
