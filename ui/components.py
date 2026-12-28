@@ -260,7 +260,7 @@ def render_section_header(
     st.markdown(
         f'<div class="{hdr_class}">'
         f'<div class="{icon_class}">{svg}</div>'
-        f'<div class="text"><h3>{html_mod.escape(title)}</h3></div>'
+        f'<div class="text"><h3>{_glue(html_mod.escape(title))}</h3></div>'
         f'{desc_html}'
         f'</div>',
         unsafe_allow_html=True,
@@ -327,7 +327,13 @@ def render_note(text: str) -> None:
 # theme.css styles `[class*="st-key-panel-"]`.
 
 def _glue(html: str) -> str:
-    """Running text that breaks after a dot, never before it, and keeps a sign with its rupees."""
+    """Running text that breaks after a dot, never before it, and never inside a date, a "\u2265 1" or a rupee figure."""
+    html = re.sub(r"(\u20b9[\d.,]+) (L|Cr)\b", "\\1\u00a0\\2", html)
+    html = re.sub(r"\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?: (\d{4}|\d{2})\b(?![.,:]\d))?",
+                  lambda m: "\u00a0".join(g for g in m.groups() if g), html)
+    html = re.sub(r"(?:(?<= )([A-Za-z]) )?([\u2265\u2264]) (?=[\d\u20b9])",
+                  lambda m: (m[1] + "\u00a0" if m[1] else "") + m[2] + "\u00a0", html)
+    html = re.sub(r"(?<=[ (])([tp]) (?=[+\u2212-]?\d)", "\\1\u00a0", html)
     return re.sub(r"([+\u2212-])\u20b9", "\\1\u2060\u20b9", html).replace(" \u00b7 ", "\u00a0\u00b7 ")
 
 
@@ -541,15 +547,15 @@ def render_window_control(key: str = "window") -> None:
     choice = st.session_state["tf_selected"]
     wkey = f"tf_{key}"
 
+    st.session_state[wkey] = choice      # the lit segment pressed again gives None: it stays lit (no default: Streamlit then warns)
+
     def _sync() -> None:
         picked = st.session_state.get(wkey)
         if picked is not None:
             st.session_state["tf_selected"] = picked
-        else:                       # 4.9.5: the chosen segment tapped again: it stays chosen (none was marked)
-            st.session_state[wkey] = st.session_state["tf_selected"]
 
     picked = st.segmented_control(
-        "Window", options, key=wkey, default=choice, label_visibility="collapsed", on_change=_sync,
+        "Window", options, key=wkey, label_visibility="collapsed", on_change=_sync,
         help="Window. Applies to every chart and table on this page; the cards "
              "and totals above count the whole book.",
     )
@@ -1144,10 +1150,10 @@ def _table_extras(t: dict) -> str:
     own order back. A dash is always last. A table of fewer than four rows, or one with a rule across it (history
     above today), keeps its order. A first column wider than half the frame does not stay: it would hide the rest.
 
-    On a tablet (4.9.3, the widths of theme.css's tick table) a table wider than its frame keeps the issuer in view
-    wherever its column stands (``data-pin``), or else the row's name; a long name or explanation is wrapped, where it
-    had run on one line for up to eight screens; and the frame grows with the rows. A phone is as before;
-    on a desk (4.10.0) the explanations share the room the figures leave, so that a row is seen whole where it can be."""
+    Where the table is wider than its frame, on a tablet and a computer, the column that names the row stays in view
+    wherever it stands (``data-pin``); a long name or explanation is wrapped, where it had run on one line for up to
+    eight screens, and the explanations share the room the figures leave, so that a row is seen whole where it can be;
+    and the frame grows with the rows (to ``data-most``). A phone is as before."""
     css = f"""
     th button {{ all:unset; cursor:pointer; }}
     th button:hover, th[aria-sort] button {{ color:{t['ink_primary']}; }}
@@ -1187,8 +1193,10 @@ def _table_extras(t: dict) -> str:
         // on a desk the sentences share the room the figures leave, so that the row is seen whole where it can be
         const rest = wide - long.reduce((n, w, i) => n + (i === pin ? name : text.includes(i) ? 0 : w), 0) - 2;
         const share = Math.floor(rest / (text.length || 1)), desk = screen > 1359;
+        // a column that starts at or past the frame's edge runs wide too: wrapped, it made a row tall for a sentence nobody could see
+        const off = i => long.slice(0, i).reduce((a, b) => a + b, 0) > wide - 260;
         // where they do not all fit, the first is kept narrow beside the row and the others, off the frame, run wide: narrow, they made every row in sight tall
-        text.forEach((i, n) => { wrap(i, Math.min(long[i], !desk ? Math.max(260, Math.min(440, wide - name - 16)) : share >= 220 ? share : n ? 640 : 260)); box.classList.add('tall'); });
+        text.forEach((i, n) => { wrap(i, Math.min(long[i], desk && share >= 220 ? share : off(i) ? 640 : !desk ? Math.max(260, Math.min(440, wide - name - 16)) : n ? 640 : 260)); box.classList.add('tall'); });
         const tall = document.querySelector('table').offsetHeight, most = Number(box.dataset.most), h = tall <= most + 66 ? tall : most;
         if (h > box.clientHeight + 1) { box.style.maxHeight = h + 'px'; held(frame, h + 'px'); }
         return true;
@@ -1498,10 +1506,10 @@ def render_system_grid(panels) -> None:
     st.markdown(
         '<div class="system-grid">' + "".join(
             '<div class="system-panel"><div class="panel-hdr"><div class="ph-left">'
-            f'<span class="ph-title">{esc(name)}</span><span class="ph-context">{esc(kicker)}</span>'
+            f'<span class="ph-title">{esc(name)}</span><span class="ph-context">{_phrases(kicker)}</span>'
             f'</div></div><div class="panel-copy">{esc(body)}</div><div class="panel-specs">'
             + "".join(f'<div class="lookback-row"><span class="lbl">{esc(k)}</span>'
-                      f'<span class="val">{esc(v)}</span></div>' for k, v in specs)
+                      f'<span class="val">{_phrases(v)}</span></div>' for k, v in specs)
             + "</div></div>" for name, kicker, body, specs in panels) + "</div>",
         unsafe_allow_html=True)
 

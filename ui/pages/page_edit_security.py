@@ -170,8 +170,7 @@ def render_edit_security_page():
                 left = others if issuer != sec['issuer'] and not every else 0
                 set_notification(f"**{issuer}** updated!" + (
                     f" {left} other bond{'s are' if left != 1 else ' is'} still under {sec['issuer']}, counted as a separate "
-                    "issuer." if left else ""), "success")
-                logger.info(f"Updated security: {bid}")
+                    "issuer." if left else ""), "success", "security updated")
                 st.rerun()
 
     render_schedule_editor(bid, sec, meta)
@@ -220,8 +219,7 @@ def _render_remove_security(bid: str, sec) -> None:
                 form_error(f"Removal failed: {e}")
                 logger.error(f"Security removal failed: {e}")
                 st.stop()
-            set_notification(f"**{sec['issuer']}** removed from the securities master.", "success")
-            logger.info(f"Removed security: {bid}")
+            set_notification(f"**{sec['issuer']}** removed from the securities master.", "success", "security removed")
             st.rerun()
 
 
@@ -244,7 +242,7 @@ def _render_risk_tags(bid: str, sec) -> None:
             except sqlite3.Error as e:
                 form_error(f"Not saved: {e}")
                 st.stop()
-            set_notification(f"Issuer group saved for **{sec['issuer']}**.", "success")
+            set_notification(f"Issuer group saved for **{sec['issuer']}**.", "success", "issuer group")
             st.rerun()
 
 

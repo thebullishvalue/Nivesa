@@ -104,7 +104,7 @@ def connect(path: str) -> sqlite3.Connection:
     for col in ("day_count", "listing", "next_ip", "guarantor", "security_name"):
         if col not in have:
             conn.execute(f"ALTER TABLE bond ADD COLUMN {col} TEXT")
-    if "gone" not in {r[1] for r in conn.execute("PRAGMA table_info(offer)")}:       # 4.11.0
+    if "gone" not in {r[1] for r in conn.execute("PRAGMA table_info(offer)")}:       # 4.13.0
         conn.execute("ALTER TABLE offer ADD COLUMN gone INTEGER NOT NULL DEFAULT 0")
     conn.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('schema', ?)", (str(SCHEMA),))
     conn.commit()

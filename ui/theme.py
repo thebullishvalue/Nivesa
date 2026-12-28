@@ -132,11 +132,11 @@ LIGHT_TOKENS = """
    Paper-specific remainder. */
 [data-testid="stSidebarNavLink"],
 [data-testid="stSidebarNavLink"] span,
-[data-testid="stSidebarNavLink"] p { color: var(--ink-tertiary) !important; }
+[data-testid="stSidebarNavLink"] p { color: var(--ink-secondary) !important; }
 [data-testid="stSidebarNavLink"]:hover,
 [data-testid="stSidebarNavLink"]:hover span { color: var(--ink) !important; }
 [data-testid="stSidebarNavLink"][aria-current="page"],
-[data-testid="stSidebarNavLink"][aria-current="page"] span { color: var(--ink) !important; }
+[data-testid="stSidebarNavLink"][aria-current="page"] :is(span, p) { color: color-mix(in srgb, var(--accent) 86%, var(--ink)) !important; }
 [data-testid="stNavSectionHeader"] { color: var(--ink-quaternary) !important; }
 
 /* Buttons: Streamlit's dark-base face is a dark pill, which on paper reads
@@ -783,6 +783,23 @@ def kept_appearance(options: "tuple[str, ...]") -> str:
     """The appearance this browser last chose, or the first of ``options``."""
     kept = kept_choice(_KEPT_APPEARANCE)
     return kept if kept in options else options[0]
+
+
+def one_stays(key: str, start, then=None):
+    """For a segmented control, as its ``on_change`` and in place of its ``default``: the lit segment pressed again stays lit.
+    Streamlit gives None for that press, so none was marked and the page fell back to the first choice. With a ``default``
+    as well Streamlit prints a developer's warning on the page, so the first choice is put in the session here."""
+    ss = st.session_state
+    if ss.get(key) is None:
+        ss[key] = start
+    ss[f"_one_{key}"] = ss[key]
+
+    def put() -> None:
+        if ss.get(key) is None:
+            ss[key] = ss[f"_one_{key}"]
+        if then:
+            then()
+    return put
 
 
 def _page_guards(theme: str) -> None:

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 
 import requests
 
-from core.config import logger
+from core.config import said
 
 API = "https://api.github.com"
 _TIMEOUT = 20
@@ -199,17 +199,17 @@ class Replica:
                     check_file(data, "securities")
             except StoreError as e:
                 self.pull_error = str(e)
-                logger.error(f"Store pull failed: {e}")
+                said("source", "failed", "the stored ledger", why=str(e), instead="nothing opened")
                 return False
             db_file = self._db_file()
             if data is not None:
                 install(db_file, data)
                 self.saved = digest(db_file)
-                logger.info(f"Loaded the book from {self.store.repo}/{self.store.path} ({len(data):,} bytes).")
+                said("source", "live", "the stored ledger")
             else:
                 # nothing stored yet: the first save uploads whatever this server holds
                 self.created = True
-                logger.warning(f"{self.store.repo}/{self.store.path} does not exist yet; the next save creates it.")
+                said("source", "skipped", "the stored ledger", why="none stored yet; the first save creates it")
             self.sha, self.pulled, self.pull_error = sha, True, None
             return True
 
@@ -253,12 +253,12 @@ class Replica:
                 self._put(snapshot(db_file))
             except StoreConflict as e:
                 self.conflict, self.push_error = True, str(e)
-                logger.error(f"Store push refused: {e}")
+                said("save", "refused", "ledger to the store", why=str(e), instead="this server's copy")
                 return False
             except StoreError as e:
                 self.push_error = str(e)          # retried after the next run
-                logger.error(f"Store push failed: {e}")
+                said("save", "failed", "ledger to the store", why=str(e), instead="this server's copy; tried again at the next click")
                 return False
             self.saved, self.push_error, self.created = now, None, False
-            logger.info(f"Saved the book to {self.store.repo}/{self.store.path}.")
+            said("save", "ok", "ledger to the store")
             return True

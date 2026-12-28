@@ -14,7 +14,7 @@ A session can reach only the repositories attached to it. Use `list_repos`, then
 | Pragyam | `pragyam` | `streamlit run app.py` | `pytest -q tests` (one file; also compile-check) | `ui/theme.py` `VERSION="vX"` **and** `pyproject.toml` | `version-X-` |
 | Sanket | `sanket` | `streamlit run sanket.py` | `pytest -q` (tests/) | `sanket.py` `VERSION="vX"` | `version-X-` |
 | Vaaydo | `vaaydo` | `streamlit run app.py` | `pytest -q` | `app.py` `VERSION` | `version-X-` |
-| Nivesa | `nivesa` | `streamlit run app.py` | `pytest -q` (27 files; slow, so run them in parts at the same time) | `core/config.py` `VERSION` | `version-X-` |
+| Nivesa | `nivesa` | `streamlit run app.py` | `pytest -q` (31 files; slow, so run them in parts at the same time) | `core/config.py` `VERSION` | `version-X-` |
 | Samhita | `samhita` | `streamlit run samhita.py` | `pytest -q` (all of `tests/`) | `ui/theme.py` `VERSION="vX"` | `version-X-` |
 | Swing | `swing` | `streamlit run swing.py` | `pytest -q` (`tests/test_engine.py`) | `ui/theme.py` `VERSION="vX"` | `version-X-` |
 | Anumaan, the Terminal | `indicator` (`terminal/`) | `cd terminal && streamlit run app.py` | `cd terminal && pytest -q`, then `node --check` each `ui/static/*.js` | `terminal/ui/theme.py` `VERSION` | `version-X-` (repo README) |
@@ -55,8 +55,8 @@ already does: bold lead sentence, then what was wrong and what it does now.
 | App | Data and where to point it |
 |---|---|
 | Nivesa | `NIVESA_DATA_DIR=<scratch>` (the ledger at `db/portfolio.db`, `intel.db` beside it). Build a book with `tests/fixture_book.py` (`fixture_book.build(dir)`). **Never** run against the real ledger, never commit `data/db/portfolio.db` or an `intel.db`, never reintroduce them into history. `NIVESA_ACCOUNTS` overrides the accounts. |
-| Terminal | `ANUMAAN_STORE_DIR=<scratch>`. Never commit store or workspace files. |
-| Tattva / Vyāpti | `*_STORE_*` env for the private store. Without it they read public sources; that is fine for an audit. |
+| Terminal | `ANUMAAN_STORE_DIR=<scratch>`. Never commit store or workspace files. `ANUMAAN_PASSWORD` turns on its sign-in screen. |
+| Tattva / Vyāpti | `*_STORE_*` env for the private store. Without it they read public sources; that is fine for an audit. Tattva reads no Google Sheet since 3.17.0. |
 | Vaaydo | `VAAYDO_DATA=<scratch>`. NSE end-of-day archives only, with an honest user agent. Never commit the owner's workbook data. See its `CLAUDE.md` and the `panchang` skill. |
 | Arthagati | `ARTHAGATI_SHEET_ID` / `ARTHAGATI_SHEET_GID` env. |
 | Aarambh | `GOOGLE_SHEET_URL` env (or the rail input). |
@@ -94,12 +94,19 @@ expression, case-insensitive).
   names for one share, a broker's check that differs, strategies, and five people: owner, admin, one who may change, one who may
   only read, one with nothing. Then open each menu and form, save, edit, delete and undo, bring in a file of each kind (a wrong
   one too), look up corporate actions, and press Back, Forward and refresh. Open it with an empty store and with none as well.
-- **Pragyam:** set the analysis date to a past one (`RAIL_DATE=2026/09/15`, year first), or Performance and Style Attribution have
+- **Pragyam:** set the analysis date to a past one (`RAIL_DATE=15/09/2026`, day first as the field shows it), or Performance and Style Attribution have
   no history and are never drawn.
 - **Terminal:** try a share, one with loss years, an index and a coin (RELIANCE, IDEA, NIFTY, BTCUSD).
 - **Nivesa:** coupon tracking is off in the sample book, so the tick table is not drawn. Open the app once (it makes
   its tables), then `core.coupons.set_tracking_from(date(…))` with the scratch `NIVESA_DATA_DIR`. Record Transaction
-  shows its form only after a security is chosen. `NIVESA_PASSWORD` shows the landing page and sign-in.
-- **Vyāpti:** run NSE ALL and the ETF 30 as well as the default universe.
+  shows its form only after a security is chosen. `NIVESA_PASSWORD` turns on the sign-in screen; the landing page is for an
+  empty ledger only, after signing in (4.9.0).
+- **Tattva:** Universe holds the board and opens without a run, at `/universe`. Targets have addresses: `/?target=Gold`.
+- **Vaaydo, Sanket:** they have no page list, so `rail.js` finds nothing and times out: skip it. Their charts are in later tabs. `touch.js` needs `TAB=` with the tab's words, after a run that has results.
+- **Vyāpti:** run NSE ALL and the ETF 30 (India Indexes, then ETF 30) as well as the default universe.
+- **The log and `boot.py`** (standards §23, §24): the console is `core/logger_config.py` in Tattva, Nishkarsh, Arthagati and Nivesa, `vaaydo/logger_config.py`
+  in Vaaydo, `logger.py` in Sanket, `logger_config.py` elsewhere (under `terminal/` for the Terminal). Tattva's is the one to copy, `ui/usage.py`,
+  `tests/test_log.py` and `boot.py` too. Samhita has its own `_BOOT` in `samhita.py`, and no `boot.py`.
+- **The Terminal** has two `config.toml`, at the repo's root (Streamlit Cloud reads that one) and in `terminal/`: keep them the same.
 - If the owner's sheet is not available, a synthetic stand-in checks layout, format and colour. Say in the
   report that the numbers were synthetic.

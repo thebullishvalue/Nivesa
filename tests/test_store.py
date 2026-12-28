@@ -332,3 +332,32 @@ def test_first_start_with_an_empty_store_copies_the_ledger_there(app_with_store,
     assert "Alder Finance" in _issuers_bytes(gh.files["portfolio.db"], core.db.DB_FILE)
     at.run()
     assert not any("being copied there" in m.value for m in at.markdown) and len(gh.puts()) == 1
+
+
+def test_what_waits_to_be_saved_outlives_an_update_of_the_app(app_with_store, apptest):
+    """An update reads ui.storage anew. The replica of before is known by what it knew: were it forgotten, the stored
+    book would be loaded again, over a change that could not be saved yet."""
+    import importlib.util
+
+    import ui.storage as us
+    gh = app_with_store
+    at = apptest().run()
+    gh.down = True
+    con = sqlite3.connect(core.db.DB_FILE)
+    con.execute("UPDATE securities SET face_value=4321")
+    con.commit()
+    con.close()
+    at.run()
+    assert us.replica().push_error
+    gh.down = False
+    spec = importlib.util.spec_from_file_location("storage_again", us.__file__)       # the file, read again
+    new = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(new)
+    new.make_store = us.make_store
+    rep = new.replica()
+    assert rep.pulled and rep.push_error and rep.pull()
+    con = sqlite3.connect(core.db.DB_FILE)
+    assert con.execute("SELECT face_value FROM securities").fetchone()[0] == 4321
+    con.close()
+    n = len(gh.puts())
+    assert rep.push_if_changed() and len(gh.puts()) == n + 1

@@ -1,8 +1,9 @@
 # Nivesa — production Streamlit settings.
 
 [server]
-# No file watching / rerun-on-save in production (also avoids inotify limits on hosts).
-fileWatcherType = "none"
+# boot.py reads changed code itself, all at once. Streamlit's own way (unload every module at each changed file,
+# whoever is reading them) broke pages during an update, so it watches the page's script only.
+folderWatchBlacklist = ["**"]
 runOnSave = false
 headless = true
 enableXsrfProtection = true

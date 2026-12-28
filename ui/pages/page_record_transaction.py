@@ -333,8 +333,8 @@ def render_record_transaction_page():
                     set_notification(f"**{ttype.replace('_', ' ')}** recorded!"
                                      + (f" The face per bond is now {fmt_inr(float(si['face_value']) - stepped)}: "
                                         f"instalments of {fmt_inr(stepped)} were repaid before this purchase, while "
-                                        "no account here held the bond." if stepped else ""), "success")
-                    logger.info(f"Recorded {ttype} for {bid}")
+                                        "no account here held the bond." if stepped else ""), "success",
+                                     f"transaction recorded · {ttype.replace('_', ' ').lower()}")
                     st.session_state["rec_saves"] = saves + 1
                     for k in ("rec_units", "rec_price"):        # 4.0.0: nor the last deal's units and price
                         st.session_state.pop(k, None)

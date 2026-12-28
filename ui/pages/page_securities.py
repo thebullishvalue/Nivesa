@@ -17,6 +17,7 @@ import streamlit as st
 from core.formatting import fmt_inr, fmt_pct
 from core.views import securities_master
 from ui.pages._analytics import matches
+from ui import usage
 from ui.components import render_empty_state, render_section_header, render_table_panel
 
 #: The table's columns: (source column, header, formatter or None) — the 2.8.0 registry's ten columns.
@@ -141,6 +142,7 @@ def render_securities_page() -> None:
         actions=lambda: st.download_button(
             "Download the filtered securities master (CSV)" if len(view) != len(secs)
             else "Download the securities master (CSV)",
-            exp.to_csv(index=False), "nivesa_securities.csv", "text/csv", key="securities-csv", on_click="ignore",
+            usage.file("securities as CSV", lambda: exp.to_csv(index=False)), "nivesa_securities.csv", "text/csv", key="securities-csv",
+            on_click="ignore",
             help="The rows the filters select, every column at full precision; coupon in percent."),
     )

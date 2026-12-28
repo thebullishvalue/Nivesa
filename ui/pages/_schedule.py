@@ -91,7 +91,7 @@ def render_schedule_editor(bid: str, sec, meta) -> None:
         form_error(f"Payment terms not saved: {e}")
         st.stop()
     what = f"{len(rows)} instalments" if rows else "repays at maturity"
-    set_notification(f"Payment terms saved for **{sec['issuer']}**: {what}.", "success")
+    set_notification(f"Payment terms saved for **{sec['issuer']}**: {what}.", "success", "payment terms")
     st.rerun()
 
 
@@ -175,7 +175,7 @@ def render_due_repayments() -> bool:
             ok, msg = sch.record_due(due.loc[[r.Index for r in hit]])
             if ok:
                 st.session_state["due_n"] = n + 1
-                set_notification(f"Scheduled repayments: {msg}.", "success")
+                set_notification(f"Scheduled repayments: {msg}.", "success", "scheduled repayments recorded")
                 st.rerun()
             form_error(f"Not recorded: {msg}.")
 

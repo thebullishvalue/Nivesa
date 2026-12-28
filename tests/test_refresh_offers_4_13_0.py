@@ -1,4 +1,4 @@
-"""4.11.0: SMEST's offers read again from the app. SMEST here is invented, and nothing leaves the machine."""
+"""4.13.0: SMEST's offers read again from the app. SMEST here is invented, and nothing leaves the machine."""
 from __future__ import annotations
 
 import shutil

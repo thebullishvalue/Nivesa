@@ -28,7 +28,7 @@ from functools import lru_cache
 
 import pandas as pd
 
-from core.config import logger
+from core.config import said
 from intel import derive, grades
 
 
@@ -67,7 +67,7 @@ def _rows(sql: str, params=()) -> "list[dict]":
             c.row_factory = sqlite3.Row
             return [dict(r) for r in c.execute(sql, params).fetchall()]
     except sqlite3.Error as e:
-        logger.warning(f"intel.db not readable: {e}")
+        said("source", "failed", "intel.db", why=str(e), once="intel.db")
         return []
 
 
@@ -454,7 +454,7 @@ def fmt_face(x) -> str:
 def market() -> dict:
     """What the policy reads: the newest day's SMEST offers, each bond's terms, its newest SMEST quote (stock
     in ₹ face), and each issuer's report with its yearly figures oldest first. ``read`` is when the list was read, ``gone``
-    the day's offers no longer on it (4.11.0)."""
+    the day's offers no longer on it (4.13.0)."""
     day = (_rows("SELECT MAX(day) AS d FROM offer") or [{"d": None}])[0]["d"]
     if not day:
         return {"day": None, "read": None, "offers": [], "gone": [], "bonds": {}, "quotes": {}, "reports": {}, "fins": {}}
@@ -630,14 +630,14 @@ def watch_reasons(df: pd.DataFrame, today: "date | None" = None) -> "dict[str, l
     live = live_ratings()
     # 4.7.3: an agency's latest word on the issuer, newer than what the bond carries from it and weaker than the
     # rating in use, whether or not that agency rates this bond
-    said: "dict[tuple, dict]" = {}
+    told: "dict[tuple, dict]" = {}
     acts = actions()
     for a in acts.to_dict("records") if len(acts) else ():
         if a.get("grade") and a.get("matched_issuer"):
-            said.setdefault((a["matched_issuer"], a["agency"]), a)
+            told.setdefault((a["matched_issuer"], a["agency"]), a)
     for isin, iss in dict(zip(df["isin"], df["issuer"])).items():
         lv = live.get(isin) or {}
-        for (who, ag), a in said.items():
+        for (who, ag), a in told.items():
             on = ((lv.get("agencies") or {}).get(ag) or {}).get("rating_date") or ""
             if who == iss and lv.get("grade") and a["action_date"] > on and grades.rank(a["grade"]) > grades.rank(lv["grade"]):
                 add(isin, f"{ag} rated the issuer {a['grade']} on {date.fromisoformat(a['action_date'][:10]):%d %b %Y}, "
@@ -658,7 +658,8 @@ def watch_reasons(df: pd.DataFrame, today: "date | None" = None) -> "dict[str, l
     try:
         from core.policy import saved_params
         h = issuer_health(df, saved_params())
-    except Exception:  # noqa: BLE001 — the watch list must draw without the market tables
+    except Exception as e:  # noqa: BLE001 — the watch list must draw without the market tables
+        said("source", "failed", "issuer health", why=f"{type(e).__name__}: {e}", once="health", instead="the watch list without it")
         h = pd.DataFrame()
     if len(h):
         bad = {r.issuer: r.fails for r in h.itertuples() if r.checks == "Fail" and "not on SMEST" not in r.fails}
@@ -715,7 +716,7 @@ def lookup_isin(isin: str, live_fetch: bool = True) -> "dict | None":
             page_ratings = [dict(r, isin=isin, source=smest.NAME, first_seen=now, last_seen=now)
                             for r in smest.parse(doc, now)["ratings"]]
         except Exception as e:  # noqa: BLE001 — not found, or the site unreachable
-            logger.info(f"ISIN lookup {isin}: {e}")
+            said("source", "failed", "ISIN lookup", why=type(e).__name__, instead="the collector's copy")
             row = None
     if not row:
         row = (_rows("SELECT * FROM bond WHERE isin = ?", (isin,)) or [None])[0]

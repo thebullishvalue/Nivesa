@@ -113,7 +113,7 @@ def read_offers(ctx, held_too: bool = False) -> dict:
     offers = parse_offers(ctx.fetch.post_json(OFFERS, {}))
     if not offers:
         raise RuntimeError("the offer list came back empty")
-    # 4.11.0: an offer seen earlier in the day and gone since is kept, marked: the day's yields are judged on all of
+    # 4.13.0: an offer seen earlier in the day and gone since is kept, marked: the day's yields are judged on all of
     # them (a list still being filled one morning had taken the place of the full one), and only the latest are on sale
     ctx.conn.execute("UPDATE offer SET gone = 1 WHERE day = ?", (today,))
     for o in offers:

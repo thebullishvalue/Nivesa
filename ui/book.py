@@ -51,19 +51,10 @@ def _positions(sig: tuple):  # noqa: ARG001 — the cache key
     except Exception:
         console.end_run("FAILED")
         raise
-    if len(df):
-        from core.formatting import fmt_inr, fmt_inr_short, fmt_pct
+    if len(df):         # how much is held, and what it yields, stay out of the log
         console.summary("Book", {
             "Positions": f"{totals['Num Positions']} · {_n(totals['Num Issuers'], 'issuer')} · "
                          f"{_n(totals['Num Accounts'], 'account')}",
-            "Face value": f"{fmt_inr(totals['Total Face Value'])} ({fmt_inr_short(totals['Total Face Value'])})",
-            "Cost basis": fmt_inr(totals["Total Cost Basis"]),
-            "Annual coupon": fmt_inr(totals["Total Annual Coupon"]),
-            "Accrued interest": fmt_inr(totals["Total Accrued Interest"]),
-            "Nominal yield": fmt_pct(totals["Weighted Nominal Yield"]),
-            "Yield to cost": fmt_pct(totals["Weighted YTC"]),
-            "Modified duration": f"{totals['Weighted Mod Duration']:.2f} years",
-            "Avg maturity": f"{totals['Weighted Avg Maturity']:.2f} years",
         })
     console.end_run()
     return df, totals

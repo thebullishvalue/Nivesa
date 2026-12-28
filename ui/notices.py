@@ -24,6 +24,7 @@ import re
 
 import streamlit as st
 
+from ui import usage
 from ui.components import render_notice_rail
 
 _SLOT = "_notice_slot"
@@ -35,8 +36,11 @@ _FROM_TYPE = {"success": ("success", "Saved"), "error": ("danger", "Not saved"),
               "warning": ("warning", "Check"), "info": ("info", "Note")}
 
 
-def set_notification(message, type="success"):
-    """Store notification in session state to persist across rerun."""
+def set_notification(message, type="success", log="a change"):
+    """Store notification in session state to persist across rerun. ``log``: what was saved, for the log, which never
+    names the bond, the account or the amount as ``message`` does."""
+    if type == "success":
+        usage.event("save", "ok", log)
     if "notifications" not in st.session_state:
         st.session_state["notifications"] = []
     st.session_state["notifications"].append({"message": message, "type": type})
@@ -91,6 +95,7 @@ def say_here(kind: str, title: str, message: str) -> None:
 
 def form_error(message) -> None:
     """A rejected entry — the 2.8.0 ``st.error`` text, as a danger notice."""
+    usage.event("save", "refused", "a form", once=True, why="what was entered")       # the reason names the bond or the amount: it is on the page
     post_notice("danger", "Not saved", message)
     say_here("danger", "Not saved", message)
 

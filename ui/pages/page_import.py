@@ -22,6 +22,7 @@ from core.db import db_query
 from core.formatting import fmt_inr
 from core.schedule import check, replace_schedule
 from core.statements import parse_statement, reconcile, statement_schedules, statement_owner
+from ui import usage
 from ui.components import render_kpi_strip, render_note, render_section_header, render_table_panel
 from ui.notices import form_error, form_warning, set_notification
 from ui.pages._analytics import plural
@@ -74,6 +75,7 @@ def render_import_page() -> None:
     if (whose := statement_owner(rows, acct)):
         form_warning(f"The bonds and units in this file fit {whose}, not {acct}. Check the account before applying anything.")
     rec = reconcile(rows, acct)
+    usage.event("source", "ok", "statement read", once=True, rows=len(rows))
     render_import_preview(rec, acct)
 
 
@@ -151,5 +153,5 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
             if not (do_c and len(to_confirm)) and not do_s:
                 form_error("Nothing is ticked, so nothing was applied.")
             if done:
-                set_notification("Statement applied: " + "; ".join(done) + ".", "success")
+                set_notification("Statement applied: " + "; ".join(done) + ".", "success", "statement applied")
                 st.rerun()

@@ -349,7 +349,7 @@ def test_record_repayment_shows_what_is_scheduled(app_book, apptest):
     next(s for s in at.selectbox if s.label == "Transaction Type").select("Principal_Repayment").run()
     next(s for s in at.selectbox if s.label == "Account").select("MANTHAN").run()
     next(d for d in at.date_input if d.label == "Date").set_value(D(2026, 9, 12)).run()
-    md = " ".join(m.value for m in at.markdown)
+    md = " ".join(m.value for m in at.markdown).replace("\u00a0", " ")
     assert "Expected ₹1,000.00: ₹100.00 per bond, scheduled for 10 Sep 2026" in md
 
 

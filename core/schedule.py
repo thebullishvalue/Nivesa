@@ -351,7 +351,7 @@ def replace_schedule(bond_id: str, rows, source: str = "entered", notes: "str | 
     conn.executemany(
         "INSERT INTO redemption_schedule (bond_id, due_date, principal_per_unit, source, notes) VALUES (?,?,?,?,?)",
         [(bond_id, d.isoformat(), float(a), source, notes) for d, a in rows])
-    logger.info(f"Redemption schedule set for {bond_id}: {len(rows)} instalments")
+    logger.info(f"Redemption schedule set: {len(rows)} instalments")
 
 
 def due_unrecorded(today: "date | None" = None) -> pd.DataFrame:

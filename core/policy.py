@@ -622,7 +622,7 @@ def candidates(market: dict, live: dict, book: pd.DataFrame, p: dict, today: "da
         if b.get("issuer_uuid") and i in live:
             by_issuer.setdefault(b["issuer_uuid"], []).append((i, live[i]))
     out = []
-    gone = {o["isin"] for o in market.get("gone", ())}      # 4.11.0: off the list since; they count in the day's median only
+    gone = {o["isin"] for o in market.get("gone", ())}      # 4.13.0: off the list since; they count in the day's median only
     for o in [*market["offers"], *market.get("gone", ())]:
         b = market["bonds"].get(o["isin"])
         if not b:

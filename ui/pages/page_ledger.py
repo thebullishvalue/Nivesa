@@ -29,6 +29,7 @@ from core.config import ACCOUNTS, TRANSACTION_TYPES
 from core.formatting import fmt_inr
 from core.views import ledger_page, ledger_tab
 from ui.pages._analytics import matches, remember, remembered
+from ui import usage
 from ui.components import (WINDOWS, esc, panel, render_empty_state, render_section_header,
                            render_table_panel, window_cutoff)
 
@@ -164,13 +165,14 @@ def render_ledger_page() -> None:
         if not led.empty:
             st.download_button(
                 "Download the filtered ledger (CSV)" if filtered else "Download the ledger (CSV)",
-                ledger_csv(led), "nivesa_ledger.csv", "text/csv", key="ledger-csv", on_click="ignore",
+                usage.file("ledger as CSV", lambda: ledger_csv(led)), "nivesa_ledger.csv", "text/csv", key="ledger-csv",
+                on_click="ignore",
                 help="The rows the filters select, every date — the window and the row cap frame the screen only.")
         if not xl.empty:
             st.download_button(
                 "Download every transaction (Excel)" if acct == 'All'
                 else f"Download every {acct} transaction (Excel)",
-                ledger_xlsx(xl), f"nivesa_ledger_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                usage.file("ledger as Excel", lambda: ledger_xlsx(xl)), f"nivesa_ledger_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="ledger-xlsx",
                 on_click="ignore",
                 help="Every transaction for the Account filter (type and search do not apply), with its "

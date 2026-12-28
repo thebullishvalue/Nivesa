@@ -21,6 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
+from core.config import said
 from core.db import _connect, db_query
 from core.extras import coupon_misses, coupon_receipts, setting, set_setting
 from core.tax import TDS_RATE
@@ -224,7 +225,8 @@ def late_coupon_notices(today: "date | None" = None) -> list[dict]:
     """The rail's caveat for coupons past their grace days with no confirmation."""
     try:
         st_ = coupon_status(today)
-    except Exception:       # a notice must never take the page down
+    except Exception as e:       # a notice must never take the page down
+        said("source", "failed", "coupon status", why=f"{type(e).__name__}: {e}", once="late coupons", instead="no late-coupon notice")
         return []
     if st_.empty:
         return []

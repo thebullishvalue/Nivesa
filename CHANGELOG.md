@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
-## [4.11.0] — 2026-12-28
+## [4.13.0] — 2026-12-28
 ### Added
 - **Refresh offers**, on Pick and Candidates, beside the time SMEST was last read. It reads what is on sale now, with prices,
   yields, stock and ratings, bonds already held included; about two minutes when the list is full. A line says how many offers
@@ -20,6 +20,60 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   gone from the list is kept, marked: it is not on sale, and it still counts in the day's yields, by which the spread check
   and the level of the market are judged.
 - Coming back to Pick with an amount already given no longer shows a Streamlit warning over its box.
+
+---
+
+## [4.12.0] — 2026-12-28
+### Added
+- **The terminal says what was done with the app**, one line for each thing, always in the same columns: time, session, page,
+  event, result, time taken, facts. Visits, pages, every save and refusal, the store, ratings, downloads and failures. A
+  click that changes nothing adds no line, and nothing private is written: no bond, account or amount. The log had named
+  bonds, and totals of the book.
+### Fixed
+- **A refresh no longer asks for the password again.** Without *Keep me signed in*, only this one connection was remembered:
+  a refresh, a lost connection or an update signed you out. You now stay signed in until the browser is closed, or for half a
+  day without use.
+- **With *Keep me signed in*, Safari keeps it for the thirty days.** It drops after a week what a page's script wrote, so it
+  is written again, to the same day, each time you come back. Signing out in one tab is not undone by another.
+- **An update applies whole, also with changes waiting to be saved.** New pages ran on old code until a restart. What waits
+  to be saved is held through an update, so the stored ledger is not loaded over it.
+
+---
+
+## [4.11.2] — 2026-12-27
+### Fixed
+- **Streamlit's own Share, star, edit and GitHub buttons are gone from the top bar**, as in the rest of the family. Only the owner saw them,
+  and their icons could hardly be seen on white.
+
+---
+
+## [4.11.1] — 2026-12-27
+### Fixed
+- **On the narrowest phones a coupon to confirm shows its account and issuer whole.** Both had been cut.
+- A search for "(" or "+" finds what holds it. It failed, or found everything.
+- **Wide tables**: a text column that starts past the edge of the frame runs on one line. Wrapped, it made every row tall for words nobody
+  could see yet.
+- **A date or a figure is not split at the end of a line.** "to 29 / Dec" and "₹2.72 / L" were. Now the whole of it moves down.
+- A list in the cards of the start screen breaks after its dot. A line could begin with one.
+- The upload box is as tall as its words, which had run out of it.
+
+---
+
+## [4.11.0] — 2026-12-27
+### Changed
+- **The page list, after Samhita's.** A page's row is as wide as the fields and buttons under it; it stood 8px in from both sides.
+  The open page has a blue icon and a blue, heavier name on a soft ground, and no bar at its edge.
+  The titles of the groups stand in line with the rest of the menu.
+
+## [4.10.2] — 2026-12-27
+### Fixed
+- **No developer's warning on the page.** Paper or Slate, or a chart's window, tapped again could print Streamlit's yellow box about
+  "a default value" over the page, once after each start. The chosen one stays chosen, as since 4.9.5.
+
+## [4.10.1] — 2026-12-27
+### Fixed
+- **On a phone the menu button has a bar of its own.** It floated over the page with nothing behind it, and lay on whatever
+  was scrolled under it. The same on a wider screen when the menu is folded away.
 
 ## [4.10.0] — 2026-12-27
 ### Changed

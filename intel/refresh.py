@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Nivesa intel — SMEST's offers read again between two runs of the collector (4.11.0), for the Refresh offers button.
+Nivesa intel — SMEST's offers read again between two runs of the collector (4.13.0), for the Refresh offers button.
 
 Only the market is read: the offer list, the page of every bond on it that pays monthly (its quote, stock and
 ratings, a bond already held included), and the report of an issuer not read before. It goes into the app's own copy

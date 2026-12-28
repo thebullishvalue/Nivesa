@@ -134,8 +134,7 @@ def render_add_security_page():
                     set_notification(f"Security **{issuer}** ({isin}) added!"
                                      + (f" Repayment schedule: {len(rows)} instalments." if rows else "")
                                      + (f" {fmt_inr(paid)} per bond was repaid before today, so the face per bond "
-                                        f"is now {fmt_inr(fv - paid)}." if paid else ""), "success")
-                    logger.info(f"Added security: {isin}")
+                                        f"is now {fmt_inr(fv - paid)}." if paid else ""), "success", "security added")
                     # 3.14.0: a clean form for the next bond, and the next step for this one.
                     for k in (*_FILLED, "add_filled", "add_lookup"):
                         st.session_state.pop(k, None)
