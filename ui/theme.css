@@ -2878,7 +2878,8 @@
 }
 
 /* The offers' strip (4.11.0): its words level with its button. */
-[class*="st-key-filterbar-offers"] [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+[class*="st-key-filterbar-offers"] [data-testid="stHorizontalBlock"] { align-items: center !important; }
+[data-testid="stMain"] [class*="st-key-filterbar-offers"] [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] .control-hint) { margin-top: 0 !important; }
 
 /* One height. */
 [data-testid="stMain"] .stSelectbox [data-baseweb="select"] > div { min-height: 38px !important; height: 38px; }
