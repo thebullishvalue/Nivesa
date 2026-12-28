@@ -2877,6 +2877,9 @@
     margin-bottom: var(--s3) !important;
 }
 
+/* The offers' strip (4.11.0): its words level with its button. */
+[class*="st-key-filterbar-offers"] [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+
 /* One height. */
 [data-testid="stMain"] .stSelectbox [data-baseweb="select"] > div { min-height: 38px !important; height: 38px; }
 [data-testid="stMain"] .stDateInput [data-baseweb="input"] { height: auto !important; padding-right: 0 !important; border-width: 0 !important; }

@@ -57,7 +57,7 @@ _TABLES = (
     # 3.11.0: the market — today's offers, each bond's terms, each issuer's report
     """CREATE TABLE IF NOT EXISTS offer (
         day TEXT NOT NULL, isin TEXT NOT NULL, name TEXT, price REAL, yield REAL, frequency TEXT, secured TEXT,
-        date_type TEXT, to_date TEXT, sector TEXT, ratings TEXT, PRIMARY KEY (day, isin))""",
+        date_type TEXT, to_date TEXT, sector TEXT, ratings TEXT, gone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, isin))""",
     """CREATE TABLE IF NOT EXISTS bond (
         isin TEXT PRIMARY KEY, legal TEXT, issuer_uuid TEXT, coupon REAL, frequency TEXT, secured TEXT,
         face REAL, issue_date TEXT, im INTEGER, rationale INTEGER, maturities TEXT, calls TEXT, puts TEXT,
@@ -104,6 +104,8 @@ def connect(path: str) -> sqlite3.Connection:
     for col in ("day_count", "listing", "next_ip", "guarantor", "security_name"):
         if col not in have:
             conn.execute(f"ALTER TABLE bond ADD COLUMN {col} TEXT")
+    if "gone" not in {r[1] for r in conn.execute("PRAGMA table_info(offer)")}:       # 4.11.0
+        conn.execute("ALTER TABLE offer ADD COLUMN gone INTEGER NOT NULL DEFAULT 0")
     conn.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('schema', ?)", (str(SCHEMA),))
     conn.commit()
     return conn
@@ -163,9 +165,14 @@ def source_result(conn, source: str, ok: bool, rows: int = 0, error: "str | None
         conn.execute("UPDATE source_status SET last_error=? WHERE source=?", ((error or "failed")[:500], source))
 
 
-def start_run(conn) -> int:
+def begin_look() -> None:
+    """One stamp for all that is seen from here on: ratings of one bond seen a second apart would read as two looks."""
     global _RUN_SEEN
     _RUN_SEEN = now()
+
+
+def start_run(conn) -> int:
+    begin_look()
     cur = conn.execute("INSERT INTO run (started) VALUES (?)", (_RUN_SEEN,))
     conn.commit()
     return int(cur.lastrowid)

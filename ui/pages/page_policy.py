@@ -376,6 +376,71 @@ def render_health_page() -> None:
                            "lender's loan book is not shown there, so size is read from revenue."))
 
 
+# ── the offers, read again (4.11.0) ──────────────────────────────────────────
+_CHANGES = "offers-changes"
+
+
+def _read_at(t) -> str:
+    """When the offers were read, on the user's clock: 28 Dec 2026, 09:49."""
+    return f"{t.astimezone():%d %b %Y, %H:%M}" if t else "—"
+
+
+def offer_changes(before: list, after: list) -> "list[dict]":
+    """What a fresh read changed among the offers that pass: ``before`` and ``after`` are lists of candidates. New ones
+    first, then those lost and why, then those whose yield moved."""
+    was, now = {c.isin: c for c in before}, {c.isin: c for c in after}
+    new, lost, moved = [], [], []
+    for i, c in now.items():
+        o = was.get(i)
+        if not c.fails and (o is None or o.fails):
+            new.append({"issuer": c.issuer, "isin": i, "change": "New on sale, passes" if o is None else "Passes now",
+                        "before": o.yld if o else None, "yield": c.yld})
+        elif not c.fails and round(c.yld, 2) != round(o.yld, 2):
+            moved.append({"issuer": c.issuer, "isin": i, "change": "Yield moved", "before": o.yld, "yield": c.yld})
+    for i, o in was.items():
+        if o.fails or (i in now and not now[i].fails):
+            continue
+        c = now.get(i)
+        lost.append({"issuer": o.issuer, "isin": i, "before": o.yld, "yield": c.yld if c else None,
+                     "change": "No longer on sale" if c is None else "Fails now: " + "; ".join(f"{k}: {w}" for k, w in c.fails)})
+    return [*new, *lost, *moved]
+
+
+def _more(n: int, was: int) -> str:
+    return "as before" if n == was else f"{abs(n - was)} {'more' if n > was else 'fewer'}"
+
+
+def _offers_strip(m: dict, cands: list, where: str) -> "list[dict]":
+    """When SMEST's offers were read, and the button that reads them now. Returns what the last press changed, for as
+    long as the list it brought is the one shown."""
+    from ui.storage import refresh_offers
+    with st.container(key=f"filterbar-offers-{where}"):
+        with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center", gap="small"):
+            render_note(f"SMEST read {_read_at(m['read'])} · {plural(len(m['offers']), 'offer')}, "
+                        f"{sum(not c.fails for c in cands)} passing")
+            press = st.button("Refresh offers", key=f"offers-{where}",
+                              help="Reads what SMEST has on sale now, with prices, stock and ratings; about two minutes. "
+                                   "The ledger is not touched.")
+        if press:
+            with st.spinner("Reading SMEST: the offers, then each bond's page. About two minutes when the list is full."):
+                done, said = refresh_offers()
+            if not done:
+                post_notice("warning", "Offers not refreshed", said)
+            else:
+                m1, c1_ = candidates()
+                n, k0, k1 = len(m1["offers"]), sum(not c.fails for c in cands), sum(not c.fails for c in c1_)
+                line = (f"{plural(n, 'offer')} on sale, {_more(n, len(m['offers']))} than in the read of {_read_at(m['read'])}; "
+                        f"{k1} pass, {_more(k1, k0)}." if n != len(m["offers"]) else
+                        f"{plural(n, 'offer')} on sale, as many as in the read of {_read_at(m['read'])}; {k1} pass, {_more(k1, k0)}.")
+                st.session_state[_CHANGES] = (m1["read"], line + (f" {said}" if said else ""), offer_changes(cands, c1_))
+                st.rerun()
+    at, line, rows = st.session_state.get(_CHANGES) or (None, "", [])
+    if at is None or at != m["read"]:
+        return []
+    render_note(line)
+    return rows
+
+
 # ── Candidates ───────────────────────────────────────────────────────────────
 def render_candidates_page() -> None:
     title = "Candidates — What Could We Buy Today?"
@@ -398,6 +463,7 @@ def render_candidates_page() -> None:
                           + (f"; the best expected-loss yield is {best.ely:.2f}%, {best.issuer}" if best else "")
                           + (f". The check that rules out most is {fails.index[0]} ({fails.iloc[0]})." if len(fails)
                              else "."), icon="target", accent="cyan")
+    changed = _offers_strip(m, cands, "candidates")
     render_kpi_strip([
         {"label": "Monthly offers", "value": str(len(cands)), "subtext": f"of {len(m['offers'])} on SMEST",
          "color_class": "info"},
@@ -405,8 +471,16 @@ def render_candidates_page() -> None:
          "color_class": "success" if good else "warning"},
         {"label": "Best ELY passing", "value": fmt_points(best.ely if best else None),
          "subtext": "yield less the rating's haircut", "color_class": "neutral"},
-        {"label": "Offers as of", "value": _day(m["day"]), "subtext": "SMEST, newest read", "color_class": "neutral"},
+        {"label": "Offers as of", "value": _day(m["day"]), "subtext": f"SMEST, read at {m['read'].astimezone():%H:%M}" if m["read"] else "SMEST, newest read", "color_class": "neutral"},
     ], key="cand-kpis")
+    if changed:
+        render_section_header("What the Refresh Changed", f"{plural(len(changed), 'change')} among the offers that pass: new ones, "
+                              "then those lost, then yields that moved.", icon="activity", accent="cyan")
+        render_table_panel(pd.DataFrame(changed)[["issuer", "isin", "change", "before", "yield"]], "offer-changes", label_col="issuer",
+                           context=f"SINCE THE READ BEFORE · {plural(len(changed), 'change')}",
+                           col_labels={"issuer": "Issuer", "isin": "ISIN", "change": "Change", "before": "Yield before", "yield": "Yield now"},
+                           col_format={"before": lambda v: fmt_points(None if pd.isna(v) else v),
+                                       "yield": lambda v: fmt_points(None if pd.isna(v) else v)})
     render_section_header("Offer by Offer", "Each offer with the policy's rating, price, yields and term; passing "
                           "first by expected-loss yield, then what fails for the rest.", icon="list", accent="cyan")
     t = t[["issuer", "isin", "result", "yield", "ely", "rating", "years", "price", "coupon", "stock", "held", "fails",
@@ -441,6 +515,8 @@ def render_pick_page() -> None:
                           "passing offers and chooses, in its own order: every rule kept, the fewest bends of the "
                           "return and credit targets, then full-size positions and the highest return, then the book's health and the "
                           "maturity ladder.", icon="crosshair", accent="amber")
+    market, offered = candidates()
+    strip = st.container()          # filled once the form is drawn: a refresh starts the page again, and boxes not yet drawn lose their amounts
     accounts = sorted(df["account"].unique())
     # 4.0.0: coming back from recording one of its bonds, the last pick and its amounts are still here
     # (4.6.1: of every account; the first one put back had stopped the rest, and with them the pick itself)
@@ -452,12 +528,16 @@ def render_pick_page() -> None:
         cols = st.columns(len(accounts), gap="small")
         for col, a in zip(cols, accounts):
             with col:
-                st.number_input(a, min_value=0.0, max_value=500.0, step=float(p["step"]), value=0.0,
+                st.session_state.setdefault(f"pick-amt-{a}", 0.0)      # not value=: with an amount put back above, Streamlit warned over the box
+                st.number_input(a, min_value=0.0, max_value=500.0, step=float(p["step"]),
                                 key=f"pick-amt-{a}",
                                 help=f"Face value to buy for {a}, in steps of ₹{p['step']:g} lakh; 0 leaves the "
                                      "account out.")
         with form_foot("pick"):
             go = st.form_submit_button("Pick", type="primary")
+    with strip:
+        if changed := _offers_strip(market, offered, "pick"):
+            render_note(f"{plural(len(changed), 'change')} among the offers that pass, listed under Invest · Candidates.")
     asks = [(a, float(st.session_state.get(f"pick-amt-{a}") or 0) * LAKH) for a in accounts]
     asks = [(a, x) for a, x in asks if x > 0]
     from ui.book import _signature
@@ -469,17 +549,20 @@ def render_pick_page() -> None:
         m, cands = candidates()
         with st.spinner("Testing every set…"):
             res = policy.pick_many(book, asks, cands, p, groups, cash=cash_waiting(p))
-        st.session_state["pick-result"] = (key, res, m["day"], _signature())
+        st.session_state["pick-result"] = (key, res, m["day"], _signature(), m["read"])
     saved = st.session_state.get("pick-result")
     if not saved or saved[0] != key:
         render_note("Amounts are face value. With several accounts, every order of picking them is tried and the "
                     "one that places the most, then bends the return targets least and earns the most, is kept — so they never take the same stock "
                     "twice.")
         return
-    _, res, day, made_on = saved
+    _, res, day, made_on, read = saved
     # 4.0.0: a pick of several bonds is acted on one at a time, and each entry changes the ledger; it stays up,
     # and says its figures are from before (3.15.7 had cleared it, and the bonds still to record with it).
-    if made_on != _signature():
+    if read != market["read"]:
+        post_notice("warning", "Made from an earlier list", f"SMEST's offers were read again after this pick, which used those of "
+                    f"{_read_at(read)}. Press Pick for one from the list of {_read_at(market['read'])}.")
+    elif made_on != _signature():
         post_notice("warning", "Made before the last change", "The ledger or the sources changed after this pick, so its "
                     "before-and-after figures are from then. Press Pick for a fresh one.")
     asked = dict(saved[0][0])
@@ -500,7 +583,7 @@ def _wait(df: pd.DataFrame, account: str, left: float, p: dict) -> str:
     from core.views import cashflow_projection
     need = p["position_min"] * LAKH
     cdf = cashflow_projection(df, account)[0]
-    said = f"₹{left / LAKH:g} lakh is not placed. Hold it for a later pick: the offers are read again every day."
+    said = f"₹{left / LAKH:g} lakh is not placed. Hold it for a later pick: the offers are read again twice a day, and Refresh offers reads them at any time."
     if cdf.empty or left >= need:
         return said
     total = left + (cdf["coupon"] + cdf["principal"]).cumsum()

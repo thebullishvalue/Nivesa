@@ -18,12 +18,14 @@ on Streamlit Community Cloud the rail warns that edits do not survive a restart.
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 from pathlib import Path
 
 import streamlit as st
 
 import core.db as _db
+from core.config import logger
 from core.store import GitHubStore, Replica, _has_securities, check_file
 from ui.components import render_header, render_notice_rail
 
@@ -112,11 +114,61 @@ def refresh_intel(force: bool = False) -> None:
             tmp = INTEL_FILE + ".part"
             with open(tmp, "wb") as f:
                 f.write(data)
-            os.replace(tmp, INTEL_FILE)
+            with _INTEL_FILE:
+                if os.path.exists(INTEL_FILE):        # 4.11.0: offers refreshed here since the collector read them stay
+                    from intel.refresh import carry
+                    carry(INTEL_FILE, tmp)
+                os.replace(tmp, INTEL_FILE)
             _INTEL["sha"] = sha
         _INTEL["error"] = None
     except Exception as e:  # noqa: BLE001 — intel is an extra; the book must load without it
         _INTEL["error"] = str(e)
+
+
+#: Held while intel.db is replaced, and while the offers are being read: one refresh at a time on a server.
+_INTEL_FILE = threading.Lock()
+_READING = threading.Lock()
+#: Between two reads of SMEST's offers, and after a read that failed, in seconds.
+OFFERS_EVERY, OFFERS_AGAIN = 300, 60
+_FAILED = {"at": 0.0}
+
+
+def refresh_offers() -> "tuple[bool, str]":
+    """The Refresh offers button (4.11.0): SMEST's offers read now, into this server's copy of intel.db. ``(whether
+    they were, what to say)``; the last good list stays when they were not."""
+    import time
+    from datetime import datetime, timedelta
+
+    from core.intel import intel_file, offers_read
+    from intel import refresh
+    path, last = intel_file(), offers_read()
+    if not _READING.acquire(blocking=False):
+        return False, "The offers are being read already. The new list shows here in a minute or two."
+    try:
+        gap = (datetime.now().astimezone() - last).total_seconds() if last else OFFERS_EVERY
+        if 0 <= gap < OFFERS_EVERY:
+            return False, (f"SMEST was read at {last.astimezone():%H:%M}. To go easy on its site, the next read can be made from "
+                           f"{(last + timedelta(seconds=OFFERS_EVERY + 59)).astimezone():%H:%M}.")
+        if time.time() - _FAILED["at"] < OFFERS_AGAIN:
+            return False, "SMEST did not answer a moment ago. Try again in a minute."
+        try:
+            got = refresh.read(path)
+        except Exception as e:  # noqa: BLE001 — SMEST's side; the last list stays
+            _FAILED["at"] = time.time()
+            logger.warning(f"Refresh offers: {type(e).__name__}: {e}")
+            return False, ("SMEST could not be read, so the list is still the one "
+                           + (f"of {last.astimezone():%d %b %Y, %H:%M}." if last else "from before."))
+        try:
+            with _INTEL_FILE:            # onto the file as it is now: the collector's may have come in meanwhile
+                shutil.copyfile(path, path + ".part")
+                refresh.carry(got["file"], path + ".part")
+                os.replace(path + ".part", path)
+        finally:
+            os.remove(got["file"])
+        return True, (f"{got['missed']} of {got['pages'] + got['missed']} bond pages could not be read; those bonds show the "
+                      "stock and ratings read before." if got["missed"] else "")
+    finally:
+        _READING.release()
 
 
 def save_book() -> None:

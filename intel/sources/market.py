@@ -102,18 +102,26 @@ def timely(text: "str | None") -> "bool | None":
 
 
 def collect(ctx) -> int:
+    return read_offers(ctx)["rows"] + read_reports(ctx)
+
+
+def read_offers(ctx, held_too: bool = False) -> dict:
+    """The offer list and the page of each offer that pays monthly. ``held_too`` reads the pages of bonds in the ledger
+    as well; the collector's SMEST source has read them already. ``{"rows", "offers", "pages", "missed"}``."""
     n = 0
     today = store.today()
     offers = parse_offers(ctx.fetch.post_json(OFFERS, {}))
     if not offers:
         raise RuntimeError("the offer list came back empty")
-    ctx.conn.execute("DELETE FROM offer WHERE day = ?", (today,))
+    # 4.11.0: an offer seen earlier in the day and gone since is kept, marked: the day's yields are judged on all of
+    # them (a list still being filled one morning had taken the place of the full one), and only the latest are on sale
+    ctx.conn.execute("UPDATE offer SET gone = 1 WHERE day = ?", (today,))
     for o in offers:
-        ctx.conn.execute("INSERT INTO offer (day, isin, name, price, yield, frequency, secured, date_type, to_date, "
-                         "sector, ratings) VALUES (?,?,?,?,?,?,?,?,?,?,?)", (today, *o.values()))
+        ctx.conn.execute("INSERT OR REPLACE INTO offer (day, isin, name, price, yield, frequency, secured, date_type, to_date, "
+                         "sector, ratings, gone) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)", (today, *o.values()))
     n += len(offers)
-    held = {w["isin"] for w in ctx.watch}
-    read, err = 0, None
+    held = set() if held_too else {w["isin"] for w in ctx.watch}
+    read, missed, err = 0, 0, None
     for o in offers:
         if (o["frequency"] or "").lower() != "monthly" or o["isin"] in held:
             continue                      # held ISINs were read by the SMEST source already
@@ -121,14 +129,20 @@ def collect(ctx) -> int:
             doc = ctx.fetch.json(smest.URL.format(isin=o["isin"]))
         except Exception as e:  # noqa: BLE001 — one page missing is not a failed source
             ctx.log.append(f"SMEST market {o['isin']}: {e}")
-            err = e
+            missed, err = missed + 1, e
             continue
         read += 1
         n += smest.store_page(ctx, o["isin"], doc, today)
     if err is not None and not read:
         raise err                 # 3.15.7: the offers are stored, but not one bond page could be read
-    # issuer reports: every issuer the book holds or the market offers monthly
-    stale = (date.today() - timedelta(days=REPORT_MAX_AGE_DAYS)).isoformat()
+    return {"rows": n, "offers": len(offers), "pages": read, "missed": missed}
+
+
+def read_reports(ctx, only_missing: bool = False) -> int:
+    """The report of every issuer the book holds or the market offers monthly, when it is older than
+    REPORT_MAX_AGE_DAYS, or only of those never read."""
+    n, today = 0, store.today()
+    stale = "" if only_missing else (date.today() - timedelta(days=REPORT_MAX_AGE_DAYS)).isoformat()
     uuids = [r[0] for r in ctx.conn.execute(
         "SELECT DISTINCT b.issuer_uuid FROM bond b LEFT JOIN issuer_report r ON r.uuid = b.issuer_uuid "
         "WHERE b.issuer_uuid IS NOT NULL AND (r.fetched IS NULL OR r.fetched < ?)", (stale,))]

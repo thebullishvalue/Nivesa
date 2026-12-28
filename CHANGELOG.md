@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.11.0] — 2026-12-28
+### Added
+- **Refresh offers**, on Pick and Candidates, beside the time SMEST was last read. It reads what is on sale now, with prices,
+  yields, stock and ratings, bonds already held included; about two minutes when the list is full. A line says how many offers
+  there are against the read before, and Candidates lists the ones that now pass, those lost and why, and the yields that moved.
+- A pick made before a refresh is marked as made from an earlier list until Pick is pressed again.
+- If SMEST does not answer, the last good list stays and the page says so. The next read can be made five minutes after the last.
+  The ledger is not touched, and nothing is written to the data repository: after a restart the app shows the collector's list.
+### Fixed
+- **A short list no longer takes the place of the day's.** SMEST listed 53 offers one morning and 155 that afternoon. An offer
+  gone from the list is kept, marked: it is not on sale, and it still counts in the day's yields, by which the spread check
+  and the level of the market are judged.
+- Coming back to Pick with an amount already given no longer shows a Streamlit warning over its box.
+
 ## [4.10.0] — 2026-12-27
 ### Changed
 - **Coupons reads as the check is made**: issuer, ISIN, account, interest, after TDS, then the due date and the days waited.

@@ -622,7 +622,8 @@ def candidates(market: dict, live: dict, book: pd.DataFrame, p: dict, today: "da
         if b.get("issuer_uuid") and i in live:
             by_issuer.setdefault(b["issuer_uuid"], []).append((i, live[i]))
     out = []
-    for o in market["offers"]:
+    gone = {o["isin"] for o in market.get("gone", ())}      # 4.11.0: off the list since; they count in the day's median only
+    for o in [*market["offers"], *market.get("gone", ())]:
         b = market["bonds"].get(o["isin"])
         if not b:
             continue
@@ -702,7 +703,7 @@ def candidates(market: dict, live: dict, book: pd.DataFrame, p: dict, today: "da
             c.spread_out = True
             c.fails.append(("Spread", f"yield {c.yld:.2f}% is {c.yld - median(ys):.2f} points above the {c.grade} "
                                       f"median {median(ys):.2f}%"))
-    return out
+    return [c for c in out if c.isin not in gone]
 
 
 def group_health_fails(cands: "list[Candidate]", held_health: "dict[str, list]", groups: dict) -> None:

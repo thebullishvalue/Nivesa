@@ -75,7 +75,7 @@ One set of rules, applied on every page, so a reader learns the app once:
 | | **Issuer Health** | Are the issuers still sound? Each held issuer's SMEST report against the policy's checks. |
 | | **Terms Check** | Does the ledger match the sources? Coupon, maturity and frequency against NSDL, the interest day against SMEST; each difference, for review. |
 | Invest | **Pick** | With ₹X for an account, what to buy under the policy, and the book before and after. |
-| | **Candidates** | What could we buy today? Every monthly SMEST offer against every check. |
+| | **Candidates** | What could we buy today? Every monthly SMEST offer against every check. **Refresh offers**, here and on Pick, reads SMEST again between the two daily runs. |
 | | **Policy Monitor** | Is the book within policy? Every limit and target, and the policy's numbers. |
 | Operations | **Record Transaction** | A buy, sale or principal repayment, with the day's SMEST offer for reference; scheduled repayments to tick off against the bank statement. |
 | | **Add Security** | A new bond, filled from its ISIN (SMEST) and checked by hand. |

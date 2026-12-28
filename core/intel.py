@@ -453,11 +453,13 @@ def fmt_face(x) -> str:
 # ── the market (3.11.0): offers, bond terms, issuer reports ──────────────────
 def market() -> dict:
     """What the policy reads: the newest day's SMEST offers, each bond's terms, its newest SMEST quote (stock
-    in ₹ face), and each issuer's report with its yearly figures oldest first."""
+    in ₹ face), and each issuer's report with its yearly figures oldest first. ``read`` is when the list was read, ``gone``
+    the day's offers no longer on it (4.11.0)."""
     day = (_rows("SELECT MAX(day) AS d FROM offer") or [{"d": None}])[0]["d"]
     if not day:
-        return {"day": None, "offers": [], "bonds": {}, "quotes": {}, "reports": {}, "fins": {}}
-    offers = _rows("SELECT * FROM offer WHERE day = ?", (day,))
+        return {"day": None, "read": None, "offers": [], "gone": [], "bonds": {}, "quotes": {}, "reports": {}, "fins": {}}
+    seen = _rows("SELECT * FROM offer WHERE day = ?", (day,))
+    offers = [o for o in seen if not o.get("gone")]
     bonds = {r["isin"]: r for r in _rows("SELECT * FROM bond")}
     quotes = {}
     for r in _rows("SELECT isin, price_date, clean_price, ytm, stock FROM price_obs WHERE source = 'SMEST' "
@@ -467,7 +469,16 @@ def market() -> dict:
     fins: dict = {}
     for r in _rows("SELECT uuid, period, revenue, pat FROM issuer_fin ORDER BY uuid, period"):
         fins.setdefault(r["uuid"], []).append(r)
-    return {"day": day, "offers": offers, "bonds": bonds, "quotes": quotes, "reports": reports, "fins": fins}
+    return {"day": day, "read": offers_read(), "offers": offers, "gone": [o for o in seen if o.get("gone")], "bonds": bonds, "quotes": quotes, "reports": reports, "fins": fins}
+
+
+def offers_read() -> "datetime | None":
+    """When SMEST's offers were last read, by the collector or the Refresh offers button."""
+    r = _rows("SELECT last_ok FROM source_status WHERE source = 'SMEST market'")
+    try:
+        return datetime.fromisoformat(str(r[0]["last_ok"]).replace("Z", "+00:00")) if r else None
+    except ValueError:
+        return None
 
 
 def offer_yields() -> "list[dict]":

@@ -146,6 +146,7 @@ def test_a_matured_position_is_listed_once(book):
     df, _t = get_positions_dataframe()
     i = df.index[(df["bond_id"] == CEDAR) & (df["account"] == "MANTHAN")][0]
     df.loc[i, "maturity_date"] = pd.Timestamp("2026-10-01")          # pretend it matured unredeemed
+    df = df[(df.index == i) | (pd.to_datetime(df["maturity_date"]) > pd.Timestamp.today())]     # the sample's own bonds mature as time passes
     names = lambda ns: " ".join(n["body"] for n in ns if n["title"] == "Matured, not redeemed")
     assert "MANTHAN" in names(v.book_notices(df))
     assert "MANTHAN" not in names(v.book_notices(df, exclude={(CEDAR, "MANTHAN")}))

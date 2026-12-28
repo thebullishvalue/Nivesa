@@ -142,7 +142,8 @@ def test_money_too_small_says_when_it_will_be_enough():
     core.views.cashflow_projection = lambda df, a: (cdf, None, False)
     try:
         assert "by 01 Mar 2027" in page_policy._wait(None, "A", 2 * L, P)
-        assert "by" not in page_policy._wait(None, "A", 4 * L, P).split("day.")[1]
+        enough = page_policy._wait(None, "A", 4 * L, P)
+        assert "Hold it for a later pick" in enough and "it reaches" not in enough and "2027" not in enough
     finally:
         core.views.cashflow_projection = orig
 
