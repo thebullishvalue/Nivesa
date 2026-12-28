@@ -41,6 +41,9 @@ _FIELD = {
     "deal_ref": "Deal reference", "deal_yield": "Deal yield", "group_name": "Group", "received_date": "Credited on", "credited": "Bank credit",
     "as_of": "As of", "reason": "Reason", "since": "Since", "key": "Setting", "value": "Value",
 }
+#: The full file's headings. Its times are UTC, as stored; the page's are IST.
+_FILE = {"audit_id": "Entry", "changed_at": "When (UTC)", "table_name": "Table", "action": "Action", "row_id": "Row", "old_row": "Before",
+         "new_row": "After"}
 #: What each setting is, by its key.
 _SETTING = {"coupon_tracking_from": "Coupons tracked from", "accounts": "Accounts", "policy": "Policy numbers", "cash_waiting": "Cash waiting",
             "price_max_age_days": "Oldest price used, in days"}
@@ -171,11 +174,11 @@ def render_audit_page() -> None:
         "changes": log.apply(_changes, axis=1),
     })
     render_table_panel(view, "audit", context=f"AUDIT TRAIL · last {len(view):,} · IST", max_height=640,
-                       label_col="when", col_labels={"when": "When (IST)", "what": "What", "subject": "On",
+                       label_col="when", col_labels={"when": "When (IST)", "what": "What", "subject": "Record",
                                                      "changes": "Changes"},
                        footer="A principal repayment leaves more than one entry: the transaction, and the step-down of "
                               "the bond&#x27;s face value it makes.",
                        actions=lambda: st.download_button(
-                           "Download the full audit trail (CSV)", usage.file("audit trail as CSV", lambda: audit_entries(10**9).to_csv(index=False)),
+                           "Download the full audit trail (CSV)", usage.file("audit trail as CSV", lambda: audit_entries(10**9).rename(columns=_FILE).to_csv(index=False)),
                            "nivesa_audit.csv", "text/csv", key="audit-csv",
                            on_click="ignore"))

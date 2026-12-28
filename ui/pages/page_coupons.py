@@ -75,7 +75,7 @@ def _tracking_form(since) -> None:
 _DONE_COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("account", "Acct", None),
+    ("account", "Account", None),
     ("received_amount", "Received", fmt_inr),
     ("amount", "Projected", fmt_inr),
     ("diff", "Difference", _diff),
@@ -87,7 +87,7 @@ _DONE_COLS = (
 _LOST_COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("account", "Acct", None),
+    ("account", "Account", None),
     ("received_amount", "Received", fmt_inr),
     ("due_date", "Due", lambda v: f"{v:%d %b %Y}"),
     ("signed", "Confirmed on", None),
@@ -128,7 +128,7 @@ def _tick_list(open_, who: str) -> None:
     tick_table("coupons", list(rows.itertuples()), turn=_round(), row_key=_key, actions=_act,
                context=f"To confirm · {plural(len(rows), 'coupon')}{who} · {fmt_inr(rows['amount'].sum())} · "
                        + ("not received, then oldest first" if gone else "oldest first"),
-               heads=("Issuer", "ISIN", "Acct", "Interest", "After TDS", "Due", "Waiting"),
+               heads=("Issuer", "ISIN", "Account", "Interest", "After TDS", "Due", "Waiting"),
                cells=lambda r: (r.issuer, r.isin, r.account, fmt_inr(r.amount), fmt_inr(after_tds(r.amount)),
                                 f"{r.due_date:%d %b %Y}", _stands(r)))
 

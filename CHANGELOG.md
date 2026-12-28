@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.13.5] — 2026-12-28
+### Fixed
+- **Every column heading says what is under it.** Each was read against the code that fills it. No figure changed.
+  - Cashflows headed the interest in rupees "Coupon", which is a rate on every other page: it reads "Interest".
+  - Tax headed the count of coupons still to come "Of which projected": "Of which to come".
+  - Prices per 100 of face say so on Market Value, Candidates and Pick; the Ledger's stays "Price per unit".
+  - "Weight" is "Share of cost" on Overview and Issuers, as Policy's shares are of face and the two differ.
+  - One bond's own coupon is no longer called an average, and the averages are called that, not "(WA)".
+  - "ELY" is "Expected-loss yield"; "Acct" is "Account"; the rating's columns have one name on Ratings and Securities.
+  - The audit trail's "On" read as a date: "Record".
+- **The downloaded files use the same headings.** The positions file called yield to cost "YTC", the usual short form of yield to call, and interest
+  worked out to date "Interest Received". The ledger's CSV had the database's names and its Excel file a third set. The audit trail's file
+  says its times are UTC; the page shows IST.
+
 ## [4.13.4] — 2026-12-28
 ### Fixed
 - **Every help text is plain and true.** Each "?" and card note was read against the code it describes. These said something that was not so:

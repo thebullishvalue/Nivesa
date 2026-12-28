@@ -650,7 +650,7 @@ _EXPORT_VARIANTS = [("All", "All"), ("HIMA", "All"), ("All", "Principal_Repaymen
 
 @pytest.mark.parametrize("acct,typ", _EXPORT_VARIANTS, ids=[f"{a}-{t}" for a, t in _EXPORT_VARIANTS])
 def test_ledger_exports_match_the_original(acct, typ, tmp_path, monkeypatch):
-    """The Ledger page offers the 2.8.0 exports unchanged: the CSV byte for byte (and file name) as the
+    """The Ledger page offers the 2.8.0 exports, but for the headings: the CSV's rows byte for byte (and file name) as the
     Transaction Ledger page produced it under the same filters, the Excel workbook cell for cell (and
     file name, sheet name) as the dashboard ledger tab produced it for the same account."""
     got: dict = {}
@@ -682,10 +682,15 @@ def test_ledger_exports_match_the_original(acct, typ, tmp_path, monkeypatch):
                 xlsx = _last(files, "nivesa_ledger_")
             got[which] = (_last(files, "nivesa_ledger.csv"), xlsx)
     (o_csv, o_xl), (n_csv, n_xl) = got["original"], got["new"]
-    assert n_csv == o_csv, "the CSV export differs from the original's"
+    # 4.13.5: the heading row says what the table does; every line under it is still the original's, byte for byte
+    (n_head, n_rows), (o_head, o_rows) = (f[2].split(b"\n", 1) for f in (n_csv, o_csv))
+    assert n_csv[:2] == o_csv[:2] and n_rows == o_rows, "the CSV export's rows differ from the original's"
+    assert n_head.decode() == "Date,Issuer,ISIN,Account,Type,Units,Price per unit,Amount,Notes"
+    assert o_head.decode() == "trade_date,issuer,isin,account,transaction_type,units,price,amount,notes"
     assert (n_xl[0], n_xl[1]) == (o_xl[0], o_xl[1]), (n_xl[:2], o_xl[:2])
     o_sheets, o_frames = _xlsx_frame(o_xl[2])
     n_sheets, n_frames = _xlsx_frame(n_xl[2])
+    o_frames = {k: f.rename(columns={"Security": "Issuer", "Price / Unit": "Price per unit", "Total Amount": "Amount"}) for k, f in o_frames.items()}
     assert n_sheets == o_sheets
     for name in o_sheets:
         assert list(n_frames[name].columns) == list(o_frames[name].columns)

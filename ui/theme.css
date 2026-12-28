@@ -3120,6 +3120,7 @@
     font-size: var(--fs-2xs) !important; font-weight: 600 !important; text-transform: uppercase; letter-spacing: 0.12em !important;
     color: var(--ink-tertiary) !important;
 }
+[class*="st-key-ticks-"] [class*="st-key-tickhead-"] [data-testid="stCheckbox"] label p > code:nth-child(3) { letter-spacing: 0 !important; }     /* 4.13.5: "Account" whole in a column as wide as a name */
 [class*="st-key-tickhead-"] label p > :nth-child(8) { position: absolute; left: 0; width: 1px; height: 1px; clip-path: inset(50%); }
 
 /* Its foot: what is ticked on the left, what can be done with it on the right. */

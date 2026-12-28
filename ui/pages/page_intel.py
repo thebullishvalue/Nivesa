@@ -200,11 +200,11 @@ def render_ratings_page() -> None:
     cols = ["issuer", "isin", "in_use", "source", "outlook", "rated_on", "entered", "differs", "agencies", "notes"]
     render_table_panel(view[cols], "rating-table", label_col="issuer",
                        context=f"RATINGS · {plural(len(view), 'bond')} · differences first",
-                       col_labels={"issuer": "Issuer", "isin": "ISIN", "in_use": "In use", "source": "From",
-                                   "outlook": "Outlook", "rated_on": "Rated on", "entered": "Entered",
+                       col_labels={"issuer": "Issuer", "isin": "ISIN", "in_use": "Rating in use", "source": "Agency",
+                                   "outlook": "Outlook", "rated_on": "Rated on", "entered": "Rating entered",
                                    "differs": "Differs", "agencies": "Every agency", "notes": "Notes"},
                        footer="Per agency the newest rating wins; an agency that withdrew drops out; the lowest agency "
-                              "counts. From names the agency whose rating is in use. A rating fixed by hand below wins "
+                              "counts. Agency names the one whose rating is in use. A rating fixed by hand below wins "
                               "over all of them.")
     _override_form(t)
 
@@ -338,10 +338,10 @@ def render_value_page() -> None:
                               "ytm", "accrued_interest", "face", "source"]], "market-value",
                            label_col="issuer",
                            context=f"{scope_of(acct)} · {plural(len(v), 'position')} priced · largest value first",
-                           col_labels={"issuer": "Issuer", "isin": "ISIN", "account": "Acct", "face": "Face",
-                                       "price": "Price", "ytm": "Yield", "as_of": "As of", "source": "Source",
-                                       "market_value": "Market value", "cost_basis": "Cost", "unrealized": "Unrealized",
-                                       "accrued_interest": "Accrued"},
+                           col_labels={"issuer": "Issuer", "isin": "ISIN", "account": "Account", "face": "Face",
+                                       "price": "Price per 100", "ytm": "Yield to maturity", "as_of": "As of", "source": "Source",
+                                       "market_value": "Market value", "cost_basis": "Cost", "unrealized": "Unrealized gain",
+                                       "accrued_interest": "Accrued interest"},
                            col_format={"face": fmt_inr, "market_value": fmt_inr, "cost_basis": fmt_inr,
                                        "unrealized": fmt_inr, "accrued_interest": fmt_inr, "price": fmt_price,
                                        "ytm": fmt_points},
@@ -356,6 +356,6 @@ def render_value_page() -> None:
                            "unpriced", label_col="issuer",
                            context=f"{scope_of(acct)} · {plural(len(u), 'position')} · no platform price in the last "
                                    f"{max_age} days",
-                           col_labels={"issuer": "Issuer", "isin": "ISIN", "account": "Acct", "face": "Face",
-                                       "cost_basis": "Cost", "last_price": "Last price", "last_priced": "Last priced"},
+                           col_labels={"issuer": "Issuer", "isin": "ISIN", "account": "Account", "face": "Face",
+                                       "cost_basis": "Cost", "last_price": "Last price per 100", "last_priced": "Last priced"},
                            col_format={"face": fmt_inr, "cost_basis": fmt_inr, "last_price": fmt_price})

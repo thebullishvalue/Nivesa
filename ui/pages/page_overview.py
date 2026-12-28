@@ -68,9 +68,9 @@ def overview_kpis(totals: dict) -> list[dict]:
 _ALLOC_COLS = (
     ("account", "Account", None),
     ("Cost", "Cost", fmt_inr),
-    ("Wt", "Weight", fmt_pct),
+    ("Wt", "Share of cost", fmt_pct),
     ("YC", "Yield to cost", fmt_pct),
-    ("NY", "Coupon (WA)", fmt_pct),
+    ("NY", "Average coupon", fmt_pct),
     ("Inc", "Annual income", fmt_inr),
     ("Face", "Face", fmt_inr),
     ("Pos", "Positions", lambda v: f"{int(v)}"),
@@ -144,8 +144,8 @@ def render_overview_page() -> None:
             label_col="account",
             col_labels={c: h for c, h, _f in _ALLOC_COLS},
             col_format={c: f for c, _h, f in _ALLOC_COLS if f is not None},
-            footer="Weights are of positive-cost-basis capital; yields are cost-weighted, yield to cost over "
-                   "positions whose yield can be worked out.",
+            footer="Coupon and yield to cost are averages weighted by cost; the yield counts the positions whose yield can be "
+                   "worked out.",
         )
 
     pv = allocation_by_bucket(df)

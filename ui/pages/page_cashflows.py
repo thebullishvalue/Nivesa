@@ -269,7 +269,7 @@ def render_cashflows_page() -> None:
                            "each date (interest is not recorded), ex-interest when bought within 15 days of a coupon. One marked as not "
                            "received under Coupons is listed and left out of the total."),
         label_col="date",
-        col_labels={"date": "Date", "issuer": "Issuer", "isin": "ISIN", "account": "Acct", "type": "Type", "coupon": "Coupon",
+        col_labels={"date": "Date", "issuer": "Issuer", "isin": "ISIN", "account": "Account", "type": "Type", "coupon": "Interest",
                     "principal": "Principal", "total": "Total"},
         col_format={"coupon": fmt_inr, "principal": lambda v: fmt_inr(v) if v > 0 else "—", "total": fmt_inr,
                     "type": lambda v: _TYPE.get(v, v)},

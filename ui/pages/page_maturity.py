@@ -139,7 +139,7 @@ _COLS = (
     ("days_to_maturity", "Days left", lambda v: f"{int(v):,}d" if v > 0 else "Due"),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("account", "Acct", None),
+    ("account", "Account", None),
     ("position_face_value", "Face", fmt_inr),
     ("coupon_rate", "Coupon", fmt_pct),
 )

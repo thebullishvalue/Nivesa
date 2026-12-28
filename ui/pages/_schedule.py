@@ -181,7 +181,7 @@ def render_due_repayments() -> bool:
     tick_table("repayments", rows, turn=n, actions=actions,
                row_key=lambda r: f"due{n}-{r.bond_id}-{r.account}-{r.due_date}",
                context=f"Repayments · {len(rows)} not recorded · {fmt_inr(due['amount'].sum())} · oldest first",
-               heads=("Issuer", "ISIN", "Acct", "Bonds × each", "Principal", "Due", "Waiting"),
+               heads=("Issuer", "ISIN", "Account", "Bonds × each", "Principal", "Due", "Waiting"),
                cells=lambda r: (r.issuer, r.isin, r.account, f"{r.units:,.0f} × {fmt_inr(r.principal_per_unit)}",
                                 fmt_inr(r.amount), f"{pd.to_datetime(r.due_date):%d %b %Y}", ago(r)))
     return True

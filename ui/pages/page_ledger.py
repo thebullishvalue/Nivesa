@@ -43,7 +43,7 @@ _COLS = (
     ("trade_date", "Date", None),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("account", "Acct", None),
+    ("account", "Account", None),
     ("transaction_type", "Type", lambda v: str(v).replace("_", " ")),
     ("amount", "Amount", fmt_inr),
     ("units", "Units", lambda v: "—" if v == 0 else f"{v:+,.0f}".replace("-", "−")),
@@ -59,28 +59,27 @@ def _type_label(t: str) -> str:
     return "All" if t == "All" else str(t).replace("_", " ")
 
 
+#: Both files' headings, the table's own (4.13.5: the CSV had the database's names, the Excel file a third set).
+_FILE = {c: h for c, h, _f in _COLS}
+
+
 def ledger_csv(ledger: pd.DataFrame) -> str:
-    """The 2.8.0 Transaction Ledger page's CSV export, statement for statement (``page_view_transactions``):
+    """The 2.8.0 Transaction Ledger page's CSV export (``page_view_transactions``) under the table's headings:
     the filtered query's rows, every column, trade dates as ``dd Mon yyyy``."""
     ledger = ledger.copy()
     ledger['trade_date'] = pd.to_datetime(ledger['trade_date']).dt.strftime('%d %b %Y')
-    return ledger.to_csv(index=False)
+    return ledger.rename(columns=_FILE).to_csv(index=False)
 
 
 def ledger_xlsx(filt_ledger: pd.DataFrame) -> bytes:
-    """The 2.8.0 dashboard ledger tab's Excel export, statement for statement (``page_dashboard``)."""
+    """The 2.8.0 dashboard ledger tab's Excel export (``page_dashboard``) under the table's headings."""
     # Excel Export
     buffer = io.BytesIO()
     export_df = filt_ledger.copy()
     if not export_df.empty:
         export_df['trade_date'] = pd.to_datetime(export_df['trade_date']).dt.date
 
-    col_map_ledger = {
-        'trade_date': 'Date', 'issuer': 'Security', 'isin': 'ISIN',
-        'account': 'Account', 'transaction_type': 'Type',
-        'units': 'Units', 'price': 'Price / Unit', 'amount': 'Total Amount', 'notes': 'Notes'
-    }
-    export_df = export_df.rename(columns=col_map_ledger)
+    export_df = export_df.rename(columns=_FILE)
 
     with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
         export_df.to_excel(writer, index=False, sheet_name='Transaction Ledger')

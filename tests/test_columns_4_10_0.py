@@ -18,24 +18,24 @@ def _heads(cols):
 
 
 @pytest.mark.parametrize("cols, first", [
-    (page_coupons._DONE_COLS, ["Issuer", "ISIN", "Acct", "Received", "Projected", "Difference"]),
-    (page_coupons._LOST_COLS, ["Issuer", "ISIN", "Acct"]),
+    (page_coupons._DONE_COLS, ["Issuer", "ISIN", "Account", "Received", "Projected", "Difference"]),
+    (page_coupons._LOST_COLS, ["Issuer", "ISIN", "Account"]),
     (page_import._COLS, ["Date", "Issuer", "ISIN", "Amount"]),
     (page_intel._WATCH_COLS, ["Issuer", "ISIN", "Why"]),
-    (page_issuers._CONC_COLS, ["Issuer", "Weight", "Cost"]),
-    (page_ledger._COLS, ["Date", "Issuer", "ISIN", "Acct", "Type", "Amount"]),
-    (page_overview._ALLOC_COLS, ["Account", "Cost", "Weight", "Yield to cost"]),
-    (page_positions._COLS, ["Issuer", "ISIN", "Acct", "Cost", "Face", "Yield to cost"]),
-    (page_tax._ACCT_COLS, ["Account", "Interest (year)"]),
-    (page_tax._INT_COLS, ["Acct", "Issuer", "ISIN", "Interest"]),
+    (page_issuers._CONC_COLS, ["Issuer", "Share of cost", "Cost"]),
+    (page_ledger._COLS, ["Date", "Issuer", "ISIN", "Account", "Type", "Amount"]),
+    (page_overview._ALLOC_COLS, ["Account", "Cost", "Share of cost", "Yield to cost"]),
+    (page_positions._COLS, ["Issuer", "ISIN", "Account", "Cost", "Face", "Yield to cost"]),
+    (page_tax._ACCT_COLS, ["Account", "Interest in the year"]),
+    (page_tax._INT_COLS, ["Account", "Issuer", "ISIN", "Interest"]),
 ])
 def test_the_figure_a_table_is_opened_for_comes_first(cols, first):
     assert _heads(cols)[:len(first)] == first
 
 
 @pytest.mark.parametrize("page, heads", [
-    ("page_coupons.py", '("Issuer", "ISIN", "Acct", "Interest", "After TDS", "Due", "Waiting")'),
-    ("_schedule.py", '("Issuer", "ISIN", "Acct", "Bonds × each", "Principal", "Due", "Waiting")'),
+    ("page_coupons.py", '("Issuer", "ISIN", "Account", "Interest", "After TDS", "Due", "Waiting")'),
+    ("_schedule.py", '("Issuer", "ISIN", "Account", "Bonds × each", "Principal", "Due", "Waiting")'),
 ])
 def test_a_tick_table_has_the_amounts_beside_the_account_and_isin(page, heads):
     assert f"heads={heads}" in (REPO / "ui" / "pages" / page).read_text(encoding="utf-8")

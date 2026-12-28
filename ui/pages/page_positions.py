@@ -99,7 +99,7 @@ def _answer(df, totals) -> str:
 _COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("account", "Acct", None),
+    ("account", "Account", None),
     ("cost_basis", "Cost", fmt_inr),
     ("position_face_value", "Face", fmt_inr),
     ("yield_to_cost", "Yield to cost", lambda v: fmt_pct(v) if v > 0 else "—"),
@@ -110,6 +110,11 @@ _COLS = (
     ("macaulay_duration", "Duration", lambda v: f"{v:.2f}y" if v > 0 else "—"),
     ("current_units", "Units", lambda v: f"{int(v)}"),
 )
+#: The file's headings where the lifted export's say something else: "YTC" is the trade's word for yield to CALL, and the
+#: interest is worked out from the coupons that fell due, not read from a bank (4.13.5).
+_FILE = {"Rating": "Rating in Use", "Face Value": "Face Outstanding", "YTC (%)": "Yield to Cost (%)", "Mac Duration": "Duration (years)",
+         "Mod Duration": "Modified Duration", "Interest Received": "Interest to Date", "Days Left": "Days to Maturity"}
+
 _PNL = ("realized_pnl", "Realized P&L", _signed_inr)
 
 
@@ -144,7 +149,7 @@ def render_positions_page() -> None:
     cols = _COLS + ((_PNL,) if (filtered["realized_pnl"].abs() >= 0.005).any() else ())
     view = filtered[[c for c, _h, _f in cols]].reset_index(drop=True)
     view["maturity_date"] = pd.to_datetime(view["maturity_date"])
-    exp = positions_export(with_interest_paid(filtered, _paid))
+    exp = positions_export(with_interest_paid(filtered, _paid)).rename(columns=_FILE)
     render_table_panel(
         view, "positions-table",
         context=f"{scope} · {plural(len(view), 'position')} · largest cost first",
@@ -152,7 +157,7 @@ def render_positions_page() -> None:
         col_labels={c: h for c, h, _f in cols},
         col_format={c: f for c, _h, f in cols if f is not None},
         sign_color_cols={"realized_pnl"},
-        footer="The file has yields in percent, and adds modified duration, interest received on each and days to maturity.",
+        footer="The file has yields in percent, and adds modified duration, the interest due on each to date and days to maturity.",
         actions=lambda: st.download_button("Download positions (CSV)", usage.file("positions as CSV", lambda: exp.to_csv(index=False)), "nivesa_positions.csv",
                                            "text/csv", key="dl-positions",
                                            on_click="ignore"),

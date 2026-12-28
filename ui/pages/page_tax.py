@@ -26,7 +26,7 @@ from ui.pages._analytics import plural, remember, remembered
 
 _ACCT_COLS = (
     ("account", "Account", None),
-    ("interest", "Interest (year)", fmt_inr),
+    ("interest", "Interest in the year", fmt_inr),
     ("interest_to_date", "Interest to date", fmt_inr),
     ("interest_to_come", "Still to come", lambda v: fmt_inr(v) if v > 0.005 else "—"),
     ("tds", f"TDS {TDS_RATE:.0%} (est.)", fmt_inr),
@@ -37,16 +37,16 @@ _ACCT_COLS = (
     ("accrued_paid", "Accrued paid on buys", lambda v: fmt_inr(v) if abs(v) > 0.005 else "—"),
 )
 _INT_COLS = (
-    ("account", "Acct", None),
+    ("account", "Account", None),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("amount", "Interest", fmt_inr),
     ("coupons", "Coupons", lambda v: f"{int(v)}"),
-    ("projected", "Of which projected", lambda v: f"{int(v)}" if v else "—"),
+    ("projected", "Of which to come", lambda v: f"{int(v)}" if v else "—"),
 )
 _GAIN_COLS = (
     ("date", "Date", lambda v: f"{v:%d %b %Y}"),
-    ("account", "Acct", None),
+    ("account", "Account", None),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("gain", "Gain", fmt_inr),
@@ -59,11 +59,11 @@ _GAIN_COLS = (
 )
 _ACC_COLS = (
     ("date", "Bought", lambda v: f"{v:%d %b %Y}"),
-    ("account", "Acct", None),
+    ("account", "Account", None),
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
     ("accrued", "Accrued paid", fmt_inr),
-    ("basis", "From", None),
+    ("basis", "Taken from", None),
 )
 
 

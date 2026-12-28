@@ -32,12 +32,12 @@ _COLS = (
     ("credit_rating", "Rating entered", None),
     ("face_value", "Face per unit", fmt_inr),
     ("sector", "Sector", None),
-    ("bond_type", "Type", None),
+    ("bond_type", "Bond type", None),
 )
 
 #: The CSV export: the same rows and columns at full precision, the coupon in percent to match its label.
-_EXPORT = {"issuer": "Issuer", "isin": "ISIN", "bond_type": "Type", "grade_in_use": "Rating in Use", "credit_rating": "Rating Entered",
-           "coupon_rate": "Coupon (%)", "face_value": "Face Value", "frequency": "Frequency",
+_EXPORT = {"issuer": "Issuer", "isin": "ISIN", "bond_type": "Bond Type", "grade_in_use": "Rating in Use", "credit_rating": "Rating Entered",
+           "coupon_rate": "Coupon (%)", "face_value": "Face per Unit", "frequency": "Frequency",
            "maturity_date": "Maturity Date", "days": "Days to Maturity", "sector": "Sector", "listing": "Listing"}
 
 

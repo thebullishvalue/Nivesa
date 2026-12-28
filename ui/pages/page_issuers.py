@@ -129,21 +129,21 @@ def _concentration_figure(ir):
 #: 2.8.0's Concentration Risk table (issuer level) and Issuer Detail table (issuer × ISIN).
 _CONC_COLS = (
     ("issuer", "Issuer", None),
-    ("Wt", "Weight", fmt_pct),
+    ("Wt", "Share of cost", fmt_pct),
     ("Cost", "Cost", fmt_inr),
     ("Face", "Face", fmt_inr),
     ("Pos", "Positions", lambda v: f"{int(v)}"),
     ("YC", "Yield to cost", lambda v: fmt_pct(v) if v > 0 else "—"),
-    ("NY", "Coupon (WA)", fmt_pct),
+    ("NY", "Average coupon", fmt_pct),
 )
 _DETAIL_COLS = (
     ("issuer", "Issuer", None),
     ("isin", "ISIN", None),
-    ("Wt", "Weight", fmt_pct),
+    ("Wt", "Share of cost", fmt_pct),
     ("Cost", "Cost", fmt_inr),
     ("Face", "Face", fmt_inr),
     ("YC", "Yield to cost", lambda v: fmt_pct(v) if v > 0 else "—"),
-    ("NY", "Coupon (WA)", fmt_pct),
+    ("NY", "Coupon", fmt_pct),
     ("Inc", "Annual income", fmt_inr),
     ("Units", "Units", lambda v: f"{int(v)}"),
 )
@@ -212,7 +212,7 @@ def render_issuers_page() -> None:
 #: Issuer groups: issuers under one parent, counted together.
 _GROUP_COLS = (
     ("group", "Group", None),
-    ("Wt", "Weight", fmt_pct),
+    ("Wt", "Share of cost", fmt_pct),
     ("Cost", "Cost", fmt_inr),
     ("Pos", "Positions", lambda v: f"{int(v)}"),
     ("members", "Issuers held", None),
