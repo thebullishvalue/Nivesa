@@ -557,7 +557,7 @@ def render_window_control(key: str = "window", said: "str | bool" = "") -> None:
 
     picked = st.segmented_control(
         "Window", options, key=wkey, label_visibility="collapsed", on_change=_sync,
-        # 4.13.3: what it changes is the page's to say: Cashflows looks ahead and its table stays, the Ledger looks back
+        # 4.13.4: what it changes is the page's to say: Cashflows looks ahead and its table stays, the Ledger looks back
         help=said if isinstance(said, str) and said else "How much time the chart shows.",
     )
     if picked != choice:            # the chosen segment clicked off, or a stale state: show the choice

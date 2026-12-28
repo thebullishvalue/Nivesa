@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
-## [4.13.3] — 2026-12-28
+## [4.13.4] — 2026-12-28
 ### Fixed
 - **Every help text is plain and true.** Each "?" and card note was read against the code it describes. These said something that was not so:
   - the window control on Cashflows said it changes every table and that the cards count the whole book: it changes the chart alone, and the cards
@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ### Added
 - A help text where one was missing: Day Count, Listing, Issue Date, Issuer, Deal Reference, Schedule source, equal instalments, Undo a Confirmation,
   the tax year and its file, and Units and Price on Edit Transaction.
+
+## [4.13.3] — 2026-12-28
+### Fixed
+- **The log keeps to those who use the app.** Streamlit runs the app by itself every few minutes to see that it works, and
+  each time read as a new visitor. The check is now said once, under the session `self`, and again only when its answer
+  changes.
 
 ## [4.13.2] — 2026-12-28
 ### Fixed

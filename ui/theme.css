@@ -3292,7 +3292,7 @@ html body [class*="st-key-tickfoot-"] [data-testid^="stBaseButton"]:disabled { b
 @media (max-width: 640px) {
     .metric-tooltip-text { min-width: min(220px, calc(100vw - 48px)); max-width: calc(100vw - 48px); }
 }
-/* 4.13.3: cards side by side on a phone are narrower than the note, and a left one's note, held to its icon, ran 44px off the
+/* 4.13.4: cards side by side on a phone are narrower than the note, and a left one's note, held to its icon, ran 44px off the
    page. The box around the icon spans its card, so that note starts at the card's left edge. Two to a row, an odd card out is the
    first, so the left ones are counted from the last; three to a row, from the first. */
 @media (max-width: 760px) {
