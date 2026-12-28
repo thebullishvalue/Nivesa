@@ -398,7 +398,7 @@ def panel(
     meta: str = "",
     chip: "tuple[str, str] | None" = None,
     footer: str = "",
-    window: bool = False,
+    window: "bool | str" = False,
     actions=None,
 ):
     """Context manager wrapping any content in the shared panel chrome.
@@ -424,7 +424,7 @@ def panel(
             # flex row centre against each other by construction.
             with st.container(key=f"panelrow-{key}"):
                 render_panel_header(title, context=context, meta=meta, chip=chip)
-                render_window_control(key)
+                render_window_control(key, window)
         else:
             render_panel_header(title, context=context, meta=meta, chip=chip)
         yield
@@ -478,7 +478,7 @@ def render_chart_panel(
     meta: str = "",
     chip: "tuple[str, str] | None" = None,
     footer: str = "",
-    window: bool = False,
+    window: "bool | str" = False,
     windowed: bool = True,
 ) -> None:
     """Render a Plotly figure inside the shared panel chrome.
@@ -524,7 +524,7 @@ def window_cutoff(last, tf: str | None):
     return pd.Timestamp(last) - pd.DateOffset(months=_WINDOW_MONTHS[tf])
 
 
-def render_window_control(key: str = "window") -> None:
+def render_window_control(key: str = "window", said: "str | bool" = "") -> None:
     """The chart-window selector, rendered inside a panel header.
 
     It used to sit in a toolbar strip docked under the command bar — page
@@ -557,8 +557,8 @@ def render_window_control(key: str = "window") -> None:
 
     picked = st.segmented_control(
         "Window", options, key=wkey, label_visibility="collapsed", on_change=_sync,
-        help="Window. Applies to every chart and table on this page; the cards "
-             "and totals above count the whole book.",
+        # 4.13.3: what it changes is the page's to say: Cashflows looks ahead and its table stays, the Ledger looks back
+        help=said if isinstance(said, str) and said else "How much time the chart shows.",
     )
     if picked != choice:            # the chosen segment clicked off, or a stale state: show the choice
         del st.session_state[wkey]
@@ -575,7 +575,7 @@ def render_table_panel(
     meta: str = "",
     chip: "tuple[str, str] | None" = None,
     footer: str = "",
-    window: bool = False,
+    window: "bool | str" = False,
     windowed: bool = True,
     actions=None,
     **table_kwargs,

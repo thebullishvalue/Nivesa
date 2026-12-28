@@ -56,7 +56,8 @@ def render_record_transaction_page():
         p1, p2 = st.columns([3, 1], gap="small")
         with p2:
             show_all = st.checkbox("Include matured bonds", key="rec_show_matured",
-                                   help=f"{plural(len(done), 'matured bond')} with nothing outstanding {'is' if len(done) == 1 else 'are'} hidden.")
+                                   help=f"{plural(len(done), 'matured bond')} with nothing left to repay {'is' if len(done) == 1 else 'are'} left out of the "
+                                        "list unless this is ticked.")
         listed = secs if show_all else secs[~secs['bond_id'].isin(done)]
         opts = {f"{r['issuer']} — {r['isin']}": r['bond_id'] for _, r in listed.sort_values('issuer').iterrows()}
         # 3.14.0: arriving from Add Security, the bond just added is already chosen.
@@ -100,11 +101,10 @@ def render_record_transaction_page():
             with sel_c2:
                 account = st.selectbox("Account", ACCOUNTS, key="rec_acct", **({} if "rec_acct" in st.session_state
                                                                                         else {"index": None}),
-                                       placeholder="Choose…", help="Whose bonds these are.")
+                                       placeholder="Choose…", help="Whose demat account the bonds are in.")
             with sel_c3:
                 tdate = st.date_input("Date", format="DD/MM/YYYY", max_value=date.today(), key="rec_date",
-                                      help="The settlement date: the day the bonds and the money changed hands "
-                                           "(on a contract note, its settlement date, not the trade date).")
+                                      help="The day the bonds and the money changed hands: on a contract note, the settlement date, not the trade date.")
 
         if account is None:           # 4.2.0: no account is chosen for you; the first in the list had been
             render_note("Choose whose account this is for.")
@@ -121,8 +121,8 @@ def render_record_transaction_page():
                                         help="The number of bonds, as on the contract note.")
             with u2:
                 price = st.number_input("Price", min_value=0.0, format="%.4f", key="rec_price",
-                                        help="Rupees per bond, clean (without accrued interest), as on the contract "
-                                             "note: a price of 100.73 per 100 of face on a ₹10,000 bond is ₹10,073.00.")
+                                        help="Rupees for one bond, without the accrued interest. A contract note may show it per 100 of face: 100.73 on a ₹10,000 "
+                                             "bond is ₹10,073.00.")
             amount = units * price
             with u3:
                 readout("Amount", fmt_inr(amount))
@@ -144,8 +144,8 @@ def render_record_transaction_page():
                 readout(f"{account} held on {tdate:%d %b %Y}", f"{current_units:,.0f} bond{'' if current_units == 1 else 's'}")
             with r2:
                 amount = st.number_input("Total Amount", min_value=0.0, format="%.2f", key=f"rec_total-{saves}",
-                                         help="The principal only. On a repayment date the bank credit often includes the "
-                                              "last interest, after TDS: leave that out, it is confirmed under Coupons.")
+                                         help="The principal only. The bank credit often includes the last interest: leave that out and confirm it under Operations · "
+                                              "Coupons.")
             with r3:
                 readout("Per bond", fmt_inr(amount / current_units) if current_units > 0 and amount > 0 else "—")
             off = expect is not None and current_units > 0 and amount > 0 and abs(amount - expect[0] * current_units) > 1.0

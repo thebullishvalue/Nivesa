@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.13.3] — 2026-12-28
+### Fixed
+- **Every help text is plain and true.** Each "?" and card note was read against the code it describes. These said something that was not so:
+  - the window control on Cashflows said it changes every table and that the cards count the whole book: it changes the chart alone, and the cards
+    count the account chosen. The Ledger's now speaks of its table and downloads;
+  - Policy Numbers named a table, agencies, that does not exist and was refused when typed; the names are now read from the policy itself. Its example
+    changed nothing;
+  - "Purchase floor outlook", "Floor looks ahead" and "Low-rated share" described something else, and the bend tie is not in points;
+  - "Put back to check" on Coupons said the bond goes on the Watch List: it leaves it;
+  - "Include matured bonds" said they were hidden after it was ticked; "Interest paid on" said interest is always counted by actual days.
+- **All 43 policy numbers say what they do**; 24 had only POLICY.md's figure.
+- **On a phone, the note of a left-hand card is whole**: it ran off the screen's edge and lost its first letters.
+- Duration, average life, yield to cost, cost basis and the gains are explained without the words of the trade.
+### Added
+- A help text where one was missing: Day Count, Listing, Issue Date, Issuer, Deal Reference, Schedule source, equal instalments, Undo a Confirmation,
+  the tax year and its file, and Units and Price on Edit Transaction.
+
 ## [4.13.2] — 2026-12-28
 ### Fixed
 - **Every refusal says what is wrong in plain words.** "Insufficient units. Available: 5, trying to sell: 10" reads "holds 5 bonds of this issue,

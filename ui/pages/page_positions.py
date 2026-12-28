@@ -24,21 +24,17 @@ from ui.components import render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
 
 TOOLTIPS = {
-    "positions": "Live positions — one per security per account — and how many issuers and accounts "
-                 "hold them.",
-    "cost": "Running average-cost basis of every live position, net of principal already returned; the "
-            "principal returned so far is beside it.",
-    "face": "What the issuers still owe: units × face value, less principal already repaid. Average life is "
-            "when that principal comes back (instalments included); maturity is to each bond's final date — "
-            "both cost-weighted.",
-    "yield": "Yield to cost, weighted by cost basis: each position's money-weighted yield on its actual "
-             "cashflows, nominal at its own coupon frequency. Positions whose yield cannot be solved are "
-             "left out of the average.",
-    "accrued": "Coupon earned since each position's last coupon date and not yet paid, at today's face. "
-               "Received: every coupon paid since each purchase, worked out from the bonds held on each date, less any marked as not received "
-               "(interest is not recorded; the Cashflows history lists them).",
-    "pnl": "Realized P&L on sales (against the running average cost at the time of sale) and on capital "
-           "returned beyond cost — positions since sold or repaid in full included.",
+    "positions": "One bond held in one account is one position. Beside it, how many issuers and accounts they are in.",
+    "cost": "What the bonds held cost, less the principal already paid back, which is beside it. Where a part was sold, the "
+            "average cost.",
+    "face": "What the issuers still owe: the bonds held at today's face per bond. Average life: how long until that principal is back, "
+            "instalments included. Maturity: to each bond's last date. Both are weighted by cost.",
+    "yield": "What the money put in earns a year, worked out from every payment made and still to come, weighted by cost and "
+             "stated like a coupon. A position with nothing left to receive is left out.",
+    "accrued": "Interest earned since the last coupon date and not yet paid. Received: every coupon since each purchase, worked out "
+               "from the bonds held on each date, less those marked as not received.",
+    "pnl": "Gain or loss on bonds sold, against their average cost, and on principal paid back beyond cost. Bonds no longer "
+           "held are counted. The Tax Report counts the bonds bought first as sold first, so its figure can differ.",
 }
 
 
@@ -75,7 +71,7 @@ def positions_kpis(totals: dict, received: "float | None" = None) -> list[dict]:
          "tooltip": TOOLTIPS["face"]},
         {"label": "Yield to Cost (WA)", "value": fmt_pct(wytc) if wytc > 0 else "—",
          "subtext": f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])}" if wytc > 0
-         else f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])} · no solvable yield",
+         else f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])} · no yield to work out",
          "color_class": "accent", "tooltip": TOOLTIPS["yield"]},
         {"label": "Accrued Interest", "value": fmt_inr_short(totals['Total Accrued Interest']),
          "subtext": f"Received {fmt_inr_short(received if received is not None else totals['Total Interest Received'])} to date",
@@ -138,7 +134,7 @@ def render_positions_page() -> None:
         "no yield can be solved (nothing left to receive); realized P&L gets a column, signed, once a "
         "position in view has any. The export carries every row the table shows.",
         icon="database")
-    acct = account_filter(df, "pf", help="Which account's positions the table and the export show.")
+    acct = account_filter(df, "pf", help="Whose bonds the table and the download show; the cards above count every account.")
     filtered = positions_table(df, acct)
     scope = scope_of(acct)
     if filtered.empty:

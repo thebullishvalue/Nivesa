@@ -43,12 +43,10 @@ CAUTION_PCT = f"{CONCENTRATION_CAUTION:.0%}"
 DANGER_PCT = f"{CONCENTRATION_DANGER:.0%}"
 
 TOOLTIPS = {
-    "issuers": "Distinct issuers across the book's live positions.",
-    "largest": f"The heaviest issuer's share of the book's cost basis. Amber from {CAUTION_PCT}, red from "
-               f"{DANGER_PCT}.",
-    "top5": "The five heaviest issuers' shares of cost, added: how much of the book rides on five names.",
-    "lines": f"Issuers at or above the {CAUTION_PCT} caution line (amber); those at or above the "
-             f"{DANGER_PCT} danger line (red) are counted beside it.",
+    "issuers": "How many different issuers the bonds held are from.",
+    "largest": f"The largest share of the cost that is with one issuer. Amber from {CAUTION_PCT}, red from {DANGER_PCT}.",
+    "top5": "The five largest shares added: how much of the cost is with five names.",
+    "lines": f"Issuers with {CAUTION_PCT} of the cost or more, and beside it those with {DANGER_PCT} or more.",
 }
 
 
@@ -185,7 +183,7 @@ def render_issuers_page() -> None:
         f"an issuer at {CAUTION_PCT} of cost or more; red marks danger — {DANGER_PCT} or more; below "
         f"{CAUTION_PCT} the bar is grey.",
         icon="bar-chart", accent="amber")
-    acct = account_filter(df, "iss_acct", help="Which account's issuers the chart, the tables and the groups show; credit quality and sectors show every account.")
+    acct = account_filter(df, "iss_acct", help="Whose bonds the chart, the issuers and the groups show. The cards above and Credit Quality and Sectors count every account.")
     scope = scope_of(acct)
     ir = ir_all if acct == "All" else issuer_concentration(df, acct)
     if ir.empty:

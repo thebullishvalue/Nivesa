@@ -58,9 +58,8 @@ def _tracking_form(since) -> None:
     with form_panel("tracking", "Coupon tracking · where it starts"), st.form("coupon_tracking"):
         d = st.date_input("Track Coupons From", format="DD/MM/YYYY", value=since or date.today().replace(day=1),
                           max_value=date.today() + timedelta(days=366),
-                          help="Coupons dated from this day on are expected to be confirmed; earlier ones "
-                               "are left alone. Pick the date your statements are checked up to, or a "
-                               "date ahead to start then.")
+                          help="You confirm the coupons due from this day on; earlier ones are taken as received. Choose the day your bank statements are "
+                               "checked up to, or one still to come.")
         with form_foot("tracking"):
             saved = st.form_submit_button("Save tracking date", type="primary" if since is None else "secondary")
         if saved:
@@ -148,16 +147,13 @@ def _act(hit: list) -> None:
         c1, c2, c3 = st.columns(3, gap="small")
         with c1:
             credit = st.number_input("Bank Credit (optional)", min_value=0.0, format="%.2f", value=None,
-                                     key=f"credit-{_key(r)}", help="What the bank statement shows. Leave empty when it is "
-                                     "either of the two amounts on the line.")
+                                     key=f"credit-{_key(r)}", help="What reached the bank. Leave it empty if it is the Interest or the After TDS amount on the line.")
         with c2:
             tds = st.number_input("TDS Deducted (optional)", min_value=0.0, format="%.2f", value=None, key=f"tds-{_key(r)}",
-                                  help="Needed only when the credit is neither the whole coupon nor the coupon less "
-                                       "10%. The tax report counts the credit plus this.")
+                                  help="Only when the credit is neither of those two amounts. The Tax Report counts the credit plus this.")
         with c3:
             when = st.date_input("Credited On (optional)", format="DD/MM/YYYY", value=None, key=f"on-{_key(r)}",
-                                 help="The day the money came, from the bank statement. Today's sign-off is recorded "
-                                      "by itself.")
+                                 help="The date on the bank statement. The day you confirm it is kept as well.")
     with st.container(horizontal=True, gap="small", vertical_alignment="center", horizontal_alignment="right"):
         if hit:
             tick_total(f"{plural(len(hit), 'coupon')} ticked", f"{fmt_inr(gross)} · {fmt_inr(sum(after_tds(r.amount) for r in hit))} "
@@ -168,7 +164,8 @@ def _act(hit: list) -> None:
         yes = st.button(f"Confirm {plural(len(hit), 'coupon')} received" if hit else "Confirm received", type="primary",
                         disabled=not hit, key="cpn-yes")
         no = st.button("Put back to check" if back else "Did not come", disabled=not hit, key="cpn-no",
-                       help="Not in the statement: the bond goes on the Watch List until the money comes.")
+                       help="They wait to be checked again, and the bonds leave the Watch List." if back else
+                       "Not in the bank statement: the bond goes on the Watch List until the money comes.")
     if yes:
         _confirm(hit, credit, tds, when)
     elif no and back:
@@ -256,8 +253,7 @@ def render_coupons_page() -> None:
         c1, _c2 = st.columns([1, 3], gap="small")
         with c1:
             acct = st.selectbox("Account", options, key="cpn_acct", on_change=remember, args=("cpn_acct",),
-                                help="One account's coupons, to check against its own bank statement; All "
-                                     "shows every account. The tracking date applies to every account.")
+                                help="One account's coupons, to check beside its bank statement, or every account's. The tracking date is the same for all.")
     if acct != "All":
         cs = cs[cs["account"] == acct].reset_index(drop=True)
     who = "" if acct == "All" else f" · {acct}"
@@ -271,17 +267,17 @@ def render_coupons_page() -> None:
     render_kpi_strip([
         {"label": "Fell due", "value": fmt_inr(cs["amount"].sum()),
          "subtext": plural(len(cs), "coupon"), "color_class": "neutral",
-         "tooltip": "Every coupon the terms and the units held say was due since tracking began, before TDS."},
+         "tooltip": "Every coupon due since tracking began, on the bonds held on its date, before TDS."},
         {"label": "Not received", "value": fmt_inr(gone["amount"].sum()),
          "subtext": plural(len(gone), "coupon"), "color_class": "danger" if len(gone) else "success",
-         "tooltip": "Coupons you looked for and did not find."},
+         "tooltip": "Coupons you marked as Did not come."},
         {"label": "To check", "value": fmt_inr(wait["amount"].sum()),
          "subtext": f"{plural(len(wait), 'coupon')}, {len(late)} past {GRACE_DAYS} days",
          "color_class": "warning" if len(late) else "neutral",
-         "tooltip": f"Coupons nobody has checked yet. A payment can take up to {GRACE_DAYS} days to show."},
+         "tooltip": f"Coupons not marked either way yet. Money can take up to {GRACE_DAYS} days to show in the bank."},
         {"label": "Received", "value": fmt_inr(done["received_amount"].sum()),
          "subtext": plural(len(done), "coupon"), "color_class": "success",
-         "tooltip": "Interest you confirmed as received, before TDS."},
+         "tooltip": "Coupons you confirmed, before TDS."},
     ], max_cols=4, key="coupon-kpis")
 
     open_ = cs[cs["status"] != "received"]
@@ -333,7 +329,7 @@ def _received(done, lost, who: str) -> None:
                  f"{fmt_inr(g['received_amount'].sum())}{who}"] = list(g["receipt_id"])
     undo.update({_label(r): [r["receipt_id"]] for _, r in every.iterrows()})
     with form_panel("undo", "Undo · put a confirmed coupon back to check"), st.form("undo_coupon"):
-        u = st.selectbox("Undo a Confirmation", list(undo), index=None,
+        u = st.selectbox("Undo a Confirmation", list(undo), index=None, help="The coupon goes back among those to confirm.",
                          placeholder="Choose one coupon, or everything saved together…")
         with form_foot("undo"):
             go = st.form_submit_button("Remove confirmation")

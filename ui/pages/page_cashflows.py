@@ -37,12 +37,14 @@ from ui.palette import UI_CHART_HEIGHT_LARGE
 from ui.theme import chart_color, chart_layout, stack_totals, style_axes
 
 TOOLTIPS = {
-    "coupons": "Every coupon still to come on the chosen account's live positions, projected on each bond's "
-               "own schedule (amortizing bonds on their declining balance), to final maturity.",
-    "principal": "Face still to be repaid — on each bond's repayment schedule where it has one (Records · Edit "
-                 "Security, Payment terms), else at maturity.",
-    "total": "Coupons plus principal: everything the chosen account's positions are still projected to pay.",
+    "coupons": "Every coupon still to come to the chosen account, to each bond's last date, before TDS. A bond that repays in "
+               "instalments pays interest only on what is left.",
+    "principal": "Principal still to come back: on each bond's repayment schedule where it has one, else at maturity. Schedules are "
+                 "entered under Records · Edit Security, Payment terms.",
+    "total": "Coupons and principal together, before TDS, and the date of the last payment.",
 }
+
+WINDOW_HELP = "How far ahead the chart looks. The cards and the table on this page stay as they are."
 
 #: How bonds that repay in instalments are projected (3.8.0: the 2.8.0 caveat said no schedule was stored).
 AMORT_NOTE = ("Bonds that repay in instalments: principal on their stored repayment schedule, coupons on the "
@@ -188,7 +190,7 @@ def render_cashflows_page() -> None:
     cdf_all, _mcf_all, _amort_all = coming_cashflows()
     render_section_header(title, _answer(cdf_all) + _past_due(), icon="activity", accent="emerald")
     acct = account_filter(df, "cf_acct",
-                          help="Which account's cashflows the cards, the chart and the near-term table show.")
+                          help="Whose payments this page shows: the cards, the chart and the table.")
     scope = scope_of(acct)
     cdf, mcf, has_amort = cdf_all, _mcf_all, _amort_all
     if acct != "All":
@@ -220,7 +222,7 @@ def render_cashflows_page() -> None:
         foot = f"{foot} {AMORT_NOTE}".strip()
     if wm.empty:
         end = forward_window_end(tf)
-        with panel("cashflow-monthly", context=ctx, footer=html.escape(foot), window=True):
+        with panel("cashflow-monthly", context=ctx, footer=html.escape(foot), window=WINDOW_HELP):
             render_empty_state("Nothing due in this window",
                                html.escape(f"No coupon or principal falls before {end.strftime('%b %Y')}; "
                                            f"widen the window."),
@@ -231,7 +233,7 @@ def render_cashflows_page() -> None:
             lo, hi = _window_bounds(wm, n_months)
             fig.update_xaxes(range=[lo.to_timestamp(), (hi + 1).to_timestamp()])
         render_chart_panel(fig, "cashflow-monthly", context=ctx, footer=html.escape(foot),
-                           window=True)
+                           window=WINDOW_HELP)
 
     n12 = nearterm_cashflows(cdf)
     past = paid_cashflows(acct, days=365)
@@ -258,8 +260,8 @@ def render_cashflows_page() -> None:
             "Add the projected payments to a calendar (.ics)", usage.file("payments as a calendar", ics),
             f"nivesa_cashflows{'' if acct == 'All' else '_' + acct.lower()}.ics", "text/calendar",
             key="cashflow-ics", on_click="ignore",
-            help="One all-day event per date and account, naming each bond and amount — for "
-                 "Google Calendar, Outlook or Apple Calendar. Re-import after the book changes.")) if ics else None,
+            help="One all-day event for each date and account, naming each bond and amount, for Google Calendar, Outlook or Apple "
+                 "Calendar. Add a new file after the ledger changes.")) if ics else None,
         context=f"{scope} · next 12 months · {plural(len(n12), 'payment')} · {len(past)} in the last 12 above",
         past_rows=len(past),
         today_label=f"Today · {date.today():%d %b %Y} · received above, due below",

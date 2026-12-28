@@ -37,16 +37,14 @@ from ui.theme import chart_color, chart_layout, stack_totals, style_axes
 REDEPLOY_MONTHS = 6
 
 TOOLTIPS = {
-    "duration": "Macaulay duration of the remaining projected cashflows (amortization included), weighted by "
-                "cost basis over positions with a solvable yield; modified duration beside it.",
-    "maturity": "When the principal still outstanding comes back, in years, weighted by amount within each bond "
-                "and by cost across the book — shorter than the time to final maturity for bonds that repay "
-                "in instalments.",
-    "next": "The soonest maturity date among live positions not yet matured, and who holds it.",
-    "due": "Principal projected to be repaid in the next twelve months — maturities and amortization — "
-           "from the same projection the Cashflows page draws.",
-    "matured": "Live positions past their maturity date that still carry face. Record the principal "
-               "repayment under Operations · Record Transaction to take one off the book.",
+    "duration": "How long, on average, the money still to come takes to arrive, each payment counted at its value today, weighted by "
+                "cost. Modified, beside it: about how many percent the book's value falls if yields rise by one point.",
+    "maturity": "Average life: how long until the principal is back, instalments included, weighted by cost. It is shorter than the time "
+                "to final maturity where a bond repays in instalments.",
+    "next": "The next bond to reach its last date, and who holds it.",
+    "due": "Principal due back in the next twelve months, instalments and maturities, as on Cashflows.",
+    "matured": "Bonds past their maturity date with principal still shown as owed. If it came, record the repayment under "
+               "Operations · Record Transaction.",
 }
 
 #: The ladder's buckets (``core.book._maturity_bucket``), for the chart footer.
@@ -165,7 +163,7 @@ def render_maturity_page() -> None:
         "dates, the rest at maturity — for the account chosen below. A bond past its maturity date that "
         "still carries face sits in Matured, in amber, until its principal repayment is recorded.",
         icon="bar-chart", accent="cyan")
-    acct = account_filter(df, "mat_acct", help="Which account the ladder and every section below it show.")
+    acct = account_filter(df, "mat_acct", help="Whose bonds the ladder and everything below it show; the cards above count every account.")
     scope = scope_of(acct)
     mat_df, _final = maturity_ladder(df, acct)
     buckets = principal_ladder(df, acct)

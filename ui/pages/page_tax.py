@@ -92,7 +92,7 @@ def render_tax_page() -> None:
     with st.container(key="filterbar"):
         c1, c2, c3 = st.columns([1, 1, 2], gap="small", vertical_alignment="bottom")
         with c1:
-            start = st.selectbox("Financial Year", choices, format_func=fy_label, key="tax_fy",
+            start = st.selectbox("Financial Year", choices, format_func=fy_label, key="tax_fy", help="April to March.",
                                  index=choices.index(fy_start(date.today())) if fy_start(date.today()) in choices else 0)
         lo, hi = fy_bounds(start)
         df, _t = load_book()
@@ -104,7 +104,7 @@ def render_tax_page() -> None:
         remembered("tax_acct", options)
         with c2:
             acct = st.selectbox("Account", options, key="tax_acct", on_change=remember, args=("tax_acct",),
-                                help="One account's year, for its own return; All shows every account.")
+                                help="Each account files its own return: choose one for its year alone, or All.")
     if acct != "All":
         parts = {k: v[v["account"] == acct].reset_index(drop=True) for k, v in parts.items()}
     by = parts["by_account"]
@@ -128,18 +128,18 @@ def render_tax_page() -> None:
     render_kpi_strip([
         {"label": "Interest", "value": fmt_inr(tot_int), "subtext": "to date + still to come" if open_year
          else "the year", "color_class": "neutral",
-         "tooltip": "Coupons dated in the year: confirmed amounts where confirmed, computed from the units held "
-                    "where not, projected for the rest of an open year."},
+         "tooltip": "Coupons dated in the year, before TDS: the amount confirmed under Operations · Coupons, else what the bonds held "
+                    "should have paid. In a year not yet over, those still to come are included."},
         {"label": f"TDS {TDS_RATE:.0%} (est.)", "value": fmt_inr(tot_int * TDS_RATE), "subtext": "check Form 26AS / AIS",
-         "color_class": "neutral", "tooltip": "An estimate at 10% of the gross; the deducted figure is in Form 26AS."},
+         "color_class": "neutral", "tooltip": "An estimate, 10% of the interest. What was really deducted is in Form 26AS."},
         {"label": "Accrued Paid on Buys", "value": fmt_inr(by["accrued_paid"].sum() if not by.empty else 0),
          "subtext": "interest paid to sellers", "color_class": "neutral",
-         "tooltip": "Broken-period interest paid on the year's purchases — the contract note's figure where "
-                    "recorded, else computed. Commonly set against the interest received; ask your adviser."},
+         "tooltip": "Interest paid to sellers on the year's purchases: the contract note's figure, or worked out if it was not entered. It "
+                    "is commonly set against the interest received; ask your adviser."},
         {"label": "Realized Gains", "value": fmt_inr(gains["gain"].sum() if not gains.empty else 0),
          "subtext": plural(len(gains), "event"), "color_class": "success" if gains.empty or gains["gain"].sum() >= 0
-         else "danger", "tooltip": "Each sale against the bonds bought first, as the return asks for demat holdings; "
-                                   "repayments beyond cost; and the cost left on a bond repaid in full."},
+         else "danger", "tooltip": "Sales, counting the bonds bought first as sold first, as the return asks; repayments beyond cost; and the "
+                                   "loss where a bond repaid less than it cost."},
     ], max_cols=4, key="tax-kpis")
     if by.empty:
         render_empty_state(f"Nothing in {label}", "No interest, purchase or gain falls in the year.", eyebrow="Tax")
@@ -149,7 +149,7 @@ def render_tax_page() -> None:
     with c3:
         st.download_button(f"Download {label}{who} (Excel)", usage.file("tax year as Excel", lambda: _xlsx(label, parts)), f"nivesa_{stem}.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tax-xlsx",
-                           on_click="ignore")
+                           on_click="ignore", help="Every table on this page, for the year and the account chosen.")
     render_sub_header("By account")
     _table(by, _ACCT_COLS, "tax-accounts", f"{label}{who} · {plural(len(by), 'account')}", "account",
            footer=html.escape("Interest is the book's count by coupon date, not the bank's: confirm coupons under "

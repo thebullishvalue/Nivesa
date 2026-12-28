@@ -143,7 +143,7 @@ def _render_appearance_control() -> None:
         mode = st.segmented_control(
             "Appearance", list(APPEARANCES), key="theme_mode",
             on_change=one_stays("theme_mode", theme_choice()), label_visibility="collapsed",
-            help="Slate — dark, for working. Paper — light, for reading and print.",
+            help="Slate is dark, for working. Paper is light, for reading and printing.",
         )
         # Mirror the widget into the DURABLE key and rerun, so the stylesheet at the top of
         # main() is re-injected with the new value (no half-themed run).
@@ -274,7 +274,7 @@ def _render_rail(ctx: dict) -> None:
         render_nav_brand()
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
         if st.button("Refresh", type="secondary", width="stretch",
-                     help="Reads the ledger again and works every page out from it. To read SMEST, use Refresh offers on Pick."):
+                     help="Reads the ledger again and works every page out from it. To read SMEST, use Refresh offers under Invest · Pick."):
             book.clear()
             usage.event("session", "reset", by="Refresh")
             st.rerun()

@@ -133,8 +133,8 @@ def rating_status_field(cur, key: "str | None" = None) -> "str | None":
     cur = cur if isinstance(cur, str) and cur in RATING_STATUSES else "Not stated"
     kw = {"key": key} if key and key in st.session_state else {"key": key, "index": opts.index(cur)}
     v = st.selectbox("Rating Status", opts, **kw,
-                     help="From the rating rationale: the outlook, a rating watch, \"issuer not cooperating\" "
-                          "(INC), or withdrawn. An adverse status puts the bond on the Watch List.")
+                     help="What the agency says beside the grade: the outlook, a rating watch, issuer not cooperating (INC), or withdrawn. A bad "
+                          "one puts the bond on the Watch List.")
     return None if v == "Not stated" else v
 
 
@@ -152,18 +152,17 @@ def render_deal_fields(cur: dict, settle_date=None) -> dict:
     with d1:
         accrued = st.number_input("Accrued Interest Paid", format="%.2f",
                                   value=_num(cur.get("accrued_paid")),
-                                  help="The interest paid to the seller on top of the price, from the contract "
-                                       "note. Negative when bought ex-interest (the note shows it in brackets). "
-                                       "When given and not negative, yield to cost uses it instead of the "
-                                       "computed accrual.")
+                                  help="The interest paid to the seller on top of the price, from the contract note. Enter it as negative when the note shows it in "
+                                       "brackets (bought ex-interest). Left empty, it is worked out.")
         settle = st.number_input("Settlement Amount", min_value=0.0, format="%.2f",
                                  value=_num(cur.get("settlement_amount")),
-                                 help="The total debited: consideration + accrued interest + stamp duty.")
+                                 help="The whole amount paid: units × price, plus accrued interest and stamp duty.")
     with d2:
-        ref = st.text_input("Deal Reference", value=cur.get("deal_ref") or "")
+        ref = st.text_input("Deal Reference", value=cur.get("deal_ref") or "",
+                            help="The deal or order number on the contract note, kept for reference.")
         dy = st.number_input("Deal Yield (%)", min_value=0.0, max_value=100.0, format="%.4f",
                              value=None if _num(cur.get("deal_yield")) is None else cur["deal_yield"] * 100,
-                             help="The yield quoted on the deal sheet, kept for reference.")
+                             help="The yield on the deal sheet. Kept for reference; no figure here uses it.")
     out = {"accrued_paid": accrued, "settlement_amount": settle, "deal_ref": ref.strip() or None,
            "deal_yield": None if dy is None else dy / 100}
     # the date is kept with the contract-note details, not as a detail of its own

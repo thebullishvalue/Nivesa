@@ -219,7 +219,7 @@ def _override_form(t: pd.DataFrame) -> None:
     # bond's, and saving "(live rating)" could clear an override that was never on screen).
     with st.container(key="filterbar-ovr"):
         pick = st.selectbox("Select Security", list(labels), key="ovr-bond", index=None, placeholder="Choose…",
-                            help="Every bond held, differences from the entered rating first.")
+                            help="Every bond held. Those whose rating differs from the one entered come first.")
     if not pick:                                    # 4.0.3: no bond is chosen for you, as on the edit pages
         return
     bid = labels[pick]
@@ -228,9 +228,9 @@ def _override_form(t: pd.DataFrame) -> None:
         grade = st.selectbox("Rating", ["(live rating)"] + list(CREDIT_RATINGS), key=f"ovr-grade-{bid}",
                              index=(list(CREDIT_RATINGS).index(cur["grade"]) + 1)
                              if cur and cur["grade"] in CREDIT_RATINGS else 0,
-                             help="“(live rating)” clears an override, so the sources' rating applies again.")
+                             help="Choose a grade to fix it by hand on every page. “(live rating)” removes it, and the agencies' rating applies again.")
         note = st.text_input("Why", value=(cur or {}).get("note") or "", key=f"ovr-why-{bid}",
-                             help="Required with an override: the source you relied on, so it can be reviewed.")
+                             help="Needed when you fix a grade: where you read it, so it can be checked later.")
         with form_foot("override"):
             go = st.form_submit_button("Save", type="primary")
         if go:
@@ -325,8 +325,7 @@ def render_value_page() -> None:
     ], key="value-kpis")
     render_section_header("Position by Position", "Each position priced, at the clean price per 100 of face and "
                           "the yield the platform quotes, largest value first.", icon="list", accent="emerald")
-    acct = account_filter(df, "value-account", help="Which account's positions the tables below show; the cards "
-                                                     "above count the whole book.")
+    acct = account_filter(df, "value-account", help="Whose bonds the tables below show; the cards above count every account.")
     if acct != "All":
         priced, unpriced = intel.market_value(df[df["account"] == acct], max_age=max_age)
     old = int(priced["source"].str.endswith("out of stock").sum()) if len(priced) else 0

@@ -52,6 +52,9 @@ _COLS = (
 )
 
 
+WINDOW_HELP = "How far back the table goes. The downloads have every date."
+
+
 def _type_label(t: str) -> str:
     return "All" if t == "All" else str(t).replace("_", " ")
 
@@ -114,10 +117,10 @@ def _filters() -> tuple[str, str, str]:
     with st.container(key="filterbar"):
         f1, f2, f3 = st.columns(3, gap="small")
         with f1:
-            acct = st.selectbox("Account", ['All'] + ACCOUNTS, key="la", on_change=remember, args=("la",), help="One account's entries; All shows every account.")
+            acct = st.selectbox("Account", ['All'] + ACCOUNTS, key="la", on_change=remember, args=("la",), help="One account's entries, or every account's.")
         with f2:
             typ = st.selectbox("Type", ['All'] + TRANSACTION_TYPES, key="lt", format_func=_type_label,
-                               help="One kind of entry: buys, sales or repayments.")
+                               help="One kind of entry: buys, sales, repayments or interest receipts.")
         with f3:
             search = st.text_input("Search", key="ls", placeholder="An issuer name or an ISIN",
                                    help="Part of an issuer name or of an ISIN.")
@@ -167,7 +170,7 @@ def render_ledger_page() -> None:
                 "Download the filtered ledger (CSV)" if filtered else "Download the ledger (CSV)",
                 usage.file("ledger as CSV", lambda: ledger_csv(led)), "nivesa_ledger.csv", "text/csv", key="ledger-csv",
                 on_click="ignore",
-                help="The rows the filters select, every date — the window and the row cap frame the screen only.")
+                help="What the filters above select, of every date: the table shows only the window's.")
         if not xl.empty:
             st.download_button(
                 "Download every transaction (Excel)" if acct == 'All'
@@ -175,13 +178,12 @@ def render_ledger_page() -> None:
                 usage.file("ledger as Excel", lambda: ledger_xlsx(xl)), f"nivesa_ledger_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="ledger-xlsx",
                 on_click="ignore",
-                help="Every transaction for the Account filter (type and search do not apply), with its "
-                     "security, ISIN and notes.")
+                help="Every entry of the account chosen above, whatever the type and search, with its notes.")
 
     foot = f"CSV: the rows the filters select, every date. Excel: every entry for {acct if acct != 'All' else 'every account'}."
     if view.empty:
         # The panel (and its window control) stays put, so the window is never lost to a filter.
-        with panel("ledger", context=context, window=True, footer=foot, actions=exports):
+        with panel("ledger", context=context, window=WINDOW_HELP, footer=foot, actions=exports):
             if led.empty:
                 render_empty_state("No transactions match", "No entry in the ledger matches these filters.",
                                    eyebrow="Ledger", action_label="Clear the search, or set Account and Type to All.")
@@ -193,7 +195,7 @@ def render_ledger_page() -> None:
                     eyebrow="Ledger", action_label="Widen the window to ALL to see every entry.")
     else:
         render_table_panel(
-            view, "ledger", context=context, window=True,
+            view, "ledger", context=context, window=WINDOW_HELP,
             max_rows=CAP, keep="first", max_height=560, label_col="trade_date",
             col_labels={c: h for c, h, _f in _COLS},
             col_format={c: f for c, _h, f in _COLS if f is not None},

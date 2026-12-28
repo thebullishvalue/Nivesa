@@ -41,7 +41,8 @@ def render_add_security_page():
     with form_panel("add-sec", "New security · check each term against the term sheet"), st.form("add_sec"):
         c1, c2 = st.columns(2, gap="small")
         with c1:
-            issuer = st.text_input("Issuer Name", **_kw("add_issuer"))
+            issuer = st.text_input("Issuer Name", help="Spelled as on the issuer's other bonds: two spellings count as two issuers in every limit.",
+                                   **_kw("add_issuer"))
             isin = st.text_input("ISIN", **_kw("add_isin"))
             mat = st.date_input("Maturity Date", format="DD/MM/YYYY", **_kw("add_mat", value=None))
             freq = st.selectbox("Coupon Frequency", FREQUENCIES,
@@ -51,24 +52,25 @@ def render_add_security_page():
                                   placeholder="0 if none")
             fv = st.number_input("Face Value at Issue (per bond)", min_value=0.0, step=100.0,
                                  **_kw("add_fv", value=float(dflt.get("face_value") or 1000.0)),
-                                 help="The face of one bond when it was issued, before any instalment was "
-                                      "repaid. Instalments in the schedule below that have already fallen due "
-                                      "are taken off it when the bond is added.")
+                                 help="The face of one bond when it was issued. Instalments in the schedule below that are already past are taken off "
+                                      "when the bond is added.")
             btype = st.selectbox("Bond Type", BOND_TYPES, index=_at(BOND_TYPES, dflt.get("bond_type")))
             cr = st.selectbox("Credit Rating", CREDIT_RATINGS,
                               **_kw("add_cr", index=_at(CREDIT_RATINGS, "Unrated")),
-                              help="Kept as the fallback: once the collector sees the bond, the rating in use is "
-                                   "the live one (Watch · Ratings).")
+                              help="Used until the agencies' own rating of the bond is read; see Watch · Ratings.")
 
         c3, c4 = st.columns(2, gap="small")
         with c3:
             status = rating_status_field(None, key="add_status")
             sector = st.text_input("Sector", **_kw("add_sector", value=dflt.get("sector") or "Financials"))
-            listing = st.selectbox("Listing", LISTINGS, **_kw("add_listing", index=_at(LISTINGS, dflt.get("listing"))))
+            listing = st.selectbox("Listing", LISTINGS, **_kw("add_listing", index=_at(LISTINGS, dflt.get("listing"))),
+                                   help="Where the bond is listed. The Tax Report uses it: a listed bond is long-term after 12 months, and a gain on an unlisted one is taxed as income.")
         with c4:
-            idate = st.date_input("Issue Date", format="DD/MM/YYYY", **_kw("add_idate", value=None))
+            idate = st.date_input("Issue Date", format="DD/MM/YYYY", **_kw("add_idate", value=None),
+                                  help="The day the bond was issued: interest starts then, and no purchase can be dated before it.")
             dc = st.selectbox("Day Count", DAY_COUNT_CONVENTIONS,
-                              **_kw("add_dc", index=_at(DAY_COUNT_CONVENTIONS, dflt.get("day_count") or "Actual/Actual")))
+                              **_kw("add_dc", index=_at(DAY_COUNT_CONVENTIONS, dflt.get("day_count") or "Actual/Actual")),
+                              help="How the days between two coupons are counted. The term sheet names it; listed NCDs in India use Actual/Actual.")
 
         notes = st.text_area("Notes", **_kw("add_notes"))
 
@@ -163,9 +165,8 @@ def _fill_from_isin() -> None:
         a, b = st.columns([3, 1], gap="small", vertical_alignment="bottom")
         with a:
             look = st.text_input("Fill from ISIN", key="add_lookup", placeholder="INE…",
-                                 help="Reads the bond's terms from SMEST (only the ISIN is sent): issuer, coupon, "
-                                      "frequency, face, issue and maturity dates, the repayment schedule, and the "
-                                      "live rating. Check them against the term sheet before adding.")
+                                 help="Fills the form from the bond's page on SMEST: terms, repayment schedule and rating. Only the ISIN is sent, and nothing "
+                                           "is saved until you press Add security.")
         with b:
             go = st.button("Fill", key="add_lookup_go")
     filled = st.session_state.get("add_filled")

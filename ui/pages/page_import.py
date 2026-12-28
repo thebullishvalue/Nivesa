@@ -58,7 +58,7 @@ def render_import_page() -> None:
         c1, c2 = st.columns([1, 3], gap="small")
         with c1:
             acct = st.selectbox("Account", ACCOUNTS, index=None, placeholder="Whose statement?", key="imp_acct",
-                                help="The account the platform statement belongs to.")
+                                help="Whose holdings the file lists. Coupons are confirmed for this account only.")
         with c2:
             up = st.file_uploader("Statement File", type=["xlsx", "xls", "csv"],
                                   help="The platform's Cashflow View All export, or a GoldenPi cashflow CSV.")
@@ -91,16 +91,16 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
     attention = sum(counts.get(s, 0) for s in ("unmatched", "not recorded", "unknown"))
     render_kpi_strip([
         {"label": "Payments", "value": str(len(rec)), "subtext": f"{rec['isin'].nunique()} ISINs · {acct}",
-         "color_class": "neutral", "tooltip": "Rows read from the statement."},
+         "color_class": "neutral", "tooltip": "Payments listed in the file, past and to come."},
         {"label": "Coupons to Confirm", "value": str(len(to_confirm)),
          "subtext": fmt_inr(to_confirm["amount"].sum()), "color_class": "success" if len(to_confirm) else "neutral",
-         "tooltip": "Past coupons in the statement that match a projected coupon not yet confirmed."},
+         "tooltip": "Past coupons in the file that the ledger also expects and that are not confirmed yet."},
         {"label": "Schedules to Update", "value": str(len(plans)), "subtext": "future repayments differ",
          "color_class": "warning" if plans else "neutral",
-         "tooltip": "Bonds whose future repayments in the statement differ from their stored schedule."},
+         "tooltip": "Bonds whose repayments to come are not the same in the file as in the schedule kept here."},
         {"label": "Need a Look", "value": str(attention),
          "subtext": "unmatched · unrecorded · unknown", "color_class": "danger" if attention else "success",
-         "tooltip": "Coupons the book does not project, repayments missing from the ledger, ISINs not in the book."},
+         "tooltip": "Coupons the ledger does not expect, repayments not recorded, and bonds not in the ledger."},
     ], max_cols=4, key="import-kpis")
 
     view = rec.assign(label=[_STATUS[s][0] for s in rec["status"]], rank=[_STATUS[s][1] for s in rec["status"]])

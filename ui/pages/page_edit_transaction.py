@@ -97,15 +97,17 @@ def render_edit_transaction_page():
             accts = ACCOUNTS if txn['account'] in ACCOUNTS else [txn['account'], *ACCOUNTS]
             acct = st.selectbox("Account", accts, index=accts.index(txn['account']))
             td = st.date_input("Date", format="DD/MM/YYYY", max_value=date.today(), value=pd.to_datetime(txn['trade_date']).date(),
-                               help="The settlement date (on a contract note, its settlement date).")
+                               help="The day the bonds and the money changed hands: on a contract note, the settlement date.")
             # The type is fixed once recorded (the save rejects a change): shown, not offered.
             tt = st.selectbox("Type", TRANSACTION_TYPES, index=_safe_index(TRANSACTION_TYPES, orig_type), disabled=True,
                               format_func=lambda t: t.replace("_", " "),
-                              help="To change the type, delete this transaction and record a new one.")
+                              help="It cannot be changed. Delete this entry and record a new one.")
         with c2:
             if orig_type in ["Buy", "Sell"]:
-                u = st.number_input("Units", min_value=1, step=1, value=max(1, int(abs(txn['units']))))
-                p = st.number_input("Price", min_value=0.0, format="%.4f", value=float(txn['price']))
+                u = st.number_input("Units", min_value=1, step=1, value=max(1, int(abs(txn['units']))),
+                                    help="The number of bonds, as on the contract note.")
+                p = st.number_input("Price", min_value=0.0, format="%.4f", value=float(txn['price']),
+                                    help="Rupees for one bond, without the accrued interest.")
                 a = u * p
                 readout("Amount", fmt_inr(a))
                 

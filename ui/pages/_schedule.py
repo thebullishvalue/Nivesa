@@ -105,9 +105,8 @@ def interest_day_field(key: str, current: "int | None" = None) -> "int | None":
     idx = 0 if current is None else (31 if int(current) >= 31 else int(current))
     pick = st.selectbox("Interest paid on", INTEREST_DAYS, key=f"{key}_day",
                         **({} if f"{key}_day" in st.session_state else {"index": idx}),
-                        help="The day of the month the bond pays its interest. Many NCDs pay on the 1st or at "
-                             "month-end and make a last, shorter payment at maturity; most pay on the maturity "
-                             "date's day. Interest is counted by actual days, on the bond's day count.")
+                        help="The day of the month the bond pays its interest. Most pay on the maturity date's day; many pay on the 1st or the last "
+                             "day of the month, with a shorter last payment at maturity.")
     i = INTEREST_DAYS.index(pick)
     return None if i == 0 else i
 
@@ -118,13 +117,13 @@ def schedule_fields(key: str, *, lines: str = "", source: str = "") -> dict:
     seeded = lambda k, v: {} if k in st.session_state else {"value": v}  # noqa: E731 — set by a lookup (3.12.0)
     text = st.text_area("One instalment per line: date, ₹ per bond", height=140, **seeded(f"{key}_lines", lines),
                         key=f"{key}_lines", placeholder="2027-03-27, 2500\n2027-06-27, 2500",
-                        help="Leave empty for a bond that repays its whole face at maturity. Dates as YYYY-MM-DD "
-                             "or DD-MM-YYYY; amounts are rupees per bond (against the face at issue). Instalments "
-                             "still to come may not add up to more than the current face; any rest is repaid at "
-                             "maturity.")
+                        help="Leave empty for a bond that repays everything at maturity. One line for each date, as 27-06-2027 or 2027-06-27, "
+                             "then the rupees repaid on one bond. What is still to come cannot add up to more than today's face; "
+                             "any rest is repaid at maturity.")
     q1, q2, q3, q4 = st.columns(4, gap="small")
     with q1:
-        quick = st.checkbox("Fill equal instalments instead", key=f"{key}_quick")
+        quick = st.checkbox("Fill equal instalments instead", key=f"{key}_quick",
+                            help="Splits the face at issue into equal parts from the first date, in place of the lines above.")
     with q2:
         first = st.date_input("First instalment", format="DD/MM/YYYY", value=None, key=f"{key}_first")
     with q3:
@@ -132,7 +131,7 @@ def schedule_fields(key: str, *, lines: str = "", source: str = "") -> dict:
     with q4:
         count = st.number_input("Instalments", min_value=1, max_value=120, value=4, step=1, key=f"{key}_count")
     src = st.text_input("Schedule source", **seeded(f"{key}_source", source), key=f"{key}_source",
-                        placeholder="e.g. Key Information Document")
+                        placeholder="e.g. Key Information Document", help="Where the dates come from; it is shown with the schedule.")
     return {"text": text, "quick": quick, "first": first, "every": every, "count": int(count), "source": src.strip()}
 
 

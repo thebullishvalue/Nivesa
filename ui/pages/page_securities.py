@@ -71,11 +71,11 @@ def _filters(secs: pd.DataFrame) -> tuple[str, str, str]:
         f1, f2, f3 = st.columns(3, gap="small")
         with f1:
             type_opts = ['All'] + sorted(secs['bond_type'].dropna().unique().tolist())
-            sm_type = st.selectbox("Bond Type", type_opts, key="sm_type", help="One bond type; All shows every one.")
+            sm_type = st.selectbox("Bond Type", type_opts, key="sm_type", help="One type of bond, or every type.")
         with f2:
             rating_opts = ['All'] + sorted(secs['grade_in_use'].dropna().unique().tolist())
             sm_rating = st.selectbox("Rating in Use", rating_opts, key="sm_rating",
-                                     help="The rating every page uses: a hand override, else the live one, else as entered.")
+                                     help="The rating every page uses: the one fixed by hand if there is one, else the agencies', else the one entered.")
         with f3:
             sm_search = st.text_input("Search", key="sm_search", placeholder="An issuer name or an ISIN",
                                       help="Part of an issuer name or of an ISIN.")
@@ -144,5 +144,5 @@ def render_securities_page() -> None:
             else "Download the securities master (CSV)",
             usage.file("securities as CSV", lambda: exp.to_csv(index=False)), "nivesa_securities.csv", "text/csv", key="securities-csv",
             on_click="ignore",
-            help="The rows the filters select, every column at full precision; coupon in percent."),
+            help="What the filters above select, with the coupon in percent."),
     )

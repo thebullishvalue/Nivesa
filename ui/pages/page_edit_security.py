@@ -77,13 +77,14 @@ def render_edit_security_page():
         n1, n2 = st.columns(2, gap="small")
         with n1:
             others = int((secs[secs['bond_id'] != bid]['issuer'] == sec['issuer']).sum())
-            issuer = st.text_input("Issuer", value=sec['issuer'])
+            issuer = st.text_input("Issuer", value=sec['issuer'],
+                                   help="Spelled as on the issuer's other bonds: two spellings count as two issuers in every limit.")
         with n2:
             cpn = st.number_input("Coupon (%)", 0.0, 100.0, step=0.01, format="%.2f", value=sec['coupon_rate'] * 100)
         # 4.3.0: on a line of its own; inside the first column it had pushed every field beside it out of line
         every = others > 0 and st.checkbox(
             f"If renamed, rename its {others} other bond{'s' if others != 1 else ''} too", key=f"rename_all-{bid}",
-            help="Leave unticked when only this bond has the wrong issuer. Limits count each spelling apart.")
+            help="Leave it empty if only this bond has the wrong issuer. Two spellings count as two issuers in every limit.")
 
         c1, c2 = st.columns(2, gap="small")
         with c1:
@@ -96,8 +97,8 @@ def render_edit_security_page():
             stepped = not db_query("SELECT 1 FROM transactions WHERE bond_id=? AND transaction_type='Principal_Repayment' "
                                    "LIMIT 1", (bid,)).empty or bool(face_steps().get(bid))
             fv = st.number_input("Face Value", min_value=0.0, step=100.0, value=sec['face_value'], disabled=stepped,
-                                 help=("Set by the principal repaid on this bond — to change it, edit or delete "
-                                       "the repayments under Edit Transaction, or the repayment schedule.") if stepped
+                                 help=("It follows the principal repaid on this bond. To change it, correct the repayments under Records · Edit "
+                                       "Transaction, or the repayment schedule below.") if stepped
                                  else ("Face value per bond today." + (
                                      f" {plural(txn_count, 'transaction')} use{'s' if txn_count == 1 else ''} it: a change applies to every figure "
                                      "worked out from the ledger, past ones included." if txn_count > 0 else "")))
@@ -119,12 +120,15 @@ def render_edit_security_page():
             listing = st.selectbox(
                 "Listing", listing_opts,
                 index=_safe_index(listing_opts, meta['listing'] if meta is not None else None),
+                help="Where the bond is listed. The Tax Report uses it: a listed bond is long-term after 12 months, and a gain on an unlisted one is taxed as income.",
             )
             meta_idate = pd.to_datetime(meta['issue_date']).date() if meta is not None and pd.notna(meta['issue_date']) else None
-            idate = st.date_input("Issue Date", format="DD/MM/YYYY", value=meta_idate)
+            idate = st.date_input("Issue Date", format="DD/MM/YYYY", value=meta_idate,
+                                  help="The day the bond was issued: interest starts then, and no purchase can be dated before it.")
             dc = st.selectbox(
                 "Day Count", DAY_COUNT_CONVENTIONS,
                 index=_safe_index(DAY_COUNT_CONVENTIONS, meta['day_count'] if meta is not None else None),
+                help="How the days between two coupons are counted. The term sheet names it; listed NCDs in India use Actual/Actual.",
             )
 
         notes = st.text_area("Notes", value=meta['notes'] if meta is not None else '')
@@ -231,7 +235,7 @@ def _render_risk_tags(bid: str, sec) -> None:
     with form_panel("group", f"Issuer group · every bond of {sec['issuer']}"), st.form(f"risk_tags-{bid}"):
         group = st.text_input("Issuer Group", value=groups.get(sec['issuer'], ""),
                               placeholder="e.g. Embassy",
-                              help="Issuers with the same group are counted together for concentration. "
+                              help="Issuers given the same group are counted together for concentration. "
                                    "Applies to every bond of this issuer." +
                               (f" Groups so far: {', '.join(known)}." if known else ""))
         with form_foot("group"):

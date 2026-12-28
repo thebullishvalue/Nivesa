@@ -30,17 +30,13 @@ from ui.palette import UI_CHART_HEIGHT_MEDIUM
 from ui.theme import chart_color, chart_layout, chart_rgba, stack_totals, style_axes
 
 TOOLTIPS = {
-    "cost": "What the book cost: every live position's running average-cost basis, net of principal "
-            "already returned. Face value is what the issuers owe back at maturity.",
-    "yield": "Yield to cost, weighted by cost basis: each position's money-weighted yield on its actual "
-             "cashflows, nominal at its own coupon frequency (comparable to the coupon). Positions whose "
-             "yield cannot be solved (matured, nothing left to receive) are left out of the average.",
-    "income": "Coupon the book earns in a year at today's outstanding face (face × coupon rate), and the "
-              "monthly equivalent.",
-    "duration": "Macaulay duration of the remaining projected cashflows (amortization included), weighted "
-                "by cost basis over positions with a solvable yield; modified duration beside it.",
-    "positions": "Live positions — one per security per account — and how many issuers and accounts hold "
-                 "them.",
+    "cost": "What the bonds held cost, less the principal already paid back. Face value is what the issuers still owe.",
+    "yield": "What the money put in earns a year, worked out from every payment made and still to come, weighted by cost and "
+             "stated like a coupon. A position with nothing left to receive is left out.",
+    "income": "A year of coupons on the face owed today, and a twelfth of it. It falls as principal is paid back.",
+    "duration": "How long, on average, the money still to come takes to arrive, each payment counted at its value today, weighted by "
+                "cost. Modified, beside it: about how many percent the book's value falls if yields rise by one point.",
+    "positions": "One bond held in one account is one position. Beside it, how many issuers and accounts they are in.",
 }
 
 
@@ -54,7 +50,7 @@ def overview_kpis(totals: dict) -> list[dict]:
          "tooltip": TOOLTIPS["cost"]},
         {"label": "Yield to Cost (WA)", "value": fmt_pct(wytc) if wytc > 0 else "—",
          "subtext": f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])}" if wytc > 0
-         else f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])} · no solvable yield",
+         else f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])} · no yield to work out",
          "color_class": "accent", "tooltip": TOOLTIPS["yield"]},
         {"label": "Annual Coupon Income", "value": fmt_inr_short(totals['Total Annual Coupon']),
          "subtext": f"Monthly ~{fmt_inr_short(totals['Total Annual Coupon'] / 12)}", "color_class": "success",
@@ -149,7 +145,7 @@ def render_overview_page() -> None:
             col_labels={c: h for c, h, _f in _ALLOC_COLS},
             col_format={c: f for c, _h, f in _ALLOC_COLS if f is not None},
             footer="Weights are of positive-cost-basis capital; yields are cost-weighted, yield to cost over "
-                   "positions with a solvable yield.",
+                   "positions whose yield can be worked out.",
         )
 
     pv = allocation_by_bucket(df)
