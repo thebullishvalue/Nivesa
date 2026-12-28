@@ -23,7 +23,7 @@ from core.formatting import fmt_inr
 from core.schedule import check, replace_schedule
 from core.statements import parse_statement, reconcile, statement_schedules, statement_owner
 from ui import usage
-from ui.components import render_kpi_strip, render_note, render_section_header, render_table_panel
+from ui.components import render_empty_state, render_kpi_strip, render_note, render_section_header, render_table_panel
 from ui.notices import form_error, form_warning, set_notification
 from ui.pages._analytics import plural
 from ui.pages._forms import form_foot, form_panel
@@ -53,7 +53,8 @@ def render_import_page() -> None:
         "Upload a platform's cashflow statement for one account. Every payment in it is checked against the "
         "book — coupons against the projection, repayments against the ledger, future repayments against "
         "each bond's schedule — and nothing changes until you apply it.", icon="download", accent="cobalt")
-    with st.container(key="filterbar"):
+    strip = st.container(key="filterbar")
+    with strip:
         c1, c2 = st.columns([1, 3], gap="small")
         with c1:
             acct = st.selectbox("Account", ACCOUNTS, index=None, placeholder="Whose statement?", key="imp_acct",
@@ -62,18 +63,22 @@ def render_import_page() -> None:
             up = st.file_uploader("Statement File", type=["xlsx", "xls", "csv"],
                                   help="The platform's Cashflow View All export, or a GoldenPi cashflow CSV.")
     if acct is None or up is None:
-        render_note("Choose the account and the file. The file is read here and not kept.")
+        with strip:
+            render_note("Choose the account and the file. The file is read here and not kept.")
         return
     try:
         rows = parse_statement(up.getvalue(), up.name)
     except ValueError as e:
-        form_error(f"The statement could not be read: {e}.")
+        with strip:
+            form_error(f"The statement could not be read: {e}.", "Not read")
         return
     if rows.empty:
-        form_error("The statement holds no payment rows.")
+        with strip:
+            form_error("The statement holds no payment rows.", "Not read")
         return
     if (whose := statement_owner(rows, acct)):
-        form_warning(f"The bonds and units in this file fit {whose}, not {acct}. Check the account before applying anything.")
+        with strip:
+            form_warning(f"The bonds and units in this file fit {whose}, not {acct}. Check the account before applying anything.")
     rec = reconcile(rows, acct)
     usage.event("source", "ok", "statement read", once=True, rows=len(rows))
     render_import_preview(rec, acct)
@@ -107,7 +112,7 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
         view = view[view["rank"] <= 1]
     view = view.sort_values(["rank", "date"])
     if view.empty:
-        render_note("Every row matches the book; nothing needs applying.")
+        render_empty_state("Nothing needs you", "Every row matches the book, or is still to come.", eyebrow="Import Statement")
     else:
         render_table_panel(view[[c for c, _h, _f in _COLS]].reset_index(drop=True), "import-preview",
                            context=f"{acct} · {plural(len(view), 'row')}" + ("" if show_all else " needing you"),

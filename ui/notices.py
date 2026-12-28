@@ -93,11 +93,15 @@ def say_here(kind: str, title: str, message: str) -> None:
                 unsafe_allow_html=True)
 
 
-def form_error(message) -> None:
-    """A rejected entry — the 2.8.0 ``st.error`` text, as a danger notice."""
+def form_error(message, title: str = "Not saved") -> None:
+    """A rejected entry — the 2.8.0 ``st.error`` text, as a danger notice. The title is not said twice."""
+    message = str(message)
+    if message.startswith(f"{title} — ") or message.startswith(f"{title}: "):
+        message = message[len(title):].lstrip(" —:")
+        message = message[:1].upper() + message[1:]
     usage.event("save", "refused", "a form", once=True, why="what was entered")       # the reason names the bond or the amount: it is on the page
-    post_notice("danger", "Not saved", message)
-    say_here("danger", "Not saved", message)
+    post_notice("danger", title, message)
+    say_here("danger", title, message)
 
 
 def form_warning(message) -> None:

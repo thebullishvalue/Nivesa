@@ -26,7 +26,6 @@ from core.views import (CONCENTRATION_CAUTION, CONCENTRATION_DANGER, add_weight_
                         concentration_tier, is_empty_book, issuer_concentration, issuer_detail, named_groups,
                         rating_mix, sector_mix, top_issuers, top_share)
 from ui.pages._forms import render_no_positions
-from ui.components import render_note
 from ui.book import load_book
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_table_panel
@@ -230,8 +229,8 @@ def _render_groups(df, acct, scope) -> None:
         icon="layers", accent="amber")
     g = named_groups(df, acct)
     if g.empty:
-        render_note("No group holds more than one issuer in this account. Name an issuer's group under "
-                    "Edit Security → Issuer group.")
+        render_empty_state("No group with more than one issuer", "No two issuers held in this account share a parent.",
+                           eyebrow="Groups")
         return
     render_table_panel(g[[c for c, _h, _f in _GROUP_COLS]], "issuer-groups", label_col="group",
                        context=f"{scope} · {plural(len(g), 'group')} with more than one issuer",

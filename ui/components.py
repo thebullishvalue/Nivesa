@@ -919,7 +919,8 @@ def render_empty_state(
     """
     eyebrow_html = f'<div class="es-eyebrow">{html_mod.escape(eyebrow)}</div>' if eyebrow else ""
     action_html = f'<div class="es-action">{html_mod.escape(action_label)}</div>' if action_label else ""
-    st.markdown(
+    box = st.container(border=True, key=f"emptybox-{re.sub('[^a-z]+', '-', title.lower())}") if go else st
+    box.markdown(
         f'<div class="empty-state">'
         f'{eyebrow_html}'
         f'<div class="es-title">{html_mod.escape(title)}</div>'
@@ -930,8 +931,9 @@ def render_empty_state(
     )
     if go:  # real links to the pages the hint names (3.14.0)
         from ui import nav
-        for url, label in go:
-            nav.link(url, label)
+        with box, st.container(horizontal=True, gap="medium"):      # in the box: under it they were loose on the page
+            for url, label in go:
+                nav.link(url, label)
 
 
 def render_info_box(title: str, content: str, color: str = "cyan") -> None:

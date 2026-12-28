@@ -70,29 +70,29 @@ def render_schedule_editor(bid: str, sec, meta) -> None:
                        "or on the pattern of the repayments recorded."):
             saved = st.form_submit_button("Save payment terms", type="primary")
 
-    if not saved:
-        return
-    try:
-        rows = schedule_rows(fields, face)
-    except ValueError as e:
-        form_error(f"Payment terms not saved: {e}.")
-        st.stop()
-    errors, warnings = sch.check(rows, face=float(sec["face_value"]), issue=issue, maturity=maturity)
-    if errors:
-        form_error("Payment terms not saved — repayment schedule: " + "; ".join(errors) + ".")
-        st.stop()
-    for w in warnings:
-        form_warning(w[0].upper() + w[1:] + ".")
-    try:                # the day and the schedule together, or neither (4.7.2)
-        with closing(_connect()) as conn, conn:
-            sch.set_coupon_day(bid, day, conn)
-            sch.replace_schedule(bid, rows, source=fields["source"] or "entered", conn=conn)
-    except sqlite3.Error as e:
-        form_error(f"Payment terms not saved: {e}")
-        st.stop()
-    what = f"{len(rows)} instalments" if rows else "repays at maturity"
-    set_notification(f"Payment terms saved for **{sec['issuer']}**: {what}.", "success", "payment terms")
-    st.rerun()
+        if not saved:
+            return
+        try:
+            rows = schedule_rows(fields, face)
+        except ValueError as e:
+            form_error(f"Not saved: {e}.")
+            st.stop()
+        errors, warnings = sch.check(rows, face=float(sec["face_value"]), issue=issue, maturity=maturity)
+        if errors:
+            form_error("Not saved — repayment schedule: " + "; ".join(errors) + ".")
+            st.stop()
+        for w in warnings:
+            form_warning(w[0].upper() + w[1:] + ".")
+        try:                # the day and the schedule together, or neither (4.7.2)
+            with closing(_connect()) as conn, conn:
+                sch.set_coupon_day(bid, day, conn)
+                sch.replace_schedule(bid, rows, source=fields["source"] or "entered", conn=conn)
+        except sqlite3.Error as e:
+            form_error(f"Not saved: {e}")
+            st.stop()
+        what = f"{len(rows)} instalments" if rows else "repays at maturity"
+        set_notification(f"Payment terms saved for **{sec['issuer']}**: {what}.", "success", "payment terms")
+        st.rerun()
 
 
 #: "Interest paid on": the maturity date's day (stored as none), a day of the month, or the month's last day.

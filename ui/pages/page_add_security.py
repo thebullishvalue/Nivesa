@@ -18,7 +18,7 @@ from datetime import date
 import streamlit as st
 
 from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, logger
-from ui.pages._forms import form_foot, form_panel, rating_status_field
+from ui.pages._forms import done_strip, form_foot, form_panel, rating_status_field
 from core import schedule as sch
 from core.db import _connect, db_query
 from core.extras import set_rating_status
@@ -35,10 +35,8 @@ def render_add_security_page():
 
     dflt = _book_defaults()
     if (just := st.session_state.pop("add_just", None)):
-        from ui import nav
-        from ui.components import render_note
-        render_note(f"{just[0]} ({just[1]}) is in the securities master. The form is clear for the next bond.")
-        nav.link("record-transaction", f"Record the purchase of {just[0]}")
+        done_strip(f"{just[0]} ({just[1]}) is in the securities master. The form is clear for the next bond.",
+                   ("record-transaction", f"Record the purchase of {just[0]}"))
     _fill_from_isin()
     with form_panel("add-sec", "New security · check each term against the term sheet"), st.form("add_sec"):
         c1, c2 = st.columns(2, gap="small")
@@ -160,7 +158,8 @@ def _fill_from_isin() -> None:
     into the form below for checking. Nothing is saved until Add security."""
     from core import intel
     from core.validate import isin_problem, normalise_isin
-    with st.container(key="filterbar"):
+    strip = st.container(key="filterbar")
+    with strip:
         a, b = st.columns([3, 1], gap="small", vertical_alignment="bottom")
         with a:
             look = st.text_input("Fill from ISIN", key="add_lookup", placeholder="INE…",
@@ -172,21 +171,25 @@ def _fill_from_isin() -> None:
     filled = st.session_state.get("add_filled")
     if filled and not go:
         from ui.components import render_note
-        render_note(f"Filled from {filled[0]} for {filled[1]}: {', '.join(filled[2])}. Check each against the term "
-                    "sheet before adding; a field not listed is yours to enter.")
+        with strip:
+            render_note(f"Filled from {filled[0]} for {filled[1]}: {', '.join(filled[2])}. Check each against the term "
+                        "sheet before adding; a field not listed is yours to enter.")
         if len(filled) > 3 and filled[3]:
             from ui.notices import form_warning
-            form_warning("Sources disagree — " + "; ".join(filled[3]) + ". Use the term sheet's date.")
+            with strip:
+                form_warning("Sources disagree — " + "; ".join(filled[3]) + ". Use the term sheet's date.")
     if not go:
         return
     isin = normalise_isin(look or "")
     if (bad := isin_problem(isin)) is not None:
-        form_error(f"ISIN **{isin}** is not valid: {bad}.")
+        with strip:
+            form_error(f"ISIN **{isin}** is not valid: {bad}.", "Not filled")
         return
     got = intel.lookup_isin(isin)
     if not got:
         st.session_state.pop("add_filled", None)
-        form_error(f"SMEST has no page for **{isin}** (or could not be reached); enter its terms by hand.")
+        with strip:
+            form_error(f"SMEST has no page for **{isin}** (or could not be reached); enter its terms by hand.", "Not filled")
         return
     for k in _FILLED:
         st.session_state.pop(k, None)

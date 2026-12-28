@@ -21,7 +21,7 @@ from core.formatting import fmt_inr
 from core.tax import TDS_RATE, fy_bounds, fy_choices, fy_label, fy_start
 from ui import usage
 from ui.book import load_book, tax_year
-from ui.components import render_kpi_strip, render_note, render_section_header, render_sub_header, render_table_panel
+from ui.components import render_empty_state, render_kpi_strip, render_section_header, render_sub_header, render_table_panel
 from ui.pages._analytics import plural, remember, remembered
 
 _ACCT_COLS = (
@@ -142,7 +142,7 @@ def render_tax_page() -> None:
                                    "repayments beyond cost; and the cost left on a bond repaid in full."},
     ], max_cols=4, key="tax-kpis")
     if by.empty:
-        render_note(f"Nothing in {label}.")
+        render_empty_state(f"Nothing in {label}", "No interest, purchase or gain falls in the year.", eyebrow="Tax")
         return
     # 4.3.0: on the strip that chooses the year and the account, as the file holds that choice's every table
     stem = label.replace(' ', '_') + ("" if acct == "All" else f"_{acct}")
@@ -162,12 +162,12 @@ def render_tax_page() -> None:
     render_sub_header("Accrued interest paid on purchases")
     acc = parts["accrued"]
     if acc.empty:
-        render_note(f"No purchase in {label}.")
+        render_empty_state("No purchases", f"Nothing was bought in {label}.")
     else:
         _table(acc, _ACC_COLS, "tax-accrued", f"{label}{who} · {plural(len(acc), 'purchase')}", "issuer")
     render_sub_header("Realized gains")
     if gains.empty:
-        render_note(f"No sale or redemption realized a gain or loss in {label}.")
+        render_empty_state("No realized gains", f"No sale or redemption realized a gain or loss in {label}.")
     else:
         _table(gains, _GAIN_COLS, "tax-gains", f"{label}{who} · {plural(len(gains), 'event')}", "issuer",
                sign_color_cols={"gain"})

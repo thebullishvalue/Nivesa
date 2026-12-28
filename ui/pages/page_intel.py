@@ -30,7 +30,7 @@ from core.extras import rating_overrides, set_rating_override, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price
 from ui.book import load_book
 from ui.pages._forms import form_foot, form_panel, render_no_positions
-from ui.components import esc, render_kpi_strip, render_note, render_section_header
+from ui.components import esc, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_sub_header
 from ui.components import render_table_panel
 from ui.notices import form_error, set_notification
@@ -114,7 +114,7 @@ def render_watch_page() -> None:
            f"negative outlook or rating watch, an agency's withdrawal, a held issuer failing the policy's issuer "
            f"checks, a call or put within {intel.OPTION_NOTICE_DAYS} days.")
     if w.empty:
-        render_note("No bond meets any watch reason. " + why)
+        render_empty_state("Nothing to watch", "No bond held meets a watch reason. " + esc(why), eyebrow="Watch List")
     else:
         render_table_panel(w[[c for c, _h, _f in _WATCH_COLS]], "watch-list", label_col="issuer",
                            context=f"WATCH LIST · {plural(len(w), 'bond')} · heaviest first",
@@ -278,8 +278,7 @@ def render_terms_page() -> None:
          "subtext": "checked every run; imported when new", "color_class": "neutral"},
     ], key="terms-kpis")
     if chk.empty:
-        render_note("Every live security agrees with NSDL's record and SMEST's interest dates.")
-        return
+        return          # the heading has said that every one agrees
     render_section_header("Differences", "Coupon, maturity, interest frequency and the defaulted flag against NSDL; "
                           "the day interest is paid against SMEST's next interest date.", icon="list", accent="amber")
     render_table_panel(chk.assign(file=[_d(x) for x in chk["file"]]), "terms-check", label_col="issuer",

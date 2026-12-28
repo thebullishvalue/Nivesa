@@ -28,7 +28,7 @@ import streamlit as st
 from core.coupons import (GRACE_DAYS, after_tds, confirm_coupons, coupon_status, credit_date_error, gross_interest,
                           mark_missing, set_tracking_from, tracking_from, unconfirm, unmark_missing, unmatched_receipts)
 from core.formatting import fmt_inr
-from ui.components import (render_empty_state, render_kpi_strip, render_note, render_section_header,
+from ui.components import (esc, render_empty_state, render_kpi_strip, render_section_header,
                            render_sub_header, render_table_panel)
 from ui.notices import form_error, say_here, set_notification
 from ui.pages._forms import form_foot, form_panel
@@ -291,7 +291,8 @@ def render_coupons_page() -> None:
                           + "To note another amount or the day the money came, tick that coupon alone.",
                           icon="activity", accent="amber")
     if open_.empty:
-        render_note(f"Every coupon that fell due is confirmed.{_next_coupon(acct, since)}")
+        render_empty_state("Nothing to confirm", esc(f"Every coupon that fell due is confirmed.{_next_coupon(acct, since)}"),
+                           eyebrow="Coupons")
     else:
         _tick_list(open_, who)
     _received(done, unmatched_receipts(flt=acct), who)

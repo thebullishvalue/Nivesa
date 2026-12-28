@@ -23,11 +23,10 @@ from core.formatting import fmt_inr
 from ui.components import render_note, render_section_header
 from ui.notices import form_error, form_warning, set_notification
 from core.extras import save_trade_detail
-from ui.pages._forms import deal_problem, form_foot, form_panel, readout, render_deal_fields, render_no_securities, render_terms, security_terms
+from ui.pages._forms import deal_problem, done_strip, form_foot, form_panel, readout, render_deal_fields, render_no_securities, render_terms, security_terms
 from core.schedule import (apply_face_steps, expected_principal, pending_instalments, restore_face_steps,
                            same_account_repayments, unheld_instalments, units_on)
 from core.views import retired_securities
-from ui import nav
 from ui.pages._analytics import _ACCOUNT
 from ui.pages._schedule import render_due_repayments
 
@@ -37,12 +36,7 @@ def render_record_transaction_page():
     render_section_header("Record Transaction", "Record a buy, sell or principal repayment against a security in the master. Every entry is checked against the bond's dates, the units held and the running balance of every account before it is saved.", icon="zap", accent="emerald")
 
     if (done := st.session_state.pop("rec_done", None)):
-        render_note(done)
-        c1, c2, _c = st.columns([1, 1, 3])
-        with c1:
-            nav.link("positions", "See it in Positions")
-        with c2:
-            nav.link("ledger", "See it in the Ledger")
+        done_strip(done, ("positions", "See it in Positions"), ("ledger", "See it in the Ledger"))
 
     secs = db_query("SELECT bond_id, issuer, isin FROM securities")
     if secs.empty:
@@ -89,11 +83,9 @@ def render_record_transaction_page():
     )
     if not sec_info.empty:
         si = sec_info.iloc[0]
-        render_terms(security_terms(si))
         from core.intel import market_note
         isin = secs.loc[secs["bond_id"] == bid, "isin"].iloc[0]
-        if (note := market_note(isin, float(si["face_value"] or 0))):
-            render_note(note)
+        render_terms(security_terms(si), market_note(isin, float(si["face_value"] or 0)) or "")
 
     with form_panel("record", f"New entry · {sel}"):
         # Account and date outside the form so changes trigger immediate rerun

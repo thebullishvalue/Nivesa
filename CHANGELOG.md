@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.13.1] — 2026-12-28
+### Fixed
+- **No line is loose on any page.** A list with nothing in it (Tax, Watch List, Issuers, Issuer Health, Maturity, Coupons, Import
+  Statement) says so in a box, as an empty page does, and an empty page's links stand in its box. What was just saved on Record Transaction and Add
+  Security stands in one box with its links. SMEST's price for a chosen bond is in the box of its terms.
+- **A refusal stands in the box it is about**: Policy Numbers, Payment terms, Pick, Fill from ISIN and Import Statement said it under the box.
+- **Page links can be read in the Paper appearance**: "Add Security", "See it in Positions" and the others were pale grey on white, and in
+  Streamlit's own font.
+- A refusal no longer says "Not saved" twice, and a lookup, a file or a pick that failed says "Not filled", "Not read" or "Not picked".
+- Terms Check no longer says twice that every bond agrees.
+
 ## [4.13.0] — 2026-12-28
 ### Added
 - **Refresh offers**, on Pick and Candidates, beside the time SMEST was last read. It reads what is on sale now, with prices,

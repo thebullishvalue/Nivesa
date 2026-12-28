@@ -28,7 +28,7 @@ from core.views import (cashflow_totals, is_empty_book, matured_mask, maturity_l
 from ui.book import coming_cashflows, load_book
 from ui.pages._forms import render_no_positions
 from ui.components import render_chart_panel, render_empty_state, render_kpi_strip, render_section_header
-from ui.components import render_note, render_table_panel
+from ui.components import render_table_panel
 from ui.pages._analytics import account_filter, plural, scope_of
 from ui.palette import UI_CHART_HEIGHT_LARGE
 from ui.theme import chart_color, chart_layout, stack_totals, style_axes
@@ -218,7 +218,8 @@ def _render_redeploy(df, scope, acct) -> None:
         "together — and how much of it is principal: the money to put back to work.", icon="trending-up",
         accent="emerald")
     if plan.empty:
-        render_note(f"Nothing comes back in the next {REDEPLOY_MONTHS} months.")
+        render_empty_state("Nothing comes back", f"No principal or coupon is due in the next {REDEPLOY_MONTHS} months.",
+                           eyebrow="Cash Coming Back")
         return
     tot = plan.pivot_table(index="mo", columns="account", values="total", aggfunc="sum", fill_value=0.0)
     tot["Principal"] = plan.groupby("mo")["principal"].sum()

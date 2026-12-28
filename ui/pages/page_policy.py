@@ -23,7 +23,7 @@ from core.extras import set_setting, setting
 from core.formatting import fmt_inr, fmt_inr_short, fmt_points, fmt_price, fmt_years
 from ui.book import candidates, cash_waiting
 from ui.pages._forms import form_foot, form_panel, render_no_positions
-from ui.components import esc, render_kpi_strip, render_note, render_section_header
+from ui.components import esc, render_empty_state, render_kpi_strip, render_note, render_section_header
 from ui.components import render_sub_header, render_table_panel
 from ui.notices import form_error, post_notice, say_here, set_notification
 from ui.pages._analytics import plural
@@ -267,40 +267,40 @@ def _settings(p: dict) -> None:
         with form_foot("policy"):
             go = st.form_submit_button("Save", type="primary")
             reset = st.form_submit_button("Back to POLICY.md")
-    if reset and custom and not sure:                 # 4.2.0: one click had dropped every change
-        form_error("Tick the box above the buttons first, then press Back to POLICY.md.")
-        st.stop()
-    if reset:
-        set_setting("policy", None)
-        for _s, items in _NUMBERS:
-            for k, *_ in items:
-                st.session_state.pop(f"pol-{k}", None)
-        st.session_state.pop("policy-settings-text", None)
-        set_notification("Policy numbers back to POLICY.md.", "success", "policy numbers reset")
-        st.rerun()
-    if go:
-        try:
-            changes = json.loads(st.session_state.get("policy-settings-text") or "{}") or {}
-        except ValueError as e:
-            form_error(f"Not saved — the tables are not JSON: {e}")
+        if reset and custom and not sure:                 # 4.2.0: one click had dropped every change
+            form_error("Tick the box above the buttons first, then press Back to POLICY.md.")
             st.stop()
-        if not isinstance(changes, dict):
-            form_error("Not saved — the tables must be an object of name: value.")
-            st.stop()
-        for _s, items in _NUMBERS:
-            for k, *_ in items:
-                v = st.session_state.get(f"pol-{k}")
-                dv = policy.DEFAULTS[k]
-                v = int(round(v)) if isinstance(dv, int) else float(v)
-                if v != dv:
-                    changes[k] = v
-        err = save_policy_numbers(json.dumps(changes) if changes else "")
-        if err:
-            form_error(f"Not saved — {err}")
-            st.stop()
-        set_notification(f"Policy numbers saved: {len(changes)} differ from POLICY.md." if changes
-                         else "Policy numbers saved: all as POLICY.md.", "success", "policy numbers")
-        st.rerun()
+        if reset:
+            set_setting("policy", None)
+            for _s, items in _NUMBERS:
+                for k, *_ in items:
+                    st.session_state.pop(f"pol-{k}", None)
+            st.session_state.pop("policy-settings-text", None)
+            set_notification("Policy numbers back to POLICY.md.", "success", "policy numbers reset")
+            st.rerun()
+        if go:
+            try:
+                changes = json.loads(st.session_state.get("policy-settings-text") or "{}") or {}
+            except ValueError as e:
+                form_error(f"Not saved — the tables are not JSON: {e}")
+                st.stop()
+            if not isinstance(changes, dict):
+                form_error("Not saved — the tables must be an object of name: value.")
+                st.stop()
+            for _s, items in _NUMBERS:
+                for k, *_ in items:
+                    v = st.session_state.get(f"pol-{k}")
+                    dv = policy.DEFAULTS[k]
+                    v = int(round(v)) if isinstance(dv, int) else float(v)
+                    if v != dv:
+                        changes[k] = v
+            err = save_policy_numbers(json.dumps(changes) if changes else "")
+            if err:
+                form_error(f"Not saved — {err}")
+                st.stop()
+            set_notification(f"Policy numbers saved: {len(changes)} differ from POLICY.md." if changes
+                             else "Policy numbers saved: all as POLICY.md.", "success", "policy numbers")
+            st.rerun()
 
 
 def save_policy_numbers(text: str) -> "str | None":
@@ -338,7 +338,7 @@ def render_health_page() -> None:
     h = intel.issuer_health(df, p)
     if h.empty:
         render_section_header(title, icon="activity", accent="emerald")
-        render_note("No held issuer has a report on SMEST yet.")
+        render_empty_state("No reports yet", "No held issuer has a report on SMEST yet.", eyebrow="Issuer Health")
         return
     bad = h[h["checks"] == "Fail"]
     nrep = int((h["checks"] != "No report").sum())
@@ -536,6 +536,8 @@ def render_pick_page() -> None:
                                      "account out.")
         with form_foot("pick", "Several accounts are picked together, and never take the same stock twice."):
             go = st.form_submit_button("Pick", type="primary")
+        if go and not any(st.session_state.get(f"pick-amt-{a}") for a in accounts):
+            form_error("Give an amount for at least one account.", "Not picked")
     with strip:
         _offers_strip(market, offered, "pick")
     asks = [(a, float(st.session_state.get(f"pick-amt-{a}") or 0) * LAKH) for a in accounts]
@@ -545,7 +547,6 @@ def render_pick_page() -> None:
     key = (tuple(asks), json.dumps(policy.saved_params(), sort_keys=True), json.dumps(groups, sort_keys=True))
     if go:
         if not asks:
-            form_error("Give an amount for at least one account.")
             st.stop()
         m, cands = candidates()
         with st.spinner("Testing every set…"):

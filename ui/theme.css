@@ -2874,6 +2874,16 @@
     margin-bottom: var(--s3) !important;
 }
 
+/* 4.13.1: what was just saved, with its links; an empty page with its links; the market's line under a bond's terms. */
+[class*="st-key-filterbar-done"] [data-testid="stHorizontalBlock"] { align-items: center !important; }
+[data-testid="stMain"] [class*="st-key-filterbar-done"] [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] .control-hint) { margin-top: 0 !important; }
+[class*="st-key-emptybox-"] { background: var(--surface-1) !important; border: 1px solid var(--line) !important; border-radius: var(--r-lg) !important; padding: var(--s6) var(--s5) var(--s4) !important; margin: var(--s3) 0; }
+[class*="st-key-emptybox-"] .empty-state { border: none; background: none; box-shadow: none; padding: 0; margin: 0; }
+/* A page link's words took Streamlit's own colour, Slate's pale ink, and could not be read on Paper. */
+[data-testid="stMain"] [data-testid="stPageLink"] a :is(p, [data-testid="stIconMaterial"]) { color: var(--accent-ink) !important; }
+[data-testid="stMain"] [data-testid="stPageLink"] a p { font-family: var(--sans) !important; font-size: var(--fs-sm) !important; font-weight: 600; }
+.terms-strip .t-note { flex-basis: 100%; line-height: 1.6; }
+
 /* The offers' strip (4.13.0): its words level with its button, its facts a line each. */
 [data-testid="stMain"] [class*="st-key-filterbar-offers"] .control-hint + .control-hint { margin-top: var(--s1) !important; }
 [class*="st-key-filterbar-offers"] [data-testid="stHorizontalBlock"] { align-items: center !important; }

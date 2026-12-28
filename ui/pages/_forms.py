@@ -12,7 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from core.bonds import calc_days_to_maturity
-from core.formatting import fmt_inr, fmt_pct
+from core.formatting import fmt_inr, fmt_pct, nice_dates
 from contextlib import contextmanager
 
 from ui.components import esc, panel, panel_foot, render_empty_state, render_sub_header
@@ -46,10 +46,24 @@ def readout(label: str, value: str) -> None:
                 unsafe_allow_html=True)
 
 
-def render_terms(items: "list[tuple[str, str]]") -> None:
+def done_strip(said: str, *links: "tuple[str, str]") -> None:
+    """What was just saved, with the pages it can be seen on or carried on from: one box, words left and links right."""
+    from ui import nav
+    from ui.components import render_note
+    with st.container(key="filterbar-done"):
+        with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center", gap="small"):
+            render_note(said)
+            with st.container(horizontal=True, gap="medium", width="content"):
+                for url, label in links:
+                    nav.link(url, label)
+
+
+def render_terms(items: "list[tuple[str, str]]", note: str = "") -> None:
     """One k/v strip of a security's terms (or a position's holdings) — escaped, mono, tabular."""
     body = "".join(f'<span class="t-item"><span class="k">{esc(k)}</span><span class="v">{esc(v)}</span></span>'
                    for k, v in items if v not in (None, ""))
+    if note:        # what else to know of the bond, a line of the same box
+        body += f'<span class="t-note">{esc(nice_dates(note))}</span>'
     if body:
         st.markdown(f'<div class="terms-strip">{body}</div>', unsafe_allow_html=True)
 
