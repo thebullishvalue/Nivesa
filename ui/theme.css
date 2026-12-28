@@ -3302,6 +3302,45 @@ html body [class*="st-key-tickfoot-"] [data-testid^="stBaseButton"]:disabled { b
 @media (max-width: 579.98px) { [data-testid="stColumn"]:nth-last-child(even) .metric-card .metric-tooltip-text { left: 0; right: auto; } }
 @media (min-width: 580px) and (max-width: 760px) { [data-testid="stColumn"]:nth-child(3n+1) .metric-card .metric-tooltip-text { left: 0; right: auto; } }
 
+/* Streamlit's icons are a FONT now, not an SVG, so the chevron rules that
+   coloured `svg` never reached them: the » that opens a collapsed rail (the
+   only way to the navigation on a phone or tablet) and a help mark's ⓘ were
+   the native near-white — invisible on Paper. */
+[data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"],
+[data-testid="stSidebarCollapseButton"] [data-testid="stIconMaterial"],
+[data-testid="stSidebarHeader"] [data-testid="stIconMaterial"] { color: var(--ink-tertiary) !important; }
+[data-testid="stExpandSidebarButton"]:hover [data-testid="stIconMaterial"],
+[data-testid="stSidebarCollapseButton"]:hover [data-testid="stIconMaterial"] { color: var(--ink) !important; }
+[data-testid="stTooltipIcon"] [data-testid="stIconMaterial"],
+[data-testid="stTooltipHoverTarget"] [data-testid="stIconMaterial"] { color: var(--ink-quaternary) !important; }
+
+/* A widget's label outside the app's styled strips kept the native near-white
+   (a filter row's "Tier", "State", "Min coverage %" on Paper). The fallback;
+   every styled label keeps its own, more specific rule. */
+[data-testid="stMain"] [data-testid="stWidgetLabel"] p { color: var(--ink-secondary); }
+
+/* A select's value in the 200px tablet rail was cut with an ellipsis
+   ("Benchmark Inde…"). It wraps; the box grows to hold it. */
+[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] > div { height: auto !important; }
+[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] > div > div:first-child,
+[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] > div > div:first-child > div {
+    white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
+}
+
+/* Dense category charts on a phone or tablet: one name per bar is more names
+   than the axis has room for, and they ran into each other. Every other name
+   is shown; the bar's tap readout names every one. */
+@media (max-width: 1100px) { .st-key-chart-gain-waterfall g.xtick:nth-of-type(even) > text { display: none; } }
+@media (max-width: 640px) {
+    .st-key-chart-risk-alloc g.xtick:nth-of-type(even) > text,
+    .st-key-chart-risk-contrib g.xtick:nth-of-type(even) > text,
+    .st-key-chart-cluster-corr g.xtick:nth-of-type(even) > text { display: none; }
+    /* Value labels on the half-width contribution bars, and the screener map's
+       point names, are wider than a phone gives them: tap readout instead. */
+    .st-key-chart-contribution text.bartext { display: none; }
+    .st-key-chart-sd-grid-map g.textpoint { display: none; }
+}
+
 /* A panel's header is markdown, and Streamlit's -16px bottom margin on every
    markdown block pulled the panel's opening copy up under the header's rule:
    the first line sat 2px below the line (measured), where Arthagati's

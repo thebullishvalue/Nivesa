@@ -79,3 +79,13 @@ def test_the_window_says_what_it_changes_on_its_page(book, apptest, page, says):
     helps = [w.help for w in at.get("button_group") if (w.key or "").startswith("tf_")] or \
             [w.proto.help for w in at.get("button_group")]
     assert any((h or "").startswith(says) for h in helps), helps
+
+
+def test_the_menu_button_and_help_marks_keep_their_ink():
+    """Lost once in an edit of the rules beside them, and no test said so: the » that opens the menu on a phone was near-white on Paper."""
+    css = (REPO / "ui/theme.css").read_text(encoding="utf-8")
+    for rule in ('[data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"]',
+                 '[data-testid="stTooltipIcon"] [data-testid="stIconMaterial"]',
+                 '[data-testid="stMain"] [data-testid="stWidgetLabel"] p { color: var(--ink-secondary); }',
+                 '[data-testid="stColumn"]:nth-last-child(even) .metric-card .metric-tooltip-text'):
+        assert rule in css, rule
