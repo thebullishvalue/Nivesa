@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.13.3] — 2026-12-28
+### Fixed
+- **The log keeps to those who use the app.** Streamlit runs the app by itself every few minutes to see that it works, and
+  each time read as a new visitor. The check is now said once, under the session `self`, and again only when its answer
+  changes.
+
 ## [4.13.2] — 2026-12-28
 ### Fixed
 - **Every refusal says what is wrong in plain words.** "Insufficient units. Available: 5, trying to sell: 10" reads "holds 5 bonds of this issue,
