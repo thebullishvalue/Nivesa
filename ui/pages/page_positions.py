@@ -89,7 +89,7 @@ def positions_kpis(totals: dict, received: "float | None" = None) -> list[dict]:
 
 def _answer(df, totals) -> str:
     wytc = totals['Weighted YTC']
-    earns = f"yielding {fmt_pct(wytc)} to cost" if wytc > 0 else "with no solvable yield to cost"
+    earns = f"yielding {fmt_pct(wytc)} to cost" if wytc > 0 else "with no yield to cost to work out"
     top = positions_table(df).iloc[0]
     return (f"{plural(int(totals['Num Positions']), 'live position')} across {plural(totals['Num Accounts'], 'account')} and "
             f"{plural(totals['Num Issuers'], 'issuer')}: {fmt_inr_short(totals['Total Cost Basis'])} at cost against "

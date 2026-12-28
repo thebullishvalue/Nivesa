@@ -21,8 +21,8 @@ import streamlit as st
 from core import schedule as sch
 from core.db import _connect
 from core.formatting import fmt_inr
-from ui.components import render_section_header, render_table_panel
-from ui.notices import form_error, form_warning, set_notification
+from ui.components import plural, render_section_header, render_table_panel
+from ui.notices import database_said, form_error, form_warning, set_notification
 from ui.pages._forms import form_foot, form_panel
 from ui.pages._ticks import tick_table, tick_total
 
@@ -49,7 +49,7 @@ def render_schedule_editor(bid: str, sec, meta) -> None:
         })
         total = float(cur["principal_per_unit"].sum())
         render_table_panel(
-            view, "schedule", context=f"REDEMPTION SCHEDULE · {len(view)} instalments · {fmt_inr(total)} of {fmt_inr(face)} "
+            view, "schedule", context=f"REDEMPTION SCHEDULE · {plural(len(view), 'instalment')} · {fmt_inr(total)} of {fmt_inr(face)} "
                                       f"per bond · {cur['source'].iloc[0] or 'entered'}",
             max_height=360, label_col="due",
             col_labels={"due": "Due", "per_bond": "Per bond", "share": "Of face", "status": "Status"},
@@ -75,11 +75,11 @@ def render_schedule_editor(bid: str, sec, meta) -> None:
         try:
             rows = schedule_rows(fields, face)
         except ValueError as e:
-            form_error(f"Not saved: {e}.")
+            form_error(f"The instalments: {e}.")
             st.stop()
         errors, warnings = sch.check(rows, face=float(sec["face_value"]), issue=issue, maturity=maturity)
         if errors:
-            form_error("Not saved — repayment schedule: " + "; ".join(errors) + ".")
+            form_error("The repayment schedule: " + "; ".join(errors) + ".")
             st.stop()
         for w in warnings:
             form_warning(w[0].upper() + w[1:] + ".")
@@ -88,9 +88,9 @@ def render_schedule_editor(bid: str, sec, meta) -> None:
                 sch.set_coupon_day(bid, day, conn)
                 sch.replace_schedule(bid, rows, source=fields["source"] or "entered", conn=conn)
         except sqlite3.Error as e:
-            form_error(f"Not saved: {e}")
+            form_error(database_said(e))
             st.stop()
-        what = f"{len(rows)} instalments" if rows else "repays at maturity"
+        what = plural(len(rows), "instalment") if rows else "repays at maturity"
         set_notification(f"Payment terms saved for **{sec['issuer']}**: {what}.", "success", "payment terms")
         st.rerun()
 
@@ -141,7 +141,7 @@ def schedule_rows(fields: dict, face_at_issue: float) -> "list[tuple]":
     lines as typed (empty: no schedule). Raises ValueError with what to fix."""
     if fields["quick"]:
         if fields["first"] is None:
-            raise ValueError("pick the date of the first instalment to fill equal instalments")
+            raise ValueError("choose the date of the first one to fill equal instalments")
         return sch.equal_instalments(fields["first"], _EVERY[fields["every"]], fields["count"], face_at_issue)
     return sch.parse_lines(fields["text"])
 
@@ -177,7 +177,7 @@ def render_due_repayments() -> bool:
                 st.session_state["due_n"] = n + 1
                 set_notification(f"Scheduled repayments: {msg}.", "success", "scheduled repayments recorded")
                 st.rerun()
-            form_error(f"Not recorded: {msg}.")
+            form_error(msg, "Not recorded")
 
     tick_table("repayments", rows, turn=n, actions=actions,
                row_key=lambda r: f"due{n}-{r.bond_id}-{r.account}-{r.due_date}",

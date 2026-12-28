@@ -165,7 +165,7 @@ def test_add_security_form_renders_and_rejects_into_the_notice_rail(apptest):
     assert submit
     submit[0].click().run()                    # empty issuer/ISIN: rejected before any write
     md = _assert_clean(at, "add-security rejected")
-    assert 'class="notice danger"' in md and "Issuer and ISIN are required." in md
+    assert 'class="notice danger"' in md and "Enter the issuer and the ISIN." in md
 
 
 def test_empty_book_is_a_cold_start(apptest, monkeypatch, tmp_path):

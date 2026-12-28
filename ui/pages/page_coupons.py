@@ -210,7 +210,7 @@ def _confirm(hit, credit, tds, when) -> None:
             _refuse("Enter the bank credit as well as the TDS.")
         if credit is not None:
             if credit <= 0:
-                _refuse("A credit of nothing is a coupon that did not come: use Did not come.")
+                _refuse("A credit of zero means the coupon did not come. Press Did not come instead.")
             try:
                 amounts[_key(r)] = gross_interest(r.amount, credit, tds)
             except ValueError:
@@ -339,10 +339,10 @@ def _received(done, lost, who: str) -> None:
             go = st.form_submit_button("Remove confirmation")
         if go:
             if u is None:
-                form_error("Choose the confirmation to remove.")
+                form_error("Choose the confirmation to remove.", "Not removed")
                 st.stop()
             unconfirm(undo[u])
-            set_notification(f"{plural(len(undo[u]), 'confirmation')} removed.", "success", "coupon confirmation removed")
+            set_notification(f"{plural(len(undo[u]), 'confirmation')} removed; back among those to check.", "success", "coupon confirmation removed", "Removed")
             st.rerun()
 
 

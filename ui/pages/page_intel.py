@@ -33,7 +33,7 @@ from ui.pages._forms import form_foot, form_panel, render_no_positions
 from ui.components import esc, render_empty_state, render_kpi_strip, render_section_header
 from ui.components import render_sub_header
 from ui.components import render_table_panel
-from ui.notices import form_error, set_notification
+from ui.notices import database_said, form_error, set_notification
 from ui.pages._analytics import account_filter, plural, scope_of
 
 
@@ -173,8 +173,8 @@ def render_ratings_page() -> None:
         t = t.assign(_o=~t["bond_id"].isin(set(old))).sort_values("_o", kind="stable").drop(columns="_o").reset_index(drop=True)
     newer = int((t["newer_action"] != "").sum())
     wd = int((t["withdrawn"] != "").sum())
-    render_section_header(title, f"{live} of {plural(len(t), 'bond')} carry a live rating from the sources; "
-                          f"{diff} differ from the rating entered with the bond, {newer} {'has' if newer == 1 else 'have'} an "
+    render_section_header(title, f"{live} of {plural(len(t), 'bond')} {'carries' if live == 1 else 'carry'} a live rating from the sources; "
+                          f"{diff} {'differs' if diff == 1 else 'differ'} from the rating entered with the bond, {newer} {'has' if newer == 1 else 'have'} an "
                           f"agency action newer than the rating on file and {wd} an agency's withdrawal. "
                           + (f"{len(old)} fixed by hand {'has' if len(old) == 1 else 'have'} since been rated differently by an "
                              "agency: see Notes. " if old else "") + "This is the rating every page "
@@ -242,7 +242,7 @@ def _override_form(t: pd.DataFrame) -> None:
                 with closing(_connect()) as conn, conn:
                     set_rating_override(conn.cursor(), bid, g, note.strip() or None)
             except sqlite3.Error as e:
-                form_error(f"Not saved: {e}")
+                form_error(database_said(e))
                 logger.error(f"rating override failed: {e}")
                 st.stop()
             set_notification(f"Rating for **{pick}** " + (f"fixed at {g}." if g else "back to the live rating."),

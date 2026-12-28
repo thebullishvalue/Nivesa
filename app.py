@@ -274,7 +274,7 @@ def _render_rail(ctx: dict) -> None:
         render_nav_brand()
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
         if st.button("Refresh", type="secondary", width="stretch",
-                     help="Re-read the ledger from the database and recompute the book (clears the cache)."):
+                     help="Reads the ledger again and works every page out from it. To read SMEST, use Refresh offers on Pick."):
             book.clear()
             usage.event("session", "reset", by="Refresh")
             st.rerun()
@@ -312,7 +312,8 @@ def _safe_render(name: str, fn) -> None:
         fn()
     except Exception as e:  # noqa: BLE001 — one page, not the app
         usage.broken(name, e)
-        render_warning_box(f"{name} could not be drawn", f"{type(e).__name__}: {e}")
+        render_warning_box(f"{name} could not be drawn", "The other pages still work. Press Refresh in the menu to try again; if it comes back, "
+                           f"this is what to pass on: {type(e).__name__}: {e}")
 
 
 def _page_fn(title: str, url: str, render, windowed: bool):

@@ -102,7 +102,7 @@ def test_add_security_rejects_a_mistyped_isin(book, apptest):
 
 def test_add_security_catches_a_duplicate_in_lower_case(book, apptest):
     md = _add(apptest().run(), "ine000a01011")
-    assert "INE000A01011 already exists" in md
+    assert "INE000A01011 is in the securities master already" in md
 
 
 def test_a_matured_bond_can_be_registered_for_its_history(book, apptest):
@@ -127,7 +127,7 @@ def _edit_dates(at, issuer, maturity=None, issue=None):
 
 def test_edit_security_refuses_an_issue_date_after_purchases(book, apptest):
     md = _edit_dates(apptest().run(), "Cedar", issue=D(2025, 3, 1))
-    assert "Not updated — the new dates contradict the ledger: 2 purchase or sale entries fall before the issue date" in md
+    assert "The new dates contradict the ledger: 2 purchase or sale entries fall before the issue date" in md
     assert core.db.db_query("SELECT issue_date FROM security_metadata WHERE bond_id=?", (CEDAR,))["issue_date"].iloc[0] == "2024-12-10"
 
 
@@ -140,7 +140,7 @@ def test_edit_security_refuses_a_maturity_before_the_schedule_ends(book, apptest
 
 def test_edit_security_still_saves_a_consistent_change(book, apptest):
     md = _edit_dates(apptest().run(), "Alder", maturity=D(2028, 3, 20))
-    assert "updated" in md
+    assert "The terms of " in md and " are saved." in md
     assert core.db.db_query("SELECT maturity_date FROM securities WHERE bond_id=?", (ALDER,))["maturity_date"].iloc[0] == "2028-03-20"
 
 
@@ -203,7 +203,7 @@ def test_record_transaction_hides_matured_bonds_with_nothing_outstanding(book, a
     next(n for n in at.number_input if n.label == "Price").set_value(1000.0)
     next(b for b in at.button if b.label == "Record transaction").click().run()
     assert not at.exception, [e.message for e in at.exception]
-    assert "cannot be after the bond's maturity date" in _md(at)
+    assert "is after the bond matures (" in _md(at)
 
 
 def test_a_security_never_traded_can_be_removed(book, apptest):
@@ -219,7 +219,7 @@ def test_a_security_never_traded_can_be_removed(book, apptest):
     assert not core.db.db_query("SELECT 1 FROM securities WHERE bond_id=?", (FIR,)).empty
     next(c for c in at.checkbox if c.label.startswith("Remove this security")).check()
     next(b for b in at.button if b.label == "Remove security").click().run()
-    assert "removed from the securities master" in _md(at)
+    assert "is out of the securities master" in _md(at)
     assert core.db.db_query("SELECT 1 FROM securities WHERE bond_id=?", (FIR,)).empty
     assert core.db.db_query("SELECT 1 FROM security_metadata WHERE bond_id=?", (FIR,)).empty
 

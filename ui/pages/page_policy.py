@@ -14,6 +14,7 @@ Everything reads ``core.policy`` (the rules) and ``core.intel`` (the market); no
 from __future__ import annotations
 
 import json
+import re
 
 import pandas as pd
 import streamlit as st
@@ -268,7 +269,7 @@ def _settings(p: dict) -> None:
             go = st.form_submit_button("Save", type="primary")
             reset = st.form_submit_button("Back to POLICY.md")
         if reset and custom and not sure:                 # 4.2.0: one click had dropped every change
-            form_error("Tick the box above the buttons first, then press Back to POLICY.md.")
+            form_error("Tick the box above the buttons first, then press Back to POLICY.md.", "Not changed")
             st.stop()
         if reset:
             set_setting("policy", None)
@@ -282,10 +283,10 @@ def _settings(p: dict) -> None:
             try:
                 changes = json.loads(st.session_state.get("policy-settings-text") or "{}") or {}
             except ValueError as e:
-                form_error(f"Not saved — the tables are not JSON: {e}")
+                form_error(f"The tables are not valid JSON: look at line {e.lineno}, column {e.colno}.")
                 st.stop()
             if not isinstance(changes, dict):
-                form_error("Not saved — the tables must be an object of name: value.")
+                form_error("The tables must be names with values, in curly brackets.")
                 st.stop()
             for _s, items in _NUMBERS:
                 for k, *_ in items:
@@ -296,11 +297,16 @@ def _settings(p: dict) -> None:
                         changes[k] = v
             err = save_policy_numbers(json.dumps(changes) if changes else "")
             if err:
-                form_error(f"Not saved — {err}")
+                form_error(err)
                 st.stop()
-            set_notification(f"Policy numbers saved: {len(changes)} differ from POLICY.md." if changes
+            set_notification(f"Policy numbers saved: {len(changes)} {'differs' if len(changes) == 1 else 'differ'} from POLICY.md." if changes
                              else "Policy numbers saved: all as POLICY.md.", "success", "policy numbers")
             st.rerun()
+
+
+def _called(k: str) -> str:
+    """A policy number by the name its field has on the form; anything else as it is."""
+    return next((f"“{label}”" for _s, items in _NUMBERS for key, label, *_ in items if key == k), k)
 
 
 def save_policy_numbers(text: str) -> "str | None":
@@ -312,19 +318,19 @@ def save_policy_numbers(text: str) -> "str | None":
     try:
         d = json.loads(t)
     except ValueError as e:
-        return f"Not JSON: {e}"
+        return f"Not valid JSON: look at line {e.lineno}, column {e.colno}."
     if not isinstance(d, dict):
-        return "Give an object of name: value."
+        return "The tables must be names with values, in curly brackets."
     for k, v in d.items():
         if k not in policy.DEFAULTS:
             return f"{k} is not one of the policy's numbers."
         dv = policy.DEFAULTS[k]
         if isinstance(dv, (int, float)) and not isinstance(dv, bool) and not isinstance(v, (int, float)):
-            return f"{k} must be a number."
+            return f"{_called(k)} must be a number."
         if isinstance(dv, (dict, list, str)) and not isinstance(v, type(dv)):
-            return f"{k} must be a {type(dv).__name__}."
+            return f"{_called(k)} must be " + ("a table in curly brackets." if isinstance(dv, dict) else "a list in square brackets." if isinstance(dv, list) else "text in quotes.")
     if problem := policy.params_problem(d):
-        return problem + "."
+        return re.sub(r"\b[a-z]+(?:_[a-z]+)*\b", lambda m: _called(m[0]), problem) + "."
     set_setting("policy", json.dumps(d))
     return None
 
@@ -603,9 +609,9 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
     if not e:
         # 3.15.0: the amount asked, not the ₹0 placed
         render_section_header(f"{r.account} — ₹{(asked or r.amount) / LAKH:g} lakh asked, nothing placed",
-                              f"Nothing placed from the offers of {_day(day)}: "
-                              + (f"none of the {r.tried:,} sets tried keeps every rule. The commonest reasons are below."
-                                 if r.reasons else " ".join([r.note or "no set keeps every rule.", *notes])), icon="target")
+                              f"Nothing placed from the offers of {_day(day)}. "
+                              + (("The one set tried does not keep" if r.tried == 1 else f"None of the {r.tried:,} sets tried keeps") + " every rule. The commonest reasons are below."
+                                 if r.reasons else " ".join([r.note or "No set keeps every rule.", *notes])), icon="target")
         if r.reasons:      # 4.3.0: a table; it had been one long sentence of percentages under the heading
             tot = sum(n for _w, n in r.reasons)
             render_table_panel(pd.DataFrame([{"why": w, "sets": n, "share": n / tot} for w, n in r.reasons[:8]]),
@@ -620,7 +626,7 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
     render_section_header(f"{r.account} — ₹{r.amount / LAKH:g} lakh",
                           f"{plural(len(e.legs), 'bond')} at {e.pays:.2f}% coupon and {e.yld:.2f}% yield "
                           f"({'passes' if floor_ok else 'fails'} the {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}% "
-                          f"purchase floor), {plural(nb, 'target')} bent; chosen from {r.tried:,} sets of "
+                          f"purchase floor), {plural(nb, 'target')} bent; chosen from {plural(r.tried, 'set')} of "
                           f"{plural(len(r.shortlist), 'passing offer')} on {_day(day)}.", icon="target")
     notes = [*([r.note] if r.note else []), *notes]
     if as_yield:

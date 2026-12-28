@@ -113,7 +113,7 @@ def test_a_repayment_moved_a_day_and_back_leaves_the_face_alone(apptest):   # no
         box.select(next(o for o in box.options if tid[:8] in str(o))).run()
         _by(at.date_input, "Date").set_value(day)
         _by(at.button, "Update transaction").click().run()
-        assert "Transaction updated!" in _md(at) and _face() == 800.0
+        assert " is now ₹" in _md(at) and _face() == 800.0
         assert _q("SELECT trade_date d FROM transactions WHERE transaction_id=?", tid).d[0] == day.isoformat()
 
 

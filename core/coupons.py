@@ -165,9 +165,9 @@ def credit_date_error(due: date, got: "date | None", today: "date | None" = None
     if got is None:
         return None
     if got > (today or date.today()):
-        return "The credit date is still ahead."
+        return "The credit date is after today."
     if got < due - timedelta(days=EARLY_DAYS):
-        return f"The credit date is before the coupon was due ({due:%d %b %Y})."
+        return f"The credit date is more than {EARLY_DAYS} days before the coupon was due ({due:%d %b %Y})."
     return None
 
 
@@ -244,10 +244,10 @@ def late_coupon_notices(today: "date | None" = None) -> list[dict]:
         out.append({"kind": "danger", "title": "Coupons not received",
                     "body": f"{len(gone)} coupon{'s' if len(gone) != 1 else ''} · {fmt_inr(gone['amount'].sum())} looked "
                             f"for and not found: {lines(gone)}. Ask the platform or the debenture trustee; tick "
-                            f"{'it' if len(gone) == 1 else 'them'} under Operations → Coupons when the money comes."})
+                            f"{'it' if len(gone) == 1 else 'them'} under Operations · Coupons when the money comes."})
     if len(late):
         out.append({"kind": "warning", "title": "Coupons not confirmed",
                     "body": f"{len(late)} coupon{'s' if len(late) != 1 else ''} · {fmt_inr(late['amount'].sum())} more than "
                             f"{GRACE_DAYS} days past their date and not checked yet: {lines(late)}. Tick them off "
-                            f"against the bank statement under Operations → Coupons."})
+                            f"against the bank statement under Operations · Coupons."})
     return out

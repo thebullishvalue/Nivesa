@@ -20,10 +20,10 @@ import streamlit as st
 from core.config import ACCOUNTS, TRANSACTION_TYPES, logger
 from core.db import _connect, claim_repayment_step, db_query, face_claimed, validate_ledger
 from core.formatting import fmt_inr
-from ui.components import render_note, render_section_header
-from ui.notices import form_error, form_warning, set_notification
+from ui.components import plural, render_note, render_section_header
+from ui.notices import database_said, form_error, form_warning, set_notification
 from core.extras import save_trade_detail
-from ui.pages._forms import deal_problem, done_strip, form_foot, form_panel, readout, render_deal_fields, render_no_securities, render_terms, security_terms
+from ui.pages._forms import deal_problem, done_strip, form_foot, form_panel, readout, render_deal_fields, render_no_securities, render_terms, security_terms, too_few, too_much
 from core.schedule import (apply_face_steps, expected_principal, pending_instalments, restore_face_steps,
                            same_account_repayments, unheld_instalments, units_on)
 from core.views import retired_securities
@@ -56,7 +56,7 @@ def render_record_transaction_page():
         p1, p2 = st.columns([3, 1], gap="small")
         with p2:
             show_all = st.checkbox("Include matured bonds", key="rec_show_matured",
-                                   help=f"{len(done)} matured bonds with nothing outstanding are hidden.")
+                                   help=f"{plural(len(done), 'matured bond')} with nothing outstanding {'is' if len(done) == 1 else 'are'} hidden.")
         listed = secs if show_all else secs[~secs['bond_id'].isin(done)]
         opts = {f"{r['issuer']} — {r['isin']}": r['bond_id'] for _, r in listed.sort_values('issuer').iterrows()}
         # 3.14.0: arriving from Add Security, the bond just added is already chosen.
@@ -164,8 +164,8 @@ def render_record_transaction_page():
                 # Fat-finger pricing check warning
                 price_dev = abs(price - si['face_value']) / si['face_value'] if si['face_value'] > 0 else 0.0
                 if price_dev > 0.5 and price > 0:
-                    form_warning(f"Warning: Price {fmt_inr(price)} deviates by >50% from par value {fmt_inr(si['face_value'])}.")
-                    st.checkbox("Confirm this price deviation is correct", key=f"confirm_price_rec-{saves}")
+                    form_warning(f"A price of {fmt_inr(price)} is more than half away from the face value of {fmt_inr(si['face_value'])} per bond.")
+                    st.checkbox("This price is right", key=f"confirm_price_rec-{saves}")
             elif ttype == 'Principal_Repayment':
                 if expect is not None and current_units > 0:
                     render_note(f"Expected {fmt_inr(expect[0] * current_units)}: {fmt_inr(expect[0])} per bond, {expect[1]}")
@@ -197,10 +197,10 @@ def render_record_transaction_page():
                 issue_date = pd.to_datetime(si['issue_date']).date() if pd.notna(si['issue_date']) else None
                 maturity_date = pd.to_datetime(si['maturity_date']).date()
                 if issue_date is not None and tdate < issue_date:
-                    form_error(f"Transaction date ({tdate}) cannot be before the bond's issue date ({issue_date}).")
+                    form_error(f"The date, {tdate:%d %b %Y}, is before the bond was issued ({issue_date:%d %b %Y}).")
                     st.stop()
                 if tdate > maturity_date:
-                    form_error(f"Transaction date ({tdate}) cannot be after the bond's maturity date ({maturity_date}).")
+                    form_error(f"The date, {tdate:%d %b %Y}, is after the bond matures ({maturity_date:%d %b %Y}).")
                     st.stop()
 
                 # 1b. A price or an amount of zero is a field left empty (3.15.7)
@@ -215,7 +215,7 @@ def render_record_transaction_page():
                 if ttype in ["Buy", "Sell"]:
                     price_dev = abs(price - si['face_value']) / si['face_value'] if si['face_value'] > 0 else 0.0
                     if price_dev > 0.5 and not st.session_state.get(f"confirm_price_rec-{saves}", False):
-                        form_error("Please check the confirmation box to verify the unusual transaction price.")
+                        form_error("The price is far from the face value. Correct it, or tick the box if it is right.")
                         st.stop()
 
                 # 2b. The same deal twice (3.9.0)
@@ -245,7 +245,7 @@ def render_record_transaction_page():
                     raw = held['total'].iloc[0] if not held.empty else 0
                     available = float(raw) if pd.notna(raw) else 0.0
                     if units > available:
-                        form_error(f"Insufficient units. Available: **{available:.0f}**, trying to sell: **{units:.0f}**")
+                        form_error(too_few(account, available, units))
                         st.stop()
 
                 # 4. Repayment cap check
@@ -265,7 +265,7 @@ def render_record_transaction_page():
                     # face.
                     outstanding_face = current_units * (si['face_value'] + face_claimed(bid, tdate.isoformat(), account=account))
                     if amount > outstanding_face + 1e-2:
-                        form_error(f"Repayment amount ({fmt_inr(amount)}) cannot exceed outstanding face value ({fmt_inr(outstanding_face)}).")
+                        form_error(too_much(account, outstanding_face, amount))
                         st.stop()
 
                 deal = deal if ttype == "Buy" else {}
@@ -317,12 +317,12 @@ def render_record_transaction_page():
                         # 5. Chronological balance check
                         problem = validate_ledger(bid, conn)
                         if problem:
-                            form_error(f"Transaction rejected. {problem}")
+                            form_error(problem)
                             st.stop()
                         
                         conn.commit()
 
-                    set_notification(f"**{ttype.replace('_', ' ')}** recorded!"
+                    set_notification(f"**{ttype.replace('_', ' ')}** recorded."
                                      + (f" The face per bond is now {fmt_inr(float(si['face_value']) - stepped)}: "
                                         f"instalments of {fmt_inr(stepped)} were repaid before this purchase, while "
                                         "no account here held the bond." if stepped else ""), "success",
@@ -340,5 +340,5 @@ def render_record_transaction_page():
                         f"{tdate:%d %b %Y} at {fmt_inr(price)} per bond ({fmt_inr(units * price)}) is in the ledger.")
                     st.rerun()
                 except sqlite3.Error as e:
-                    form_error(f"Transaction failed: {e}")
+                    form_error(database_said(e))
                     logger.error(f"Transaction failed: {e}")

@@ -20,11 +20,11 @@ from core.config import ACCOUNTS, TRANSACTION_TYPES
 from core.db import (_connect, claim_repayment_step, db_query, face_claimed, release_repayment_step,
                      validate_ledger)
 from core.formatting import fmt_inr
-from ui.components import render_section_header
-from ui.notices import form_error, form_warning, set_notification
+from ui.components import plural, render_section_header
+from ui.notices import database_said, form_error, form_warning, set_notification
 from core.extras import delete_trade_detail, save_trade_detail, trade_detail
 from core.schedule import pending_instalments, restore_face_steps, units_on
-from ui.pages._forms import (_safe_index, deal_problem, form_foot, form_panel, readout, render_deal_fields, render_no_transactions, render_terms,
+from ui.pages._forms import (too_few, too_much, _safe_index, deal_problem, form_foot, form_panel, readout, render_deal_fields, render_no_transactions, render_terms,
                              security_terms)
 
 
@@ -112,8 +112,8 @@ def render_edit_transaction_page():
                 # Fat-finger pricing check warning
                 price_dev = abs(p - sc['face_value']) / sc['face_value'] if sc['face_value'] > 0 else 0.0
                 if price_dev > 0.5 and p > 0:
-                    form_warning(f"Warning: Price {fmt_inr(p)} deviates by >50% from par value {fmt_inr(sc['face_value'])}.")
-                    st.checkbox("Confirm this price deviation is correct", key=f"confirm_price_edit-{tid}")
+                    form_warning(f"A price of {fmt_inr(p)} is more than half away from the face value of {fmt_inr(sc['face_value'])} per bond.")
+                    st.checkbox("This price is right", key=f"confirm_price_edit-{tid}")
             else:
                 u = 0
                 p = 0.0
@@ -138,17 +138,16 @@ def render_edit_transaction_page():
 
             # Guard: prevent changing transaction type (Bug 5)
             if tt != old_type:
-                form_error(f"Changing transaction type from **{old_type}** to **{tt}** is not allowed. "
-                         "Delete this transaction and create a new one instead.")
+                form_error("The type of an entry cannot be changed. Delete it and record a new one.")
             else:
                 # 1. Date boundaries check
                 issue_date = pd.to_datetime(sc['issue_date']).date() if pd.notna(sc['issue_date']) else None
                 maturity_date = pd.to_datetime(sc['maturity_date']).date()
                 if issue_date is not None and td < issue_date:
-                    form_error(f"Transaction date ({td}) cannot be before the bond's issue date ({issue_date}).")
+                    form_error(f"The date, {td:%d %b %Y}, is before the bond was issued ({issue_date:%d %b %Y}).")
                     st.stop()
                 if td > maturity_date:
-                    form_error(f"Transaction date ({td}) cannot be after the bond's maturity date ({maturity_date}).")
+                    form_error(f"The date, {td:%d %b %Y}, is after the bond matures ({maturity_date:%d %b %Y}).")
                     st.stop()
 
                 if (p if tt in ["Buy", "Sell"] else a) <= 0:        # 3.15.7
@@ -159,7 +158,7 @@ def render_edit_transaction_page():
                 if tt in ["Buy", "Sell"]:
                     price_dev = abs(p - sc['face_value']) / sc['face_value'] if sc['face_value'] > 0 else 0.0
                     if price_dev > 0.5 and not st.session_state.get(f"confirm_price_edit-{tid}", False):
-                        form_error("Please check the confirmation box to verify the unusual transaction price.")
+                        form_error("The price is far from the face value. Correct it, or tick the box if it is right.")
                         st.stop()
 
                 if problem := deal_problem(deal, u * p):
@@ -181,7 +180,7 @@ def render_edit_transaction_page():
                         raw = held['total'].iloc[0] if not held.empty else 0
                         available = float(raw) if pd.notna(raw) else 0.0
                         if abs(final_units) > available:
-                            form_error(f"Insufficient units. Available: **{available:.0f}**, trying to sell: **{abs(final_units):.0f}**")
+                            form_error("Without this entry " + too_few(acct, available, abs(final_units)))
                             st.stop()
                 elif tt == 'Principal_Repayment':
                     final_amount = a
@@ -200,7 +199,7 @@ def render_edit_transaction_page():
                         face_before += float(txn['price'])
                     outstanding_face = current_units * face_before
                     if a > outstanding_face + 1e-2:
-                        form_error(f"Repayment amount ({fmt_inr(a)}) cannot exceed outstanding face value ({fmt_inr(outstanding_face)}).")
+                        form_error(too_much(acct, outstanding_face, a))
                         st.stop()
                         
                     final_price = a / current_units if current_units > 0 else 0.0
@@ -249,18 +248,20 @@ def render_edit_transaction_page():
                         # 5. Chronological balance check
                         problem = validate_ledger(bond_id, conn)
                         if problem:
-                            form_error(f"Transaction update rejected. {problem}")
+                            form_error(problem)
                             st.stop()
                             
                         conn.commit()
                         
-                    set_notification("Transaction updated!", "success", "transaction updated")
+                    set_notification(f"{tt.replace('_', ' ')} of {txn['issuer']} for {acct} on {td:%d %b %Y} is now {fmt_inr(final_amount)}"
+                                     + (f", {plural(abs(final_units), 'bond')} at {fmt_inr(final_price)}." if final_units else "."),
+                                     "success", "transaction updated")
                     st.rerun()
                 except sqlite3.Error as e:
-                    form_error(f"Update failed: {e}")
+                    form_error(database_said(e))
 
         if delete_btn and not sure:
-            form_error("Tick **Delete this entry for good** first, then press Delete transaction.")
+            form_error("Tick **Delete this entry for good** first, then press Delete transaction.", "Not deleted")
             st.stop()
 
         if delete_btn:
@@ -286,12 +287,14 @@ def render_edit_transaction_page():
                     # 5. Chronological balance check on deletion
                     problem = validate_ledger(bond_id, conn)
                     if problem:
-                        form_error(f"Transaction deletion rejected. {problem}")
+                        form_error(problem, "Not deleted")
                         st.stop()
                         
                     conn.commit()
                     
-                set_notification("Transaction deleted!", "success", "transaction deleted")
+                set_notification(f"{orig_type.replace('_', ' ')} of {txn['issuer']} for {txn['account']} on "
+                                 f"{pd.to_datetime(txn['trade_date']):%d %b %Y}, {fmt_inr(txn['amount'])}, is out of the ledger. The Audit Trail keeps it.",
+                                 "success", "transaction deleted", "Deleted")
                 st.rerun()
             except sqlite3.Error as e:
-                form_error(f"Deletion failed: {e}")
+                form_error(database_said(e), "Not deleted")

@@ -17,8 +17,8 @@ from core.bonds import calc_days_to_maturity
 from core.config import BOND_TYPES, CREDIT_RATINGS, DAY_COUNT_CONVENTIONS, FREQUENCIES, logger
 from core.db import _connect, db_query, ensure_metadata
 from core.formatting import fmt_inr, fmt_pct
-from ui.components import render_section_header
-from ui.notices import form_error, set_notification
+from ui.components import plural, render_section_header
+from ui.notices import database_said, form_error, set_notification
 from ui.pages._forms import _safe_index, form_foot, form_panel, rating_status_field, render_no_securities, render_terms
 from ui.pages._schedule import render_schedule_editor
 from core.schedule import face_steps, terms_conflicts
@@ -27,7 +27,7 @@ from core.extras import carry_issuer_group, issuer_groups, rating_statuses, set_
 
 def render_edit_security_page():
     """Records · Edit Security — correct a bond's terms and metadata."""
-    render_section_header("Edit Security", "Correct a bond's terms or metadata. The ISIN is fixed; a change to face value or coupon re-prices every position in it.", icon="scale", accent="violet")
+    render_section_header("Edit Security", "Correct a bond's terms or details. The ISIN is fixed; a change to face value or coupon changes every figure worked out from it.", icon="scale", accent="violet")
 
     secs = db_query("SELECT * FROM securities")
     if secs.empty:
@@ -99,8 +99,8 @@ def render_edit_security_page():
                                  help=("Set by the principal repaid on this bond — to change it, edit or delete "
                                        "the repayments under Edit Transaction, or the repayment schedule.") if stepped
                                  else ("Face value per bond today." + (
-                                     f" {int(txn_count)} transactions use it: a change applies to every figure "
-                                     "worked out from them, past ones included." if txn_count > 0 else "")))
+                                     f" {plural(txn_count, 'transaction')} use{'s' if txn_count == 1 else ''} it: a change applies to every figure "
+                                     "worked out from the ledger, past ones included." if txn_count > 0 else "")))
             btype = st.selectbox(
                 "Bond Type", BOND_TYPES,
                 index=_safe_index(BOND_TYPES, meta['bond_type'] if meta is not None else None),
@@ -137,13 +137,13 @@ def render_edit_security_page():
         if go:
             issuer = " ".join(issuer.split())
             if not issuer:
-                form_error("Issuer required.")
+                form_error("Enter the issuer's name.")
             elif fv <= 0 and not stepped:
                 form_error("Enter the face value of one bond.")
             elif idate is not None and mat <= idate:
-                form_error("Maturity date must be after the issue date.")
+                form_error("The maturity date must be after the issue date.")
             elif conflicts := terms_conflicts(bid, idate, mat, float(fv)):
-                form_error("Not updated — the new dates contradict the ledger: " + "; ".join(conflicts) +
+                form_error("The new dates contradict the ledger: " + "; ".join(conflicts) +
                            ". Correct those entries (or the payment terms) first.")
             else:
                 # Both tables in ONE transaction (3.6.0): the two separate writes could leave the terms
@@ -164,11 +164,11 @@ def render_edit_security_page():
                                 conn.execute("UPDATE securities SET issuer=? WHERE issuer=?", (issuer, sec['issuer']))
                             carry_issuer_group(conn, sec['issuer'], issuer)
                 except sqlite3.Error as e:
-                    form_error(f"Update failed: {e}")
+                    form_error(database_said(e))
                     logger.error(f"Security update failed: {e}")
                     st.stop()
                 left = others if issuer != sec['issuer'] and not every else 0
-                set_notification(f"**{issuer}** updated!" + (
+                set_notification(f"The terms of **{issuer}** ({sec['isin']}) are saved." + (
                     f" {left} other bond{'s are' if left != 1 else ' is'} still under {sec['issuer']}, counted as a separate "
                     "issuer." if left else ""), "success", "security updated")
                 st.rerun()
@@ -202,12 +202,12 @@ def _render_remove_security(bid: str, sec) -> None:
             go = st.form_submit_button("Remove security")
         if go:
             if not sure:
-                form_error("Tick the box to confirm the removal.")
+                form_error("Tick the box above the button first, then press Remove security.", "Not removed")
                 st.stop()
             try:
                 with closing(_connect()) as conn, conn:
                     if conn.execute("SELECT 1 FROM transactions WHERE bond_id=? LIMIT 1", (bid,)).fetchone():
-                        form_error("Not removed — a transaction was recorded against it meanwhile.")
+                        form_error("A transaction was recorded against it meanwhile.", "Not removed")
                         st.stop()
                     have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                     for table in ("redemption_schedule", "bond_terms", "market_prices", "coupon_receipts", "coupon_misses", "rating_status",
@@ -216,10 +216,10 @@ def _render_remove_security(bid: str, sec) -> None:
                         if table in have:
                             conn.execute(f"DELETE FROM {table} WHERE bond_id=?", (bid,))
             except sqlite3.Error as e:
-                form_error(f"Removal failed: {e}")
+                form_error(database_said(e), "Not removed")
                 logger.error(f"Security removal failed: {e}")
                 st.stop()
-            set_notification(f"**{sec['issuer']}** removed from the securities master.", "success", "security removed")
+            set_notification(f"**{sec['issuer']}** ({sec['isin']}) is out of the securities master.", "success", "security removed", "Removed")
             st.rerun()
 
 
@@ -240,7 +240,7 @@ def _render_risk_tags(bid: str, sec) -> None:
             try:
                 set_issuer_group(sec['issuer'], group)
             except sqlite3.Error as e:
-                form_error(f"Not saved: {e}")
+                form_error(database_said(e))
                 st.stop()
             set_notification(f"Issuer group saved for **{sec['issuer']}**.", "success", "issuer group")
             st.rerun()

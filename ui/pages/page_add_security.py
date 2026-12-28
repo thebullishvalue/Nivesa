@@ -24,8 +24,8 @@ from core.db import _connect, db_query
 from core.extras import set_rating_status
 from core.formatting import fmt_inr
 from core.validate import isin_problem, normalise_isin
-from ui.components import render_section_header, render_sub_header
-from ui.notices import form_error, set_notification
+from ui.components import plural, render_section_header, render_sub_header
+from ui.notices import database_said, form_error, set_notification
 from ui.pages._schedule import interest_day_field, schedule_fields, schedule_rows
 
 
@@ -82,9 +82,9 @@ def render_add_security_page():
             isin = normalise_isin(isin)
             issuer = _known_issuer(issuer)
             if not issuer or not isin:
-                form_error("Issuer and ISIN are required.")
+                form_error("Enter the issuer and the ISIN.")
             elif not db_query("SELECT 1 FROM securities WHERE isin=?", (isin,)).empty:
-                form_error(f"ISIN **{isin}** already exists in the securities master.")
+                form_error(f"ISIN **{isin}** is in the securities master already. Correct it under Records · Edit Security.")
             elif (bad_isin := isin_problem(isin)) is not None:
                 form_error(f"ISIN **{isin}** is not valid: {bad_isin}.")
             elif mat is None:                     # 4.2.0: left alone, it had been saved as today
@@ -94,9 +94,9 @@ def render_add_security_page():
             elif fv <= 0:
                 form_error("Enter the face value of one bond at issue.")
             elif idate is not None and mat <= idate:
-                form_error("Maturity date must be after the issue date.")
+                form_error("The maturity date must be after the issue date.")
             elif (bad := _schedule_problem(sched, fv, idate, mat)) is not None:
-                form_error(f"Security not added — repayment schedule: {bad}.")
+                form_error(f"The repayment schedule: {bad}.")
             else:
                 rows = schedule_rows(sched, fv)
                 bid = str(uuid.uuid4())
@@ -123,14 +123,14 @@ def render_add_security_page():
                     ok = True
                 except sqlite3.Error as e:
                     ok = False
-                    form_error(f"Security not added: {e}")
+                    form_error(database_said(e))
                     logger.error(f"Security add failed: {e}")
                 if ok:
                     if rows:
                         for w in sch.check(rows, face=_face_today(rows, fv), issue=idate, maturity=mat)[1]:
                             set_notification(w[0].upper() + w[1:] + ".", "warning")
-                    set_notification(f"Security **{issuer}** ({isin}) added!"
-                                     + (f" Repayment schedule: {len(rows)} instalments." if rows else "")
+                    set_notification(f"Security **{issuer}** ({isin}) added."
+                                     + (f" Repayment schedule: {plural(len(rows), 'instalment')}." if rows else "")
                                      + (f" {fmt_inr(paid)} per bond was repaid before today, so the face per bond "
                                         f"is now {fmt_inr(fv - paid)}." if paid else ""), "success", "security added")
                     # 3.14.0: a clean form for the next bond, and the next step for this one.
@@ -189,7 +189,7 @@ def _fill_from_isin() -> None:
     if not got:
         st.session_state.pop("add_filled", None)
         with strip:
-            form_error(f"SMEST has no page for **{isin}** (or could not be reached); enter its terms by hand.", "Not filled")
+            form_error(f"SMEST has no page for **{isin}** or could not be reached. Enter its terms by hand.", "Not filled")
         return
     for k in _FILLED:
         st.session_state.pop(k, None)

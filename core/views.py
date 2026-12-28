@@ -571,7 +571,7 @@ def book_notices(df, exclude=()) -> list[dict]:
             "kind": "warning", "title": "Matured, not redeemed",
             "body": (f"{n} position{'s' if n != 1 else ''} past maturity still carr{'y' if n != 1 else 'ies'} "
                      f"{fmt_inr(m['position_face_value'].sum())} of face: {names}. Record the principal "
-                     f"repayment under Operations → Record Transaction to retire it."),
+                     f"repayment under Operations · Record Transaction to take {'it' if n == 1 else 'them'} off the book."),
         })
     s = maturing_soon(df)
     if not s.empty:
@@ -605,7 +605,7 @@ def repayment_mismatch_notices() -> list[dict]:
         return []
     return [{"kind": "warning", "title": "Repayments that do not fit the bonds held",
              "body": "; ".join(off) + ". The bonds held on those dates were changed after the repayment was recorded. Correct "
-                     "the amount, or the purchase, under Records → Edit Transaction."}]
+                     "the amount, or the purchase, under Records · Edit Transaction."}]
 
 
 def due_repayment_notices() -> list[dict]:
@@ -619,7 +619,7 @@ def due_repayment_notices() -> list[dict]:
                       for _, r in per.iterrows())
     return [{"kind": "warning", "title": "Repayments due",
              "body": f"{fmt_inr(due['amount'].sum())} of scheduled principal has no entry: {names}. Check your "
-                     f"bank statement, then record them under Operations → Record Transaction."}]
+                     f"bank statement, then record them under Operations · Record Transaction."}]
 
 
 def principal_ladder(df, flt='All'):

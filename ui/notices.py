@@ -36,14 +36,14 @@ _FROM_TYPE = {"success": ("success", "Saved"), "error": ("danger", "Not saved"),
               "warning": ("warning", "Check"), "info": ("info", "Note")}
 
 
-def set_notification(message, type="success", log="a change"):
+def set_notification(message, type="success", log="a change", title=None):
     """Store notification in session state to persist across rerun. ``log``: what was saved, for the log, which never
-    names the bond, the account or the amount as ``message`` does."""
+    names the bond, the account or the amount as ``message`` does. ``title``: when it is not Saved, Not saved, Check or Note."""
     if type == "success":
         usage.event("save", "ok", log)
     if "notifications" not in st.session_state:
         st.session_state["notifications"] = []
-    st.session_state["notifications"].append({"message": message, "type": type})
+    st.session_state["notifications"].append({"message": message, "type": type, "title": title})
 
 
 def plain(message) -> str:
@@ -58,7 +58,7 @@ def drain_notifications() -> list[dict]:
     out = []
     for n in queued:
         kind, title = _FROM_TYPE.get(n.get("type"), ("info", "Note"))
-        out.append({"kind": kind, "title": title, "body": plain(n.get("message", ""))})
+        out.append({"kind": kind, "title": n.get("title") or title, "body": plain(n.get("message", ""))})
     return out
 
 
@@ -102,6 +102,11 @@ def form_error(message, title: str = "Not saved") -> None:
     usage.event("save", "refused", "a form", once=True, why="what was entered")       # the reason names the bond or the amount: it is on the page
     post_notice("danger", title, message)
     say_here("danger", title, message)
+
+
+def database_said(e) -> str:
+    """A write the database did not take, in words; its own are for the log, and in brackets here."""
+    return f"The database did not take it, so nothing was changed ({e}). Try again in a moment."
 
 
 def form_warning(message) -> None:

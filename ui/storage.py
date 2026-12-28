@@ -212,12 +212,12 @@ def notices() -> "list[dict]":
     if rep.conflict:
         return [{"kind": "danger", "title": "Not saved",
                  "body": f"The ledger in {rep.store.repo} was changed outside the app, so the latest changes "
-                         f"made here were NOT saved there (nothing was overwritten). Reboot the app to load "
+                         f"made here were not saved there; nothing was overwritten. Reboot the app to load "
                          f"the stored ledger; changes made here since then will need entering again."}]
     if rep.push_error:
         return [{"kind": "danger", "title": "Not saved",
                  "body": f"The latest change could not be saved to {rep.store.repo} ({rep.push_error}). "
-                         f"It is kept on this server and saving is retried on every action."}]
+                         f"It is kept on this server, and saving is tried again at every click. Do not reboot the app until this is gone."}]
     if rep.created and _has_securities(_db.DB_FILE):
         return [{"kind": "info", "title": "First save",
                  "body": f"There was no {rep.store.path} in {rep.store.repo} yet, so this server's ledger is "
@@ -228,7 +228,7 @@ def notices() -> "list[dict]":
                          f"across, upload it there and reboot the app; otherwise the first entry made here "
                          f"creates it."}]
     if _INTEL["error"]:
-        return [{"kind": "warning", "title": "Intel not refreshed",
-                 "body": f"The ratings and prices file (intel.db) could not be read from {rep.store.repo} "
+        return [{"kind": "warning", "title": "Ratings and prices not refreshed",
+                 "body": f"Their file, intel.db, could not be read from {rep.store.repo} "
                          f"({_INTEL['error']}); the last copy loaded is shown."}]
     return []

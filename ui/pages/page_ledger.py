@@ -128,9 +128,9 @@ def render_ledger_page() -> None:
     """Records · Ledger — the audit trail."""
     full = ledger_page()
     if full.empty:
-        render_section_header("Ledger — What Has Been Recorded?", "No transactions yet.", icon="database", accent="cyan")
+        render_section_header("Ledger — What Has Been Recorded?", icon="database", accent="cyan")
         render_empty_state("No transactions yet", "The ledger is empty.", eyebrow="Ledger",
-                           action_label="Record one under Operations → Record Transaction.",
+                           action_label="Record one under Operations · Record Transaction.",
                            go=(("record-transaction", "Record Transaction"), ("import", "Import Statement")))
         return
 

@@ -83,7 +83,7 @@ def test_a_credit_date_must_be_possible():
     assert credit_date_error(due, None, now) is None
     assert credit_date_error(due, date(2026, 11, 13), now) is None       # the last one, before a holiday
     assert "before the coupon was due" in credit_date_error(due, date(2026, 10, 1), now)
-    assert "ahead" in credit_date_error(due, date(2026, 12, 26), now)
+    assert "after today" in credit_date_error(due, date(2026, 12, 26), now)
 
 
 def test_a_coupon_not_received_is_watched_until_it_comes(open_book):

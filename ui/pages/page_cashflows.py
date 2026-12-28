@@ -39,15 +39,15 @@ from ui.theme import chart_color, chart_layout, stack_totals, style_axes
 TOOLTIPS = {
     "coupons": "Every coupon still to come on the chosen account's live positions, projected on each bond's "
                "own schedule (amortizing bonds on their declining balance), to final maturity.",
-    "principal": "Face still to be repaid — on each bond's repayment schedule where it has one (Edit Security → "
-                 "Payment terms), else at maturity.",
+    "principal": "Face still to be repaid — on each bond's repayment schedule where it has one (Records · Edit "
+                 "Security, Payment terms), else at maturity.",
     "total": "Coupons plus principal: everything the chosen account's positions are still projected to pay.",
 }
 
 #: How bonds that repay in instalments are projected (3.8.0: the 2.8.0 caveat said no schedule was stored).
 AMORT_NOTE = ("Bonds that repay in instalments: principal on their stored repayment schedule, coupons on the "
               "declining balance. A bond with repayments recorded but no schedule is projected on the pattern of "
-              "those repayments — an estimate until its schedule is entered under Edit Security → Payment terms.")
+              "those repayments — an estimate until its schedule is entered under Records · Edit Security, Payment terms.")
 
 
 #: The projection's payment types in the words the rest of the app uses (3.9.0: "Amortization" here,
@@ -75,7 +75,7 @@ def cashflow_kpis(cdf) -> list[dict]:
 
 def _answer(cdf_all) -> str:
     if cdf_all.empty:
-        return "No future cashflows to project."
+        return "No bond held is projected to pay again."
     cpn, prin, tot = cashflow_totals(cdf_all)
     _c, _p, n_tot = cashflow_totals(nearterm_cashflows(cdf_all))
     return (f"{fmt_inr_short(tot)} is projected to come in across the book — {fmt_inr_short(cpn)} of coupons "
@@ -194,8 +194,8 @@ def render_cashflows_page() -> None:
     if acct != "All":
         cdf, mcf, has_amort = coming_cashflows(acct)
     if cdf.empty:
-        render_empty_state("No future cashflows to project.",
-                           "Nothing held in this account is projected to pay again.", eyebrow="Cashflows")
+        render_empty_state("Nothing more to come",
+                           "No bond held in this account is projected to pay again.", eyebrow="Cashflows")
         return
 
     render_kpi_strip(cashflow_kpis(cdf), max_cols=3, key="cashflow-kpis")

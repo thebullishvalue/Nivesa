@@ -439,7 +439,7 @@ def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
                 late.append(f"{s['source']} (never read)")
                 continue
             if (fr["finished"] - ok).total_seconds() / 3600 > STALE_HOURS:
-                late.append(f"{s['source']} (last read {ok:%d %b})")
+                late.append(f"{s['source']} (last read {ok.astimezone():%d %b})")
         if late:
             out.append({"kind": "warning", "title": "A source is not refreshed",
                         "body": f"{', '.join(late)}: what it supplies is as of then. "

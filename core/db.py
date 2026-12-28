@@ -312,7 +312,7 @@ def validate_ledger(bond_id, conn):
       · the bond's face value per unit never falls below zero."""
     ok, acct, when = validate_ledger_chronology(bond_id, conn)
     if not ok:
-        return (f"This would cause Account **{acct}** to have negative holdings on "
+        return (f"{acct} would have sold more bonds than it held on "
                 f"{pd.to_datetime(when).strftime('%d %b %Y')}.")
     rows = conn.execute(
         "SELECT account, trade_date, transaction_type, units FROM transactions WHERE bond_id=?", (bond_id,)).fetchall()
@@ -321,7 +321,7 @@ def validate_ledger(bond_id, conn):
             held = sum(u for a, td, t, u in rows if a == acct and t in ("Buy", "Sell") and td <= d)
             if held <= 1e-9:
                 what = "a principal repayment" if tt == "Principal_Repayment" else "an interest receipt"
-                return (f"Account **{acct}** would have {what} on {pd.to_datetime(d).strftime('%d %b %Y')} "
+                return (f"{acct} would have {what} on {pd.to_datetime(d).strftime('%d %b %Y')} "
                         f"without holding the bond.")
     face = conn.execute("SELECT face_value FROM securities WHERE bond_id=?", (bond_id,)).fetchone()
     if face is not None and face[0] < -0.01:

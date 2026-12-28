@@ -225,7 +225,7 @@ def _render_groups(df, acct, scope) -> None:
     render_section_header(
         "Concentration by Group",
         "Issuers under one parent are one credit risk: a group's issuers counted together, against the same "
-        f"{CAUTION_PCT} and {DANGER_PCT} lines. Put an issuer in a group under Records → Edit Security.",
+        f"{CAUTION_PCT} and {DANGER_PCT} lines. Put an issuer in a group under Records · Edit Security.",
         icon="layers", accent="amber")
     g = named_groups(df, acct)
     if g.empty:

@@ -15,7 +15,7 @@ from core.bonds import calc_days_to_maturity
 from core.formatting import fmt_inr, fmt_pct, nice_dates
 from contextlib import contextmanager
 
-from ui.components import esc, panel, panel_foot, render_empty_state, render_sub_header
+from ui.components import esc, panel, panel_foot, plural, render_empty_state, render_sub_header
 
 
 def _safe_index(options, value, default=0):
@@ -85,9 +85,9 @@ def render_no_securities(page: str) -> None:
     """The master is empty — say so, and point at the page that fixes it."""
     render_empty_state(
         "No securities yet",
-        "The securities master is empty, so there is nothing to pick here.",
+        "The securities master is empty, so there is nothing to choose from here.",
         eyebrow=page,
-        action_label="Add one under Operations → Add Security.",
+        action_label="Add one under Operations · Add Security.",
         go=(("add-security", "Add Security"),),
     )
 
@@ -108,8 +108,8 @@ def render_no_intel(page: str) -> None:
     render_empty_state(
         "Waiting for the first collection",
         "This page reads what the collector gathers — SMEST offers and bond pages, issuer reports, the rating "
-        "agencies, NSDL. It runs twice a day (07:07 and 19:07 IST) in the data repository and has not delivered "
-        "<strong>intel.db</strong> to this server yet; the page fills after its next run. The ledger pages "
+        "agencies, NSDL. It runs every morning and evening in the data repository and has delivered "
+        "nothing to this server yet; the page fills after its next run. The ledger pages "
         "work without it.",
         eyebrow=page,
     )
@@ -120,7 +120,7 @@ def render_no_transactions(page: str) -> None:
         "No transactions yet",
         "The ledger is empty, so there is nothing to correct.",
         eyebrow=page,
-        action_label="Record one under Operations → Record Transaction.",
+        action_label="Record one under Operations · Record Transaction.",
         go=(("record-transaction", "Record Transaction"),),
     )
 
@@ -171,6 +171,18 @@ def render_deal_fields(cur: dict, settle_date=None) -> dict:
     return out
 
 
+def too_few(account: str, held: float, want: float) -> str:
+    """A sale of more bonds than the account holds (4.13.2)."""
+    return (f"{account} holds none of this bond, so none can be sold." if held < 1 else
+            f"{account} holds {plural(held, 'bond')} of this issue, so {want:,.0f} cannot be sold.")
+
+
+def too_much(account: str, owed: float, paid: float) -> str:
+    """A repayment above what the bond still owes the account (4.13.2)."""
+    return (f"{account} is owed no principal on this bond." if owed <= 0.01 else
+            f"{fmt_inr(paid)} is more than the {fmt_inr(owed)} of principal {account} is still owed on this bond.")
+
+
 def deal_problem(deal: dict, consideration: float) -> "str | None":
     """The settlement amount must be the consideration plus the accrued interest (stamp duty and rounding
     allowed: within 1%). None when it is, or when either is not given."""
@@ -179,7 +191,7 @@ def deal_problem(deal: dict, consideration: float) -> "str | None":
         return None
     expect = consideration + (accrued or 0.0)
     if abs(settle - expect) > max(10.0, 0.01 * expect):
-        return (f"Settlement amount {fmt_inr(settle)} does not match units × price {fmt_inr(consideration)}"
+        return (f"The settlement amount, {fmt_inr(settle)}, does not match units × price {fmt_inr(consideration)}"
                 + (f" + accrued {fmt_inr(accrued)}" if accrued else "") + f" = {fmt_inr(expect)}. "
                 "Check the price, the units or the contract note.")
     return None

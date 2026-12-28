@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.13.2] — 2026-12-28
+### Fixed
+- **Every refusal says what is wrong in plain words.** "Insufficient units. Available: 5, trying to sell: 10" reads "holds 5 bonds of this issue,
+  so 10 cannot be sold"; "negative holdings", "par value", "metadata" and "price deviation" are gone.
+- **The title says what did not happen**: a refused deletion or removal said "Not saved", and now says "Not deleted" or "Not removed". The line under it no
+  longer repeats the title.
+- **What was saved is said in full**: a corrected entry is named with its account, date and new amount, and a deleted one with its amount, in place
+  of "Transaction updated!" and "Transaction deleted!".
+- **If the database does not take a change**, the page says that nothing was changed and to try again; it showed the program's error alone.
+- **Policy Numbers names the field on the form**: "“Family floor” (13) is above “Family cushion” (12)", where it said family_floor.
+- **Import Statement**: when coupons were confirmed and a schedule was refused in the same press, the refusal was gone before it could be read. It stays.
+- A page is named one way everywhere, "Records · Edit Security"; one of something is no longer "1 instalments" or "1 differ"; an empty page's box no
+  longer repeats its heading, and headings have no full stop.
+- The Ratings notice gives the day of the last good read in Indian time.
+
 ## [4.13.1] — 2026-12-28
 ### Fixed
 - **No line is loose on any page.** A list with nothing in it (Tax, Watch List, Issuers, Issuer Health, Maturity, Coupons, Import

@@ -153,7 +153,7 @@ def render_tax_page() -> None:
     render_sub_header("By account")
     _table(by, _ACCT_COLS, "tax-accounts", f"{label}{who} · {plural(len(by), 'account')}", "account",
            footer=html.escape("Interest is the book's count by coupon date, not the bank's: confirm coupons under "
-                              "Operations → Coupons to use the amounts received. One marked as not received "
+                              "Operations · Coupons to use the amounts received. One marked as not received "
                               "still counts here, as interest due in the year; ask your adviser whether to leave it out. Gains: the bonds bought first count as "
                               "sold first (Positions shows gains on average cost); listed bonds held over 12 months are long-term; gains on unlisted bonds are taxed as income."))
     render_sub_header("Interest by security")

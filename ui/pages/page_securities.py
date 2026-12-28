@@ -86,9 +86,9 @@ def render_securities_page() -> None:
     """Records · Securities — the master registry."""
     secs = securities_master()
     if secs.empty:
-        render_section_header("Securities — Which Bonds Are Registered?", "No securities registered.", icon="cube")
+        render_section_header("Securities — Which Bonds Are Registered?", icon="cube")
         render_empty_state("No securities yet", "The securities master is empty.", eyebrow="Securities",
-                           action_label="Add one under Operations → Add Security.",
+                           action_label="Add one under Operations · Add Security.",
                            go=(("add-security", "Add Security"),))
         return
 

@@ -464,11 +464,15 @@ def due_note(basis: str, due: date, maturity: date) -> str:
     return "Part repayment, as recorded for the bond's other holders"
 
 
+class _Refused(sqlite3.IntegrityError):
+    """A rule of the ledger said no: its words are for the reader."""
+
+
 def record_due(rows: pd.DataFrame) -> "tuple[bool, str]":
     """Record ``rows`` (from ``due_unrecorded``) as Principal_Repayment entries in ONE transaction, in
     date order, each through the face step-down claim and the chronology check — all or nothing."""
     if rows is None or rows.empty:
-        return False, "nothing to record"
+        return False, "Nothing to record."
     rows = rows.sort_values(["due_date", "account"])
     try:
         with closing(_connect()) as conn, conn:
@@ -486,13 +490,16 @@ def record_due(rows: pd.DataFrame) -> "tuple[bool, str]":
             for bid in rows["bond_id"].unique():
                 problem = validate_ledger(bid, conn)       # the same rules every form's save keeps
                 if problem:
-                    raise sqlite3.IntegrityError(problem.replace("**", ""))
+                    raise _Refused(problem)
         n = len(rows)
         logger.info(f"Recorded {n} scheduled repayment(s)")
         return True, f"{n} repayment{'s' if n != 1 else ''} recorded"
+    except _Refused as e:
+        logger.error(f"Recording scheduled repayments refused: {e}")
+        return False, str(e)
     except sqlite3.Error as e:
         logger.error(f"Recording scheduled repayments failed: {e}")
-        return False, str(e)
+        return False, f"The database did not take it, so nothing was changed ({e}). Try again in a moment."
 
 
 def terms_conflicts(bond_id: str, issue: "date | None", maturity: date, face: float) -> "list[str]":

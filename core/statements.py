@@ -110,7 +110,7 @@ def parse_statement(data: bytes, name: str) -> pd.DataFrame:
     except ValueError:
         raise
     except Exception as e:      # an unreadable file is the user's to fix, not a crash
-        raise ValueError(f"the file could not be read ({e})") from e
+        raise ValueError(f"it does not open as an Excel or CSV file ({e})") from e
 
 
 def reconcile(rows: pd.DataFrame, account: str, today: "date | None" = None) -> pd.DataFrame:

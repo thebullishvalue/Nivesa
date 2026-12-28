@@ -85,7 +85,7 @@ def test_deleting_a_purchase_its_repayments_depend_on_is_rejected(book, apptest)
     _pick_txn(at, f"bond_id='{CEDAR}' AND account='HEMANG' AND transaction_type='Buy'")
     next(c for c in at.checkbox if c.label == "Delete this entry for good").check()
     next(b for b in at.button if b.label == "Delete transaction").click().run()
-    assert "Transaction deletion rejected. Account HEMANG would have a principal repayment on 10 Jun 2025 " \
+    assert "HEMANG would have a principal repayment on 10 Jun 2025 " \
            "without holding the bond." in _md(at)
     assert _rows(book) == before
 
@@ -97,7 +97,7 @@ def test_moving_a_purchase_after_its_repayments_is_rejected(book, apptest):
     _pick_txn(at, f"bond_id='{CEDAR}' AND account='HEMANG' AND transaction_type='Buy'")
     next(d for d in at.date_input if d.label == "Date").set_value(D(2026, 8, 1))
     next(b for b in at.button if b.label == "Update transaction").click().run()
-    assert "Transaction update rejected. Account HEMANG would have a principal repayment" in _md(at)
+    assert "HEMANG would have a principal repayment" in _md(at)
     assert _rows(book) == before
 
 
@@ -123,7 +123,7 @@ def test_edit_security_is_one_transaction(book, apptest):
     box.select(next(o for o in box.options if "Alder" in o)).run()
     next(t for t in at.text_input if t.label == "Issuer").input("Alder Finance Renamed")
     next(b for b in at.button if b.label == "Update security").click().run()
-    assert "Update failed" in _md(at)
+    assert "The database did not take it, so nothing was changed" in _md(at)
     assert core.db.db_query("SELECT issuer FROM securities WHERE bond_id=?", (fixture_book._bid(1),))["issuer"].iloc[0] \
         == "Alder Finance"                                    # the first UPDATE rolled back with the second
 

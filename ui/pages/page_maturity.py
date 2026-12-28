@@ -46,7 +46,7 @@ TOOLTIPS = {
     "due": "Principal projected to be repaid in the next twelve months — maturities and amortization — "
            "from the same projection the Cashflows page draws.",
     "matured": "Live positions past their maturity date that still carry face. Record the principal "
-               "repayment under Operations → Record Transaction to retire one.",
+               "repayment under Operations · Record Transaction to take one off the book.",
 }
 
 #: The ladder's buckets (``core.book._maturity_bucket``), for the chart footer.

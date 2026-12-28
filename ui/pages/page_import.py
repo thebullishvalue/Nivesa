@@ -70,7 +70,7 @@ def render_import_page() -> None:
         rows = parse_statement(up.getvalue(), up.name)
     except ValueError as e:
         with strip:
-            form_error(f"The statement could not be read: {e}.", "Not read")
+            form_error(f"The file is not a statement the app knows: {e}.", "Not read")
         return
     if rows.empty:
         with strip:
@@ -138,7 +138,7 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
         with form_foot("import"):
             go = st.form_submit_button("Apply", type="primary")
         if go:
-            done = []
+            done, left = [], []
             if do_c and not to_confirm.empty:
                 n = confirm_coupons([(r["bond_id"], acct, r["due_date"], r["amount"], None)
                                      for _, r in to_confirm.iterrows()], source="statement")
@@ -150,13 +150,16 @@ def render_import_preview(rec: pd.DataFrame, acct: str) -> None:
                     errors, _w = check(sched, face=float(s["face_value"]), issue=issue,
                                        maturity=pd.to_datetime(s["maturity_date"]).date(), today=date.today())
                     if errors:
-                        form_error(f"{s['issuer']} {s['isin']}: schedule not replaced — " + "; ".join(errors))
+                        left.append(f"{s['issuer']} {s['isin']}: " + "; ".join(errors))
                         continue
                     replace_schedule(bid, sched, source="statement",
                                      notes=f"from the {acct} statement, {date.today():%d %b %Y}")
                     done.append(f"{s['issuer']} schedule replaced")
             if not (do_c and len(to_confirm)) and not do_s:
-                form_error("Nothing is ticked, so nothing was applied.")
+                form_error("Nothing is ticked.", "Not applied")
+            if left:            # with something else applied the page is drawn again, and this was lost (4.13.2)
+                why = "The schedule was not replaced. " + ". ".join(left) + "."
+                set_notification(why, "error", title="Not applied") if done else form_error(why, "Not applied")
             if done:
                 set_notification("Statement applied: " + "; ".join(done) + ".", "success", "statement applied")
                 st.rerun()

@@ -86,7 +86,7 @@ def _allocation_answer(acct, totals) -> str:
     """The section's answer sentence, with the live numbers."""
     top = acct.iloc[0]
     wytc = totals['Weighted YTC']
-    earns = f"earning {fmt_pct(wytc)} to cost" if wytc > 0 else "with no solvable yield to cost"
+    earns = f"earning {fmt_pct(wytc)} to cost" if wytc > 0 else "with no yield to cost to work out"
     return (f"{fmt_inr_short(totals['Total Cost Basis'])} at cost across {plural(len(acct), 'account')} and "
             f"{plural(totals['Num Issuers'], 'issuer')}, {earns} and paying {fmt_inr_short(totals['Total Annual Coupon'])} "
             f"a year in coupons. {top['account']} carries the most: {fmt_inr_short(top['Cost'])}, "
@@ -137,7 +137,7 @@ def render_overview_page() -> None:
     acct = capital_allocation(df)
     if acct.empty:
         render_section_header("Capital Allocation", icon="layers")
-        render_empty_state("No positions with positive cost basis to display.",
+        render_empty_state("No cost left in the book",
                            "Every live position has been fully repaid at cost.", eyebrow="Capital Allocation")
     else:
         render_section_header("Capital Allocation", _allocation_answer(acct, totals), icon="layers")

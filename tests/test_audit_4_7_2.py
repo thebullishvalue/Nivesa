@@ -138,7 +138,7 @@ def test_a_bond_is_added_whole_or_not_at_all(book, apptest, table):  # noqa: F81
     with sqlite3.connect(core.db.DB_FILE) as c:
         c.execute(f"CREATE TRIGGER boom BEFORE INSERT ON {table} BEGIN SELECT RAISE(ABORT, 'disk trouble'); END")
     add()
-    assert "Security not added" in _md(at) and [count(t) for t in tables] == was
+    assert "The database did not take it, so nothing was changed" in _md(at) and [count(t) for t in tables] == was
     with sqlite3.connect(core.db.DB_FILE) as c:
         c.execute("DROP TRIGGER boom")
     add()

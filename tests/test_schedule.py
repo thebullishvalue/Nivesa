@@ -298,7 +298,7 @@ def test_add_security_fills_equal_instalments(app_book, apptest):
 def test_add_security_with_a_bad_schedule_adds_nothing(app_book, apptest):
     at = apptest().run()
     md = _add(at, "INE999J07039", lines="2027-12-15, 8000\n2028-06-15, 8000")
-    assert "Security not added — repayment schedule" in md and "more than the current face" in md
+    assert "The repayment schedule: " in md and "more than the current face" in md
     assert _bid("INE999J07039") is None
 
 
