@@ -124,7 +124,8 @@ def test_the_later_reading_stays_whichever_file_comes_last(file, tmp_path):
         c.commit()
     assert refresh.carry(str(late), str(coll)) is True
     assert _q(coll, "SELECT isin, yield FROM offer WHERE gone = 0 ORDER BY 1") == [(A, 13.0), (B, 12.0)]
-    assert _q(coll, "SELECT count(*) FROM offer")[0][0] == 4 and _q(coll, "SELECT detail FROM event") == [("news",)]
+    assert _q(coll, "SELECT count(*) FROM offer")[0][0] == 4 and _q(coll, "SELECT isin, detail FROM event") == [(None, "news")] + [
+        (A, f"{ag} A- Stable → BBB Stable — downgrade, rated 2026-11-01 (seen on SMEST)") for ag in ("CRISIL", "ICRA")]
     from intel import derive
     with closing(store.connect(str(coll))) as c:
         eff = derive.effective(c.execute("SELECT * FROM rating_obs").fetchall())
@@ -167,6 +168,9 @@ def test_a_page_missed_is_said(file, button):
     button.site[0] = Smest([(A, 12, "Monthly"), (B, 12, "Monthly")], down=[B])
     done, said = storage.refresh_offers()
     assert done and said.startswith("1 of 2 bond pages could not be read")
+    read = intel.offers_read()
+    assert storage.offers_missed(read) == said, "to whoever opens the page, also when the one who pressed has left it"
+    assert storage.offers_missed(read.replace(year=2027)) == "", "and not of another list"
 
 
 def test_two_presses_at_once_read_once(file, button):
@@ -195,14 +199,14 @@ def test_the_changes_name_the_new_the_lost_and_the_moved():
     bad = [("Price", "clean price 95.00")]
     rows = page_policy.offer_changes([_c(A, 12), _c(B, 12), _c(C, 12), _c("GONEFAIL", 12, bad), _c("SAME", 12)],
                                      [_c(A, 12.4), _c(C, 12, bad), _c(H, 13), _c("SAME", 12.001)])
-    assert [(r["isin"], r["change"]) for r in rows] == [
-        (H, "New on sale, passes"), (B, "No longer on sale"), (C, "Fails now: Price: clean price 95.00"), (A, "Yield moved")]
+    assert [(r["isin"], r["change"], r["why"]) for r in rows] == [
+        (H, "New on sale", "—"), (B, "Off sale", "—"), (C, "Fails now", "Price: clean price 95.00"), (A, "Yield moved", "—")]
     assert (rows[3]["before"], rows[3]["yield"]) == (12, 12.4)
 
 
 def test_times_read_on_the_users_clock():
     t = datetime(2026, 12, 28, 4, 19, tzinfo=timezone.utc)
-    assert page_policy._read_at(t) == "28 Dec 2026, 09:49" and page_policy._read_at(None) == "—"
+    assert page_policy._read_at(t) == "28 Dec 2026, 09:49 IST" and page_policy._read_at(None) == "—"
 
 
 def test_pick_draws_its_boxes_before_the_refresh_can_start_the_page_again():
@@ -226,3 +230,53 @@ def test_the_scheduled_collector_reads_as_before(file):
             reports.json = lambda url, r=reports: r.asked.append(url) or {}
             market.read_reports(Ctx(conn=c, fetch=reports, watch=[]), only_missing=only)
             assert len(reports.asked) == asked
+
+
+# ── where a refresh is felt ──────────────────────────────────────────────────
+def _book():
+    import pandas as pd
+    return pd.DataFrame([{"isin": H, "issuer": "HELD", "account": "HIMA", "position_face_value": 100000.0, "cost_basis": 100000.0,
+                          "accrued_interest": 0.0, "bond_id": "b", "credit_rating": "A", "maturity_date": pd.Timestamp("2028-01-01")}])
+
+
+def test_a_downgrade_seen_by_a_refresh_is_told_as_the_collector_tells_it(file, button):
+    from datetime import date
+    button.site[0] = Smest([(A, 12, "Monthly"), (H, 11, "Monthly")], grade="BB+")
+    before = intel.latest_prices(date(2026, 12, 4))[H]["clean_price"]
+    assert storage.refresh_offers()[0]
+    assert intel.live_ratings()[H]["grade"] == "BB+" and before == intel.latest_prices(date(2026, 12, 4))[H]["clean_price"] == 99.5
+    told = [n for n in intel.notices(_book(), date(2026, 12, 4)) if n["title"] == "HELD — rating"]
+    assert len(told) == 2 and "downgrade" in told[0]["body"]
+    ev = intel.events()
+    assert set(ev[ev["isin"] == H]["issuer"]) == {"HELD"}
+    storage.refresh_offers()
+    assert len(intel.events()) == len(ev), "said once"
+
+
+def test_a_late_collector_is_not_said_of_offers_read_since(file):
+    with closing(store.connect(str(file))) as c:
+        c.execute("INSERT INTO run (started, finished, status) VALUES (?, '2026-12-01T00:00:00+00:00', 'ok')", (OLD,))
+        c.commit()
+    body = next(n["body"] for n in intel.notices(_book()) if n["title"] == "Sources not refreshed")
+    assert "01 Dec 05:30 IST" in body and "SMEST's offers of 04 Dec 06:30 IST" in body
+    with closing(store.connect(str(file))) as c:
+        c.execute("UPDATE source_status SET last_ok = '2026-11-30T00:00:00+00:00'")
+        c.commit()
+    body = next(n["body"] for n in intel.notices(_book()) if n["title"] == "Sources not refreshed")
+    assert "ratings, prices and offers are as of then" in body
+
+
+def test_a_pick_is_kept_by_the_numbers_as_set_not_as_the_market_moves_them():
+    """A new list can move the least returns; a pick keyed by them left the page without a word."""
+    import inspect
+    src = inspect.getsource(page_policy.render_pick_page)
+    assert "policy.saved_params(), sort_keys" in src and "json.dumps(p," not in src
+
+
+def test_a_refused_press_is_said_beside_the_button_and_logged(file, button, monkeypatch):
+    lines = []
+    monkeypatch.setattr(storage, "said", lambda *a, **k: lines.append((a[1], k)))
+    assert storage.refresh_offers()[0] and not storage.refresh_offers()[0]
+    assert [x[0] for x in lines] == ["live", "skipped"] and lines[0][1]["took"] >= 0
+    import inspect
+    assert "say_here(" in inspect.getsource(page_policy._offers_strip)

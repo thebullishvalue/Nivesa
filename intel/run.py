@@ -32,7 +32,7 @@ import traceback
 from contextlib import closing
 from datetime import date
 
-from intel import grades, derive, store
+from intel import changes, store
 from intel.net import Blocked, Fetcher, TooSlow
 from intel.sources._match import issuer_for
 from intel.sources import Ctx, crisil, goldenpi, icra, infomerics, market, nsdl, smest
@@ -55,39 +55,6 @@ def watch_list(ledger: str) -> "list[dict]":
             "WHERE s.maturity_date >= ? AND s.isin LIKE 'IN%' GROUP BY s.isin, s.issuer",
             (date.today().isoformat(),)).fetchall()
     return [{"isin": i, "issuer": n, "legal": None, "held": 1 if (u or 0) > 0 else 0} for i, n, u in rows]
-
-
-def _effective(conn) -> dict:
-    return derive.effective(conn.execute("SELECT * FROM rating_obs").fetchall(),
-                            conn.execute("SELECT * FROM rating_action").fetchall(),
-                            dict(conn.execute("SELECT isin, issuer FROM watch").fetchall()))
-
-
-def _rating_events(conn, before: dict, after: dict, watch: "list[dict]") -> int:
-    names = {w["isin"]: w["issuer"] for w in watch}
-    n = 0
-    for isin, a in after.items():
-        b = before.get(isin)
-        if b is None:
-            continue
-        for ag, ra in a["agencies"].items():
-            rb = b["agencies"].get(ag)
-            old = (rb["grade"], rb.get("outlook") or "", rb.get("watch") or "") if rb else None
-            new = (ra["grade"], ra.get("outlook") or "", ra.get("watch") or "")
-            if old == new:
-                continue
-            fmt = lambda t: " ".join(x for x in (t[0], t[1], f"watch {t[2]}" if t[2] else "") if x)  # noqa: E731
-            when = f", rated {ra['rating_date']}" if ra.get("rating_date") else ""
-            what = f"{fmt(old)} → {fmt(new)}" if old else f"new: {fmt(new)}"
-            if old and grades.rank(new[0]) > grades.rank(old[0]):
-                what += " — downgrade"
-            elif old and grades.rank(new[0]) < grades.rank(old[0]):
-                what += " — upgrade"
-            elif new[2] == "Negative" and old and old[2] != "Negative":
-                what += " — on watch negative"
-            n += store.put_event(conn, kind="rating", isin=isin, issuer=names.get(isin), source=ra["source"],
-                                 detail=f"{ag} {what}{when} (seen on {ra['source']})")
-    return n
 
 
 def _rematch_actions(conn, issuers: "list[dict]") -> None:
@@ -121,7 +88,7 @@ def run(ledger: str, out: str, only: "set[str] | None" = None, lookback: int = 1
     conn.executemany("INSERT INTO watch (isin, issuer, legal, held) VALUES (?,?,?,?)",
                      [(w["isin"], w["issuer"], w["legal"], w["held"]) for w in watch])
     run_id = store.start_run(conn)
-    before = _effective(conn)
+    before = changes.effective(conn)
     fetch = Fetcher()
     ctx = Ctx(conn=conn, fetch=fetch, watch=watch, lookback_days=lookback)
     _rematch_actions(conn, ctx.issuers())
@@ -149,7 +116,7 @@ def run(ledger: str, out: str, only: "set[str] | None" = None, lookback: int = 1
             detail["sources"][name] = {"ok": False, "error": f"{type(e).__name__}: {e}",
                                        "trace": traceback.format_exc()[-1500:]}
         conn.commit()
-    detail["rating_changes"] = _rating_events(conn, before, _effective(conn), watch)
+    detail["rating_changes"] = changes.rating_events(conn, before, changes.effective(conn))
     detail["requests"] = fetch.count
     detail["notes"] = ctx.log[-200:]
     store.end_run(conn, run_id, "ok" if ok_any else "failed", detail)

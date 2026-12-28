@@ -140,6 +140,13 @@ _READING = boot.kept("offers being read", threading.Lock)
 #: Between two reads of SMEST's offers, and after a read that failed, in seconds.
 OFFERS_EVERY, OFFERS_AGAIN = 300, 60
 _FAILED: dict = boot.kept("offers failed", lambda: {"at": 0.0})
+#: What the last refresh could not read, and the reading it is about: said to every reader, for as long as that list shows.
+_MISSED: dict = boot.kept("offers missed", lambda: {"read": None, "note": ""})
+
+
+def offers_missed(read) -> str:
+    """What could not be read of the list read at ``read``, or nothing."""
+    return _MISSED["note"] if read and read == _MISSED["read"] else ""
 
 
 def refresh_offers() -> "tuple[bool, str]":
@@ -150,23 +157,27 @@ def refresh_offers() -> "tuple[bool, str]":
 
     from core.intel import intel_file, offers_read
     from intel import refresh
-    path, last = intel_file(), offers_read()
+    path, since = intel_file(), time.perf_counter()
     if not _READING.acquire(blocking=False):
+        said("source", "skipped", "SMEST offers", why="being read already")
         return False, "The offers are being read already. The new list shows here in a minute or two."
     try:
+        last = offers_read()             # asked for here: another reader's refresh may have ended a moment ago
         gap = (datetime.now().astimezone() - last).total_seconds() if last else OFFERS_EVERY
         if 0 <= gap < OFFERS_EVERY:
-            return False, (f"SMEST was read at {last.astimezone():%H:%M}. To go easy on its site, the next read can be made from "
-                           f"{(last + timedelta(seconds=OFFERS_EVERY + 59)).astimezone():%H:%M}.")
+            said("source", "skipped", "SMEST offers", why="read less than five minutes ago")
+            return False, (f"SMEST was read at {last.astimezone():%H:%M} IST. To go easy on its site, the next read can be made from "
+                           f"{(last + timedelta(seconds=OFFERS_EVERY + 59)).astimezone():%H:%M} IST.")
         if time.time() - _FAILED["at"] < OFFERS_AGAIN:
+            said("source", "skipped", "SMEST offers", why="did not answer a moment ago")
             return False, "SMEST did not answer a moment ago. Try again in a minute."
         try:
             got = refresh.read(path)
         except Exception as e:  # noqa: BLE001 — SMEST's side; the last list stays
             _FAILED["at"] = time.time()
-            said("source", "failed", "SMEST offers", why=type(e).__name__, instead="the last list")
+            said("source", "failed", "SMEST offers", took=time.perf_counter() - since, why=type(e).__name__, instead="the last list")
             return False, ("SMEST could not be read, so the list is still the one "
-                           + (f"of {last.astimezone():%d %b %Y, %H:%M}." if last else "from before."))
+                           + (f"of {last.astimezone():%d %b %Y, %H:%M} IST." if last else "from before.") + " Try again in a minute.")
         try:
             with _INTEL_FILE:            # onto the file as it is now: the collector's may have come in meanwhile
                 shutil.copyfile(path, path + ".part")
@@ -174,9 +185,10 @@ def refresh_offers() -> "tuple[bool, str]":
                 os.replace(path + ".part", path)
         finally:
             os.remove(got["file"])
-        said("source", "live", "SMEST offers", offers=got["offers"], pages=got["pages"], missed=got["missed"] or None)
-        return True, (f"{got['missed']} of {got['pages'] + got['missed']} bond pages could not be read; those bonds show the "
-                      "stock and ratings read before." if got["missed"] else "")
+        said("source", "live", "SMEST offers", took=time.perf_counter() - since, offers=got["offers"], pages=got["pages"], missed=got["missed"] or None)
+        _MISSED.update(read=offers_read(), note=f"{got['missed']} of {got['pages'] + got['missed']} bond pages could not be read; "
+                       "those bonds show the stock and ratings read before." if got["missed"] else "")
+        return True, _MISSED["note"]
     finally:
         _READING.release()
 

@@ -423,10 +423,13 @@ def notices(df: pd.DataFrame, today: "date | None" = None) -> "list[dict]":
                     "body": option_note(r)})
     fr = freshness()
     if fr and fr["hours"] > STALE_HOURS:
+        # 4.13.0: the offers may have been read since, by Refresh offers; and the time is India's
+        read = offers_read()
+        what = (f"other ratings and prices are as of then, SMEST's offers of {read.astimezone():%d %b %H:%M} IST."
+                if read and read > fr["finished"] else "ratings, prices and offers are as of then.")
         out.append({"kind": "warning", "title": "Sources not refreshed",
-                    "body": f"The collector last ran {fr['hours']:.0f} hours ago ({fr['finished']:%d %b %H:%M} UTC); "
-                            "ratings, prices and offers are as of then. Check the intel workflow in the data "
-                            "repository."})
+                    "body": f"The collector last ran {fr['hours']:.0f} hours ago ({fr['finished'].astimezone():%d %b %H:%M} IST); "
+                            f"{what} Check the intel workflow in the data repository."})
     elif fr:            # 4.7.2: the run was fine but one source in it has not been read for as long
         late = []
         for s in _rows("SELECT source, last_ok FROM source_status ORDER BY source"):

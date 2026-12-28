@@ -16,7 +16,7 @@ import shutil
 import time
 from contextlib import closing
 
-from intel import store
+from intel import changes, store
 from intel.net import Fetcher
 from intel.sources import Ctx, market
 
@@ -52,12 +52,14 @@ def _last_ok(conn, db: str) -> str:
 
 def carry(newer: str, into: str) -> bool:
     """Bring the market as ``newer`` read it into the file ``into``, when that is the later reading; all else in
-    ``into`` stays. False when there was nothing later to bring."""
+    ``into`` stays. A rating it moves goes to the change feed, as when the collector sees one. False when there was
+    nothing later to bring."""
     store.connect(newer).close()               # both on today's columns
     with closing(store.connect(into)) as c:
         c.execute("ATTACH ? AS src", (newer,))
         if _last_ok(c, "src") <= _last_ok(c, "main"):
             return False
+        before = changes.effective(c)
         day = c.execute("SELECT MAX(day) FROM src.offer").fetchone()[0]
         cols = "day, isin, name, price, yield, frequency, secured, date_type, to_date, sector, ratings, gone"
         c.execute("UPDATE offer SET gone = 1 WHERE day = ?", (day,))
@@ -73,5 +75,6 @@ def carry(newer: str, into: str) -> bool:
         c.execute("INSERT OR REPLACE INTO issuer_fin SELECT * FROM src.issuer_fin WHERE uuid NOT IN (SELECT uuid FROM main.issuer_report)")
         c.execute("INSERT OR IGNORE INTO issuer_report SELECT * FROM src.issuer_report")
         c.execute("INSERT OR REPLACE INTO source_status SELECT * FROM src.source_status WHERE source = ?", (market.NAME,))
+        changes.rating_events(c, before, changes.effective(c))
         c.commit()
         return True
