@@ -2874,7 +2874,8 @@
     margin-bottom: var(--s3) !important;
 }
 
-/* The offers' strip (4.13.0): its words level with its button. */
+/* The offers' strip (4.13.0): its words level with its button, its facts a line each. */
+[data-testid="stMain"] [class*="st-key-filterbar-offers"] .control-hint + .control-hint { margin-top: var(--s1) !important; }
 [class*="st-key-filterbar-offers"] [data-testid="stHorizontalBlock"] { align-items: center !important; }
 [data-testid="stMain"] [class*="st-key-filterbar-offers"] [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] .control-hint) { margin-top: 0 !important; }
 

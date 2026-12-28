@@ -186,8 +186,8 @@ def refresh_offers() -> "tuple[bool, str]":
         finally:
             os.remove(got["file"])
         said("source", "live", "SMEST offers", took=time.perf_counter() - since, offers=got["offers"], pages=got["pages"], missed=got["missed"] or None)
-        _MISSED.update(read=offers_read(), note=f"{got['missed']} of {got['pages'] + got['missed']} bond pages could not be read; "
-                       "those bonds show the stock and ratings read before." if got["missed"] else "")
+        _MISSED.update(read=offers_read(), note=f"{got['missed']} of {got['pages'] + got['missed']} bond pages not read · "
+                       "their earlier stock and ratings are kept" if got["missed"] else "")
         return True, _MISSED["note"]
     finally:
         _READING.release()

@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [4.13.0] — 2026-12-28
 ### Added
 - **Refresh offers**, on Pick and Candidates, beside the time SMEST was last read. It reads what is on sale now, with prices,
-  yields, stock and ratings, also of a bond already held when it is on the list; about two minutes when the list is full. A line says how many offers
-  there are against the read before, and Candidates lists the ones that now pass, those lost and why, and the yields that moved.
+  yields, stock and ratings, also of a bond already held when it is on the list; about two minutes when the list is full. The same box says how many
+  more or fewer there are than in the read before, and Candidates lists the ones that now pass, those lost and why, and the yields that moved.
 - A pick made before a refresh is marked as made from an earlier list until Pick is pressed again.
 - If SMEST does not answer, the last good list stays and the page says so. The next read can be made five minutes after the last.
   The ledger is not touched, and nothing is written to the data repository: after a restart the app shows the collector's list.
@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **A short list no longer takes the place of the day's.** SMEST listed 53 offers one morning and 155 that afternoon. An offer
   gone from the list is kept, marked: it is not on sale, and it still counts in the day's yields, by which the spread check
   and the level of the market are judged.
+- **No line is loose on Pick, Candidates or Policy Monitor**: what a refresh changed is in the box of its button, and what else to
+  know of a pick (how its coupon counts, money not placed, how to record it) is in the foot of its table.
 - **A pick no longer leaves the page when the market's level moves the least returns.** It stays, marked as made before.
 - Issuer Health dates its reports by when a report was read, not by the day of the offers.
 - "Sources not refreshed" gives its time in IST (it was UTC), and does not call offers old that were read since.

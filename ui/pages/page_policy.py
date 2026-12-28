@@ -222,8 +222,7 @@ def _market_line(p: dict) -> str:
 def _settings(p: dict) -> None:
     render_section_header("Policy Numbers", "Every number the policy uses, by POLICY.md section. Change one and "
                           "every page — the monitor, candidates and pick — uses it from the next run; a number "
-                          "left at POLICY.md's value is not stored.", icon="scale")
-    render_note(_market_line(p))
+                          "left at POLICY.md's value is not stored. " + _market_line(p), icon="scale")
     saved = policy.params(setting("policy") or "{}")
     # 4.0.3: what is in use, then the form that changes it, as on Ratings and Edit Security
     # 4.3.0: each by the name the form gives it, not its key in the file; the tables in a panel of their own, as
@@ -415,9 +414,18 @@ def _offers_strip(m: dict, cands: list, where: str) -> "list[dict]":
     session last pressed it on; kept from before the read, so leaving the page while it runs loses nothing."""
     from ui.storage import offers_missed, refresh_offers
     n, good = len(m["offers"]), sum(not c.fails for c in cands)
+    lines, changed = [f"SMEST read {_read_at(m['read'])} · {plural(n, 'offer')}, {good} passing"], []
+    was = st.session_state.get(_BEFORE)
+    if was and m["read"] and (not was["read"] or m["read"] > was["read"]):
+        changed = offer_changes(was["cands"], cands)
+        lines.append(f"Since {_read_at(was['read'])} · offers {_more(n, was['offers'])}, "
+                     f"passing {_more(good, sum(not c.fails for c in was['cands']))}"
+                     + (f" · {plural(len(changed), 'change')} listed under Candidates" if changed and where == "pick" else ""))
+    if gap := offers_missed(m["read"]):
+        lines.append(gap)
     with st.container(key=f"filterbar-offers-{where}"):
         with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center", gap="small"):
-            render_note(f"SMEST read {_read_at(m['read'])} · {plural(n, 'offer')}, {good} passing")
+            render_note(*lines)         # all of it in the box: said under it, it was loose on the page
             press = st.button("Refresh offers", key=f"offers-{where}",
                               help="Reads what SMEST has on sale now, with prices, stock and ratings; about two minutes. "
                                    "The ledger is not touched.")
@@ -431,17 +439,7 @@ def _offers_strip(m: dict, cands: list, where: str) -> "list[dict]":
             st.session_state[_BEFORE] = old             # nothing was read: what the press before it changed still stands
             post_notice("warning", "Offers not refreshed", note)
             say_here("warning", "Not refreshed", note)
-    was = st.session_state.get(_BEFORE)
-    gap = offers_missed(m["read"])
-    if not was or not m["read"] or (was["read"] and m["read"] <= was["read"]):
-        if gap:
-            render_note(gap)
-        return []
-    k = sum(not c.fails for c in was["cands"])
-    render_note(f"{plural(n, 'offer')} on sale, "
-                + ("as many as" if n == was["offers"] else f"{_more(n, was['offers'])} than")
-                + f" in the read of {_read_at(was['read'])}; {good} pass, {_more(good, k)}." + (f" {gap}" if gap else ""))
-    return offer_changes(was["cands"], cands)
+    return changed
 
 
 # ── Candidates ───────────────────────────────────────────────────────────────
@@ -536,11 +534,10 @@ def render_pick_page() -> None:
                                 key=f"pick-amt-{a}",
                                 help=f"Face value to buy for {a}, in steps of ₹{p['step']:g} lakh; 0 leaves the "
                                      "account out.")
-        with form_foot("pick"):
+        with form_foot("pick", "Several accounts are picked together, and never take the same stock twice."):
             go = st.form_submit_button("Pick", type="primary")
     with strip:
-        if changed := _offers_strip(market, offered, "pick"):
-            render_note(f"{plural(len(changed), 'change')} among the offers that pass, listed under Invest · Candidates.")
+        _offers_strip(market, offered, "pick")
     asks = [(a, float(st.session_state.get(f"pick-amt-{a}") or 0) * LAKH) for a in accounts]
     asks = [(a, x) for a, x in asks if x > 0]
     from ui.book import _signature
@@ -556,9 +553,6 @@ def render_pick_page() -> None:
         st.session_state["pick-result"] = (key, res, m["day"], _signature(), m["read"])
     saved = st.session_state.get("pick-result")
     if not saved or saved[0] != key:
-        render_note("Amounts are face value. With several accounts, every order of picking them is tried and the "
-                    "one that places the most, then bends the return targets least and earns the most, is kept — so they never take the same stock "
-                    "twice.")
         return
     _, res, day, made_on, read = saved
     # 4.0.0: a pick of several bonds is acted on one at a time, and each entry changes the ledger; it stays up,
@@ -570,14 +564,15 @@ def render_pick_page() -> None:
         post_notice("warning", "Made before the last change", "The ledger or the sources changed after this pick, so its "
                     "before-and-after figures are from then. Press Pick for a fresh one.")
     asked = dict(saved[0][0])
-    for r in res:
-        _render_result(r, p, day, asked.get(r.account, r.amount))
-        if (left := asked.get(r.account, r.amount) - r.amount) > 0.5:
-            render_note(_wait(df, r.account, left, p))
-    if any(r.chosen for r in res):
-        render_note("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
-                    "from the ISIN), then each buy is recorded under Operations · Record Transaction. Record them before the "
-                    "next pick for any account: a pick knows only what the ledger holds.")
+    last = next((r for r in reversed(res) if r.chosen), None)
+    for r in res:           # what else to know of a pick stands in its table's foot: under it, it was loose on the page
+        want = asked.get(r.account, r.amount)
+        notes = [_wait(df, r.account, want - r.amount, p)] if want - r.amount > 0.5 else []
+        if r is last:
+            notes.append("To act on it: a bond not yet in the ledger is added under Operations · Add Security (its terms fill "
+                         "from the ISIN), then each buy is recorded under Operations · Record Transaction. Record them before the "
+                         "next pick for any account: a pick knows only what the ledger holds.")
+        _render_result(r, p, day, want, notes)
     if res:
         _ruled(res[-1])
 
@@ -601,7 +596,7 @@ _LEG_ORDER = ("issuer", "isin", "amount", "units", "price", "cost", "yield", "co
               "stock", "ledger", "substitute")
 
 
-def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | None" = None) -> None:
+def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | None" = None, notes: "list[str] | tuple" = ()) -> None:
     pk = r.picker
     e = r.chosen
     if not e:
@@ -609,14 +604,14 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
         render_section_header(f"{r.account} — ₹{(asked or r.amount) / LAKH:g} lakh asked, nothing placed",
                               f"Nothing placed from the offers of {_day(day)}: "
                               + (f"none of the {r.tried:,} sets tried keeps every rule. The commonest reasons are below."
-                                 if r.reasons else (r.note or "no set keeps every rule.")), icon="target")
+                                 if r.reasons else " ".join([r.note or "no set keeps every rule.", *notes])), icon="target")
         if r.reasons:      # 4.3.0: a table; it had been one long sentence of percentages under the heading
             tot = sum(n for _w, n in r.reasons)
             render_table_panel(pd.DataFrame([{"why": w, "sets": n, "share": n / tot} for w, n in r.reasons[:8]]),
                                f"pick-why-{r.account}", label_col="why",
                                context=f"{r.account} · why sets fail · commonest first",
                                col_labels={"why": "Rule broken", "sets": "Sets", "share": "Of all sets"},
-                               col_format={"sets": lambda v: f"{int(v):,}", "share": lambda v: f"{v:.1%}"})
+                               col_format={"sets": lambda v: f"{int(v):,}", "share": lambda v: f"{v:.1%}"}, footer=esc(" ".join(notes)))
         return
     floor_ok = e.coupon >= pk.floor["coupon"] and e.yld >= pk.floor["yield"]
     nb = sum(len(v) for v in e.bends.values())
@@ -626,10 +621,9 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
                           f"({'passes' if floor_ok else 'fails'} the {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}% "
                           f"purchase floor), {plural(nb, 'target')} bent; chosen from {r.tried:,} sets of "
                           f"{plural(len(r.shortlist), 'passing offer')} on {_day(day)}.", icon="target")
-    if r.note:
-        render_note(r.note)
+    notes = [*([r.note] if r.note else []), *notes]
     if as_yield:
-        render_note(f"The coupon is what the bonds pay. For the purchase floor alone, a bond at {p['discount_price']:g} or less "
+        notes.insert(0, f"The coupon is what the bonds pay. For the purchase floor alone, a bond at {p['discount_price']:g} or less "
                     f"counts its yield as its coupon, which makes this pick's {e.coupon:.2f}% there.")
     from core.db import db_query
     known = set(db_query("SELECT isin FROM securities")["isin"])
@@ -666,7 +660,7 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
                                    "yield": "Yield", "coupon": "Coupon", "ely": "ELY", "cost": "Cost",
                                    "stock": "Stock", "substitute": "Substitute"},
                        col_format={"amount": fmt_inr, "position": fmt_inr, "cost": fmt_inr, "stock": fmt_inr, "price": fmt_price,
-                                   "yield": fmt_points, "coupon": fmt_points, "ely": fmt_points})
+                                   "yield": fmt_points, "coupon": fmt_points, "ely": fmt_points}, footer=esc(" ".join(notes)))
     full_f = pk._full(pk.before, e.after)
     full_a = pk._full(pk.acc_before, e.acc_after)
     rows = []

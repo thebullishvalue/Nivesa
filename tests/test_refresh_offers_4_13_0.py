@@ -167,7 +167,7 @@ def test_when_smest_does_not_answer_the_last_list_stays_and_the_page_says_so(fil
 def test_a_page_missed_is_said(file, button):
     button.site[0] = Smest([(A, 12, "Monthly"), (B, 12, "Monthly")], down=[B])
     done, said = storage.refresh_offers()
-    assert done and said.startswith("1 of 2 bond pages could not be read")
+    assert done and said.startswith("1 of 2 bond pages not read")
     read = intel.offers_read()
     assert storage.offers_missed(read) == said, "to whoever opens the page, also when the one who pressed has left it"
     assert storage.offers_missed(read.replace(year=2027)) == "", "and not of another list"
@@ -280,3 +280,12 @@ def test_a_refused_press_is_said_beside_the_button_and_logged(file, button, monk
     assert [x[0] for x in lines] == ["live", "skipped"] and lines[0][1]["took"] >= 0
     import inspect
     assert "say_here(" in inspect.getsource(page_policy._offers_strip)
+
+
+def test_nothing_of_the_refresh_is_loose_on_the_page():
+    """What changed and what was missed stood under the box, between it and the cards."""
+    import inspect
+    src = inspect.getsource(page_policy._offers_strip)
+    assert src.count("render_note(") == 1 and src.index("st.container(key=") < src.index("render_note(")
+    for page in (page_policy.render_pick_page, page_policy._render_result):
+        assert "render_note(" not in inspect.getsource(page), "what else to know of a pick is in its table's foot"

@@ -294,7 +294,7 @@ def render_control_hint(text: str) -> None:
     )
 
 
-def render_note(text: str) -> None:
+def render_note(*lines: str) -> None:
     """The one caption tier — a note under a chart, table or control.
 
     Replaces bare ``st.caption`` everywhere. Streamlit's caption renders in
@@ -304,11 +304,12 @@ def render_note(text: str) -> None:
     purpose) named for its other use, so a reader of the tab code does not
     have to know that "control hint" also means "chart footnote".
 
-    Escapes its text (Tattva 2.8.0 did not; Nivesa notes carry data).
+    Escapes its text (Tattva 2.8.0 did not; Nivesa notes carry data). Several lines are facts of one box, each broken at its dots.
     """
     from core.formatting import nice_dates
     st.markdown(
-        f'<div class="control-hint">{_glue(html_mod.escape(nice_dates(str(text))))}</div>',
+        "".join(f'<div class="control-hint">{_phrases(nice_dates(x)) if len(lines) > 1 else _glue(html_mod.escape(nice_dates(str(x))))}</div>'
+                for x in lines),
         unsafe_allow_html=True,
     )
 
