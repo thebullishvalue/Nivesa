@@ -30,7 +30,7 @@ from ui.palette import UI_CHART_HEIGHT_MEDIUM
 from ui.theme import chart_color, chart_layout, chart_rgba, stack_totals, style_axes
 
 TOOLTIPS = {
-    "cost": "What the bonds held cost, less the principal already paid back. Face value is what the issuers still owe.",
+    "cost": "What the bonds held cost, less the principal already paid back. Face outstanding is what the issuers still owe.",
     "yield": "What the money put in earns a year, worked out from every payment made and still to come, weighted by cost and "
              "stated like a coupon. A position with nothing left to receive is left out.",
     "income": "A year of coupons on the face owed today, and a twelfth of it. It falls as principal is paid back.",
@@ -45,17 +45,17 @@ def overview_kpis(totals: dict) -> list[dict]:
     formatting; a yield that cannot be solved prints "—" where 2.8.0 printed "N/A")."""
     wytc = totals['Weighted YTC']
     return [
-        {"label": "Total Invested (Cost)", "value": fmt_inr_short(totals['Total Cost Basis']),
-         "subtext": f"Face value {fmt_inr_short(totals['Total Face Value'])}", "color_class": "neutral",
+        {"label": "Total Cost", "value": fmt_inr_short(totals['Total Cost Basis']),
+         "subtext": f"Face outstanding {fmt_inr_short(totals['Total Face Value'])}", "color_class": "neutral",
          "tooltip": TOOLTIPS["cost"]},
-        {"label": "Yield to Cost (WA)", "value": fmt_pct(wytc) if wytc > 0 else "—",
+        {"label": "Yield to Cost", "value": fmt_pct(wytc) if wytc > 0 else "—",
          "subtext": f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])}" if wytc > 0
          else f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])} · no yield to work out",
          "color_class": "accent", "tooltip": TOOLTIPS["yield"]},
         {"label": "Annual Coupon Income", "value": fmt_inr_short(totals['Total Annual Coupon']),
          "subtext": f"Monthly ~{fmt_inr_short(totals['Total Annual Coupon'] / 12)}", "color_class": "success",
          "tooltip": TOOLTIPS["income"]},
-        {"label": "Weighted Duration", "value": f"{totals['Weighted Mac Duration']:.2f}y",
+        {"label": "Duration", "value": f"{totals['Weighted Mac Duration']:.2f}y",
          "subtext": f"Modified {totals['Weighted Mod Duration']:.2f}y", "color_class": "neutral",
          "tooltip": TOOLTIPS["duration"]},
         {"label": "Positions", "value": str(totals['Num Positions']),

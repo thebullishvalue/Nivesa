@@ -352,7 +352,7 @@ def test_maturity_page_shows_a_matured_position_in_amber(apptest, frozen, monkey
     at = _open(apptest, "maturity")
     md = _md(at)
     kpis = _kpi_values(md)
-    assert kpis[4] == "1" and 'class="metric-card warning"><span class="label">Matured, Unredeemed' in md
+    assert kpis[4] == "1" and 'class="metric-card warning"><span class="label">Matured, Not Repaid' in md
     assert ">Matured<" in _table_html(at)
     spec = " ".join(getattr(getattr(n, "proto", None), "spec", "") or "" for n in at.main
                     if type(n).__name__ == "UnknownElement")

@@ -98,6 +98,11 @@ def events(limit: int = 200) -> pd.DataFrame:
                               "id DESC LIMIT ?", (limit,)))
 
 
+def event_counts() -> "dict[str, int]":
+    """How many changes of each kind are logged, all of them (``events`` stops at its limit)."""
+    return {r["kind"]: int(r["n"]) for r in _rows("SELECT kind, COUNT(*) AS n FROM event GROUP BY kind")}
+
+
 def sources() -> pd.DataFrame:
     return pd.DataFrame(_rows("SELECT source, last_ok, last_try, last_error, rows FROM source_status ORDER BY source"))
 

@@ -289,12 +289,12 @@ def _top_bar(ctx: dict, *, windowed: bool = False, overview: bool = False) -> No
     names the window only on pages whose primary panel it frames."""
     bar = ctx["bar"]
     render_ticker(ctx["tape"])
-    meta = [("Yield (WA)", bar["yield"]), ("Duration", bar["duration"]), ("Positions", bar["positions"])]
+    meta = [("Yield to cost", bar["yield"]), ("Duration", bar["duration"]), ("Positions", bar["positions"])]
     if windowed:
         tf = st.session_state.get("tf_selected")
         meta.append(("Window", tf if tf in WINDOWS else "6M"))
     meta.append(("As of", bar["as_of"]))
-    render_top_bar(target=SCOPE, eyebrow="Book", value_text=bar["value"],
+    render_top_bar(target=SCOPE, eyebrow="Book at cost", value_text=bar["value"],
                    status_label=bar["chip"][0], status_tone=bar["chip"][1], meta_items=meta)
     audit = [] if _AUDIT_OK else [{"kind": "danger", "title": "Audit off",
                                    "body": "The audit trail could not be switched on; changes are not being "

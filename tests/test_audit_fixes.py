@@ -159,7 +159,7 @@ def test_positions_show_coupons_received(book, apptest):
     at = apptest().run()
     _goto(at, "positions")
     md = _md(at)
-    assert "Received ₹0.00 to date" not in md and "to date" in md
+    assert "Interest to date ₹0.00" not in md and "Interest to date ₹" in md
 
 
 def test_cashflow_notes_say_schedules_are_stored():

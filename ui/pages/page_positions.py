@@ -31,8 +31,8 @@ TOOLTIPS = {
             "instalments included. Maturity: to each bond's last date. Both are weighted by cost.",
     "yield": "What the money put in earns a year, worked out from every payment made and still to come, weighted by cost and "
              "stated like a coupon. A position with nothing left to receive is left out.",
-    "accrued": "Interest earned since the last coupon date and not yet paid. Received: every coupon since each purchase, worked out "
-               "from the bonds held on each date, less those marked as not received.",
+    "accrued": "Interest earned since the last coupon date and not yet paid. Interest to date: every coupon since each purchase, "
+               "worked out from the bonds held on each date, less those marked as not received. What you have confirmed is under Operations · Coupons.",
     "pnl": "Gain or loss on bonds sold, against their average cost, and on principal paid back beyond cost. Bonds no longer "
            "held are counted. The Tax Report counts the bonds bought first as sold first, so its figure can differ.",
 }
@@ -62,19 +62,19 @@ def positions_kpis(totals: dict, received: "float | None" = None) -> list[dict]:
         {"label": "Positions", "value": str(totals['Num Positions']),
          "subtext": f"{plural(totals['Num Issuers'], 'issuer')} · {plural(totals['Num Accounts'], 'account')}",
          "color_class": "neutral", "tooltip": TOOLTIPS["positions"]},
-        {"label": "Cost Basis", "value": fmt_inr_short(totals['Total Cost Basis']),
+        {"label": "Total Cost", "value": fmt_inr_short(totals['Total Cost Basis']),
          "subtext": f"Repaid {fmt_inr_short(totals['Total Principal Repaid'])}",
          "color_class": "neutral", "tooltip": TOOLTIPS["cost"]},
         {"label": "Face Outstanding", "value": fmt_inr_short(totals['Total Face Value']),
-         "subtext": f"Avg life {totals.get('Weighted Avg Life', 0):.2f}y · maturity {totals['Weighted Avg Maturity']:.2f}y",
+         "subtext": f"Average life {totals.get('Weighted Avg Life', 0):.2f}y · maturity {totals['Weighted Avg Maturity']:.2f}y",
          "color_class": "info",
          "tooltip": TOOLTIPS["face"]},
-        {"label": "Yield to Cost (WA)", "value": fmt_pct(wytc) if wytc > 0 else "—",
+        {"label": "Yield to Cost", "value": fmt_pct(wytc) if wytc > 0 else "—",
          "subtext": f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])}" if wytc > 0
          else f"Coupon {fmt_pct(totals['Weighted Nominal Yield'])} · no yield to work out",
          "color_class": "accent", "tooltip": TOOLTIPS["yield"]},
         {"label": "Accrued Interest", "value": fmt_inr_short(totals['Total Accrued Interest']),
-         "subtext": f"Received {fmt_inr_short(received if received is not None else totals['Total Interest Received'])} to date",
+         "subtext": f"Interest to date {fmt_inr_short(received if received is not None else totals['Total Interest Received'])}",
          "color_class": "success", "tooltip": TOOLTIPS["accrued"]},
         {"label": "Realized P&L", "value": _signed_inr_short(pnl),
          "subtext": "sales and repayments, closed positions included",

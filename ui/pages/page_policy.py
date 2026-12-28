@@ -59,6 +59,9 @@ def _pts(x) -> str:
     return fmt_points(x)
 
 
+_ELY_HELP = "The yield less what the policy sets aside a year for losses at each bond's rating: its haircut, listed under Policy Numbers."
+
+
 def render_monitor_page() -> None:
     title = "Policy Monitor — Is the Book Within Policy?"
     p, df, live, groups, book = _ctx()
@@ -84,8 +87,11 @@ def render_monitor_page() -> None:
          "color_class": "success" if min(f["coupon"], f["yield"]) >= p["family_cushion"]
          else ("warning" if ok_ret else "danger")},
         {"label": "Expected-loss yield", "value": _pts(f["ely"]), "subtext": f"target {p['ely_target']:g}%",
+         "tooltip": _ELY_HELP,
          "color_class": "success" if f["ely"] >= p["ely_target"] else "warning"},
-        {"label": "Purchase floor", "value": f"{fl['coupon']:.2f}% · {fl['yield']:.2f}%",
+        {"label": "Purchase floor", "tooltip": "The least coupon and yield a new purchase must earn, so that the family's return holds up as older bonds are "
+                    f"repaid. It never goes below {p['floor_min']:g}% or above {p['floor_max']:g}%.",
+         "value": f"{fl['coupon']:.2f}% · {fl['yield']:.2f}%",
          "subtext": f"coupon · yield; {fmt_inr_short(fl['due'])} due in {p['floor_months']} months",
          "color_class": "info"},
         {"label": "Rules broken", "value": str(len(broken)), "subtext": f"over today or in {p['forward_days']} days",
@@ -400,7 +406,7 @@ def render_health_page() -> None:
         {"label": "Fail a check", "value": str(len(bad)),
          "subtext": f"{fmt_inr_short(bad['face'].sum())} of face" if len(bad) else "profit, size, payment record",
          "color_class": "warning" if len(bad) else "success"},
-        {"label": "Reports as of", "value": _day(max((d for d in h["report_date"] if isinstance(d, str)), default=None)), "subtext": "newest report read",
+        {"label": "Newest report", "value": _day(max((d for d in h["report_date"] if isinstance(d, str)), default=None)), "subtext": "latest date on any of them",
          "color_class": "neutral"},
     ], key="health-kpis")
     render_section_header("Issuer by Issuer", "Payment record, revenue and profit after tax (₹ crore) for the last "
@@ -510,12 +516,13 @@ def render_candidates_page() -> None:
                              else "."), icon="target", accent="cyan")
     changed = _offers_strip(m, cands, "candidates")
     render_kpi_strip([
-        {"label": "Monthly offers", "value": str(len(cands)), "subtext": f"of {len(m['offers'])} on SMEST",
+        {"label": "Monthly-interest offers", "value": str(len(cands)), "subtext": f"of {len(m['offers'])} on SMEST",
          "color_class": "info"},
         {"label": "Pass every check", "value": str(len(good)), "subtext": "what Pick chooses from",
          "color_class": "success" if good else "warning"},
         {"label": "Best expected-loss yield", "value": fmt_points(best.ely if best else None),
-         "subtext": "among those that pass", "color_class": "neutral"},
+         "subtext": "among those that pass",
+         "tooltip": _ELY_HELP, "color_class": "neutral"},
         {"label": "Offers as of", "value": _day(m["day"]), "subtext": f"SMEST, read at {m['read'].astimezone():%H:%M} IST" if m["read"] else "SMEST, newest read", "color_class": "neutral"},
     ], key="cand-kpis")
     if changed:
@@ -691,10 +698,11 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
          "subtext": f"floor {pk.floor['coupon']:.2f}% · {pk.floor['yield']:.2f}%"
                     + (f"; coupon counts as {e.coupon:.2f}%" if as_yield else ""),
          "color_class": "success" if floor_ok else "danger"},
-        {"label": "Expected-loss yield", "value": fmt_points(e.ely), "subtext": "yield less rating haircut", "color_class": "info"},
+        {"label": "Expected-loss yield", "value": fmt_points(e.ely), "subtext": "yield less rating haircut",
+         "tooltip": _ELY_HELP, "color_class": "info"},
         {"label": "Cost", "value": fmt_inr_short(cost), "subtext": f"for {fmt_inr_short(r.amount)} of face, plus accrued interest",
          "color_class": "neutral"},
-        {"label": "Bends", "value": str(nb), "subtext": "targets this pick misses or worsens",
+        {"label": "Targets bent", "value": str(nb), "subtext": "missed or made worse by this pick",
          "color_class": "warning" if nb else "success"},
     ], key=f"pick-kpis-{r.account}")
     render_sub_header("Buy")
@@ -735,7 +743,7 @@ def _render_result(r: "policy.PickResult", p: dict, day: str, asked: "float | No
     bends = [{"target": n.replace("ELY", "expected-loss yield"), "order": o, "bend": "{:.2f} {}".format(*policy.bend_points(n, b, p))}
              for o, bs in sorted(e.bends.items()) for n, b in bs]
     if bends:
-        render_sub_header("Bends")
+        render_sub_header("Targets bent")
         render_table_panel(pd.DataFrame(bends)[["target", "bend", "order"]], f"pick-bends-{r.account}", label_col="target",
                            context=f"{r.account} · {plural(len(bends), 'target')} · orders 1–2 (ladder) weigh after return",
                            col_labels={"order": "Policy order", "target": "Target", "bend": "Worse by"})

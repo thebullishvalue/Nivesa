@@ -81,6 +81,7 @@ def render_watch_page() -> None:
     run = intel.last_run() if has else None
     src = intel.sources() if has else pd.DataFrame()
     ev = intel.events(300) if has else pd.DataFrame()
+    logged = intel.event_counts() if has else {}      # 4.13.6: the card had counted the 300 the table shows
     ok = int(src["last_error"].isna().sum()) if not src.empty else 0
     opts = intel.options_ahead(df, intel.OPTION_NOTICE_DAYS) if has else pd.DataFrame()
     if len(w):
@@ -96,10 +97,10 @@ def render_watch_page() -> None:
         {"label": "To watch", "value": str(len(w)),
          "subtext": f"{fmt_inr_short(w['Cost'].sum())} of cost" if len(w) else "nothing flagged",
          "color_class": "warning" if len(w) else "success"},
-        {"label": f"Calls and puts in {intel.OPTION_NOTICE_DAYS} days", "value": str(len(opts)),
-         "subtext": "listed on Maturity", "color_class": "warning" if len(opts) else "neutral"},
-        {"label": "Changes logged", "value": str(len(ev)),
-         "subtext": plural(int((ev['kind'] == 'rating').sum()), "rating move") if len(ev) else "nothing yet",
+        {"label": "Calls and puts near", "value": str(len(opts)),
+         "subtext": f"date or notice in {intel.OPTION_NOTICE_DAYS} days; see Maturity", "color_class": "warning" if len(opts) else "neutral"},
+        {"label": "Changes logged", "value": f"{sum(logged.values()):,}",
+         "subtext": plural(logged.get("rating", 0), "rating move") if logged else "nothing yet",
          "color_class": "neutral"},
         {"label": "Sources read", "value": f"{ok} of {len(src)}" if len(src) else "—",
          "subtext": f"last run {_d(run['finished'])}" if run else "no collector run yet",
@@ -112,7 +113,7 @@ def render_watch_page() -> None:
            f"confirmed {WATCH_COUPON_DAYS} days after its date, or marked as not received; a rating fixed by hand "
            f"that an agency has since changed. From the sources: an NSDL default flag, a "
            f"negative outlook or rating watch, an agency's withdrawal, a held issuer failing the policy's issuer "
-           f"checks, a call or put within {intel.OPTION_NOTICE_DAYS} days.")
+           f"checks, a call or put whose date or notice falls within {intel.OPTION_NOTICE_DAYS} days.")
     if w.empty:
         render_empty_state("Nothing to watch", "No bond held meets a watch reason. " + esc(why), eyebrow="Watch List")
     else:
@@ -124,15 +125,17 @@ def render_watch_page() -> None:
         return
     if len(ev):
         latest = _d(ev["seen"].max())
+        n_log = sum(logged.values())
         # Every kind logged is counted (the issuer-report kind had been left out), each with its own plural.
-        kinds = ", ".join(plural(int((ev["kind"] == k).sum()), w) for k, w in
+        kinds = ", ".join(plural(logged[k], w) for k, w in
                           (("rating", "rating move"), ("action", "agency action"), ("default", "default flag"),
-                           ("issuer", "issuer report change")) if (ev["kind"] == k).any())
-        render_section_header("What Changed", f"{plural(len(ev), 'change')} logged, the newest on {latest}"
+                           ("issuer", "issuer report change")) if logged.get(k))
+        render_section_header("What Changed", f"{plural(n_log, 'change')} logged, the newest on {latest}"
                               + (f": {kinds}." if kinds else "."), icon="activity")
         t = ev.assign(seen=[_d(x) for x in ev["seen"]], kind=[_KIND.get(k, k) for k in ev["kind"]])
         render_table_panel(t[["seen", "issuer", "isin", "detail", "kind", "source"]], "intel-events",
-                           context=f"CHANGE LOG · {plural(len(t), 'entry', 'entries')} · newest first",
+                           context="CHANGE LOG · " + (f"newest {len(t):,} of {n_log:,} entries" if n_log > len(t)
+                                                      else f"{plural(len(t), 'entry', 'entries')} · newest first"),
                            label_col="issuer",
                            col_labels={"seen": "Seen", "kind": "Kind", "issuer": "Issuer", "isin": "ISIN",
                                        "detail": "What", "source": "Source"})
@@ -182,12 +185,12 @@ def render_ratings_page() -> None:
     render_kpi_strip([
         {"label": "Rated from sources", "value": f"{live} of {len(t)}", "subtext": "bonds with a live rating",
          "color_class": "info"},
-        {"label": "Differ from entered", "value": str(diff), "subtext": "live rating ≠ the one entered",
+        {"label": "Differ from entered", "value": str(diff), "subtext": "live rating is not the one entered",
          "color_class": "warning" if diff else "success"},
-        {"label": "Agency action newer", "value": str(newer), "subtext": "published after the rating on file",
+        {"label": "Newer agency action", "value": str(newer), "subtext": "published after the rating on file",
          "color_class": "warning" if newer else "success"},
-        {"label": "Overrides", "value": str(over), "subtext": f"{len(old)} older than the agency's rating" if old
-         else "fixed by hand", "color_class": "warning" if old else "neutral"},
+        {"label": "Fixed by hand", "value": str(over), "subtext": f"{len(old)} older than the agency's rating" if old
+         else "rating set below, over the agencies'", "color_class": "warning" if old else "neutral"},
     ], key="rating-kpis")
     render_section_header("Bond by Bond", "The rating in use and where it comes from, what was entered, and every "
                           "agency's rating with its date; differences first.", icon="list", accent="violet")
@@ -317,8 +320,8 @@ def render_value_page() -> None:
     render_kpi_strip([
         {"label": "Market value", "value": fmt_inr_short(mv), "subtext": f"{plural(len(priced), 'position')} priced",
          "color_class": "info"},
-        {"label": "Cost of those", "value": fmt_inr_short(cost), "subtext": "cost basis", "color_class": "neutral"},
-        {"label": "Unrealized", "value": fmt_inr_short(mv - cost), "subtext": "before accrued interest",
+        {"label": "Cost of those priced", "value": fmt_inr_short(cost), "subtext": "the same positions", "color_class": "neutral"},
+        {"label": "Unrealized gain", "value": fmt_inr_short(mv - cost), "subtext": "before accrued interest",
          "color_class": "success" if mv >= cost else "danger"},
         {"label": "Not priced", "value": str(len(unpriced)), "subtext": f"no price in {max_age} days",
          "color_class": "warning" if len(unpriced) else "success"},

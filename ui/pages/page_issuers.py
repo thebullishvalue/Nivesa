@@ -66,10 +66,10 @@ def issuer_kpis(ir, totals: dict) -> list[dict]:
          "color_class": "neutral", "tooltip": TOOLTIPS["issuers"]},
         {"label": "Largest Issuer", "value": fmt_pct(top['Wt']), "subtext": str(top['issuer']),
          "color_class": _TONE[concentration_tier(top['Wt'])], "tooltip": TOOLTIPS["largest"]},
-        {"label": "Top-5 Share", "value": fmt_pct(top_share(ir, 5)), "subtext": "the five heaviest issuers",
+        {"label": "Five Largest Issuers", "value": fmt_pct(top_share(ir, 5)), "subtext": "their share of cost, together",
          "color_class": "neutral", "tooltip": TOOLTIPS["top5"]},
-        {"label": f"At or Above {CAUTION_PCT}", "value": str(n_line),
-         "subtext": f"{n_danger} at or above {DANGER_PCT}",
+        {"label": f"Issuers at {CAUTION_PCT} or More", "value": str(n_line),
+         "subtext": f"{n_danger} at {DANGER_PCT} or more",
          "color_class": "danger" if n_danger else "warning" if n_line else "success", "tooltip": TOOLTIPS["lines"]},
     ]
 

@@ -71,20 +71,20 @@ def maturity_kpis(df, totals: dict) -> list[dict]:
     _mat_df, buckets = maturity_ladder(df)
     matured_face = float(buckets.loc["Matured", "Face"]) if "Matured" in buckets.index else 0.0
     return [
-        {"label": "Weighted Duration", "value": f"{totals['Weighted Mac Duration']:.2f}y",
+        {"label": "Duration", "value": f"{totals['Weighted Mac Duration']:.2f}y",
          "subtext": f"Modified {totals['Weighted Mod Duration']:.2f}y", "color_class": "neutral",
          "tooltip": TOOLTIPS["duration"]},
-        {"label": "Avg Life", "value": f"{totals['Weighted Avg Life']:.2f}y",
+        {"label": "Average Life", "value": f"{totals['Weighted Avg Life']:.2f}y",
          "subtext": f"final maturity {totals['Weighted Avg Maturity']:.2f}y", "color_class": "neutral",
          "tooltip": TOOLTIPS["maturity"]},
         {"label": "Next Maturity", "value": nxt_value, "subtext": nxt_sub, "color_class": "info",
          "tooltip": TOOLTIPS["next"]},
-        {"label": "Principal Due in 12M", "value": fmt_inr_short(prin12),
+        {"label": "Principal Due in 12 Months", "value": fmt_inr_short(prin12),
          "subtext": f"{fmt_pct(prin12 / face if face > 0 else 0)} of face outstanding", "color_class": "info",
          "tooltip": TOOLTIPS["due"]},
-        {"label": "Matured, Unredeemed", "value": str(n_matured),
+        {"label": "Matured, Not Repaid", "value": str(n_matured),
          "subtext": (f"{fmt_inr_short(matured_face)} of face still on the book" if n_matured
-                     else "every matured bond is retired"),
+                     else "no matured bond still owes principal"),
          "color_class": "warning" if n_matured else "success", "tooltip": TOOLTIPS["matured"]},
     ]
 
@@ -93,7 +93,7 @@ def _answer(df, totals) -> str:
     cdf, _mcf, _amort = coming_cashflows()
     prin12 = cashflow_totals(nearterm_cashflows(cdf))[1] if not cdf.empty else 0.0
     face = totals['Total Face Value']
-    out = (f"Weighted duration {totals['Weighted Mac Duration']:.2f}y against an average life of "
+    out = (f"Duration {totals['Weighted Mac Duration']:.2f}y against an average life of "
            f"{totals['Weighted Avg Life']:.2f}y (final maturity {totals['Weighted Avg Maturity']:.2f}y). "
            f"{fmt_inr_short(prin12)} of principal comes back in the next "
            f"twelve months ({fmt_pct(prin12 / face if face > 0 else 0)} of face)")

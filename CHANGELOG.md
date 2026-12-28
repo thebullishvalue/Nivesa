@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.13.6] — 2026-12-28
+### Fixed
+- **Every card says what its figure is.** Each label was read against the code behind it. These were not so:
+  - "Calls and puts in 30 days" on Watch also counted options months away whose notice date is near: "Calls and puts near", by date or notice;
+  - "Changes logged" stopped at the 300 the table shows, and so did the heading above it: both count every one, and a table cut short says so;
+  - "Received … to date" on Positions is interest worked out, not confirmed: "Interest to date". Coupons has what was confirmed.
+- **The figure at the head of every page has a name**: "Book at cost". It had none.
+- One figure, one name: the book's cost is "Total Cost" on Overview and Positions, which had "Total Invested (Cost)" and "Cost Basis", and
+  duration is "Duration" everywhere.
+- "(WA)", "CF", "12M", "Avg", "Top-5", "Unredeemed" and "Overrides" are written out. "Reports as of" is "Newest report", as older ones are counted too.
+### Added
+- A note on the expected-loss yield and purchase floor cards.
+
 ## [4.13.5] — 2026-12-28
 ### Fixed
 - **Every column heading says what is under it.** Each was read against the code that fills it. No figure changed.

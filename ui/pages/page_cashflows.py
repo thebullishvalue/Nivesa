@@ -4,7 +4,7 @@ Nivesa — Analytics · Cashflows: what comes in, and when?
 Reading order (Tattva's house grammar): ANSWER → ANCHOR → EVIDENCE → DETAIL.
   1. The answer for the whole book, with live numbers.
   2. The Account filter (2.8.0's "Filter by Account") — it sits ABOVE the KPI strip because, as in 2.8.0,
-     the three cards (Future Coupons · Principal Due · Total Future CF) are the chosen account's; the
+     the three cards (Coupons to Come · Principal to Come · Total to Come) are the chosen account's; the
      chart and the nearterm table below it follow the same choice.
   3. Month by Month — the projected monthly cashflows, coupon (emerald) stacked under principal (cyan).
      The window control in the panel header is a FORWARD horizon (3M/6M/1Y/2Y/ALL counted from this
@@ -64,13 +64,13 @@ def cashflow_kpis(cdf) -> list[dict]:
     n_cpn, n_prin, _n_tot = cashflow_totals(nearterm_cashflows(cdf))
     last = cdf['date'].max()
     return [
-        {"label": "Future Coupons", "value": fmt_inr_short(cpn),
+        {"label": "Coupons to Come", "value": fmt_inr_short(cpn),
          "subtext": f"Next 12 months {fmt_inr_short(n_cpn)}", "color_class": "success",
          "tooltip": TOOLTIPS["coupons"]},
-        {"label": "Principal Due", "value": fmt_inr_short(prin),
+        {"label": "Principal to Come", "value": fmt_inr_short(prin),
          "subtext": f"Next 12 months {fmt_inr_short(n_prin)}", "color_class": "info",
          "tooltip": TOOLTIPS["principal"]},
-        {"label": "Total Future CF", "value": fmt_inr_short(tot),
+        {"label": "Total to Come", "value": fmt_inr_short(tot),
          "subtext": f"Last payment {last:%d %b %Y}", "color_class": "neutral", "tooltip": TOOLTIPS["total"]},
     ]
 
