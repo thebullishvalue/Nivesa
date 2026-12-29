@@ -1,6 +1,8 @@
 # Nivesa — production Streamlit settings.
 
 [server]
+# A page is mostly text and shrinks to a quarter on the way. Off by default in Streamlit.
+enableWebsocketCompression = true
 # boot.py reads changed code itself, all at once. Streamlit's own way (unload every module at each changed file,
 # whoever is reading them) broke pages during an update, so it watches the page's script only.
 folderWatchBlacklist = ["**"]
@@ -37,14 +39,15 @@ magicEnabled = false
 #
 # With ONE section Streamlit takes the other branch — a single "Custom Theme"
 # for every viewer, whatever their OS — so the native layer is a known, fixed
-# state. It is the dark ramp because ui/theme.css is built Slate-first and
-# ui.theme.LIGHT_TOKENS reclaims the natives for Paper; controls that paint
-# themselves from Streamlit's theme are painted from OUR tokens in theme.css.
-# Same fix as Pragyam, Samhita and Swing. If you add a widget that paints itself
-# from Streamlit's theme, claim it in CSS — do not add a section back here.
+# state. It is Paper, the first-run appearance, so that the app opens light: the
+# dark ramp that stood here was drawn first, a black screen before a light page.
+# What Streamlit paints from its own theme is painted from OUR tokens in
+# theme.css for both appearances. If you add a widget that paints itself from
+# Streamlit's theme, claim it in CSS and look at it on Slate; do not add a
+# section back here.
 [theme]
-base = "dark"
-primaryColor = "#9DBDF9"
-backgroundColor = "#0D1015"
-secondaryBackgroundColor = "#1C2025"
-textColor = "#E1E7F0"
+base = "light"
+primaryColor = "#4A7DBE"
+backgroundColor = "#EBEEF1"
+secondaryBackgroundColor = "#F3F5F8"
+textColor = "#141920"

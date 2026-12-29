@@ -135,6 +135,11 @@ def theme_choice() -> str:
     return choice if choice in APPEARANCES else kept_appearance(APPEARANCES)
 
 
+def _choose_appearance() -> None:
+    """Runs before the page does, so the press draws it once. Stored after the control was read, it was drawn twice."""
+    st.session_state[_THEME_CHOICE] = st.session_state["theme_mode"]
+
+
 def _render_appearance_control() -> None:
     """The theme switch — LAST control in the rail, pinned to its foot by CSS
     (``.st-key-appearance``). Rendered exactly once per run."""
@@ -142,7 +147,7 @@ def _render_appearance_control() -> None:
         st.markdown('<div class="sidebar-title">Appearance</div>', unsafe_allow_html=True)
         mode = st.segmented_control(
             "Appearance", list(APPEARANCES), key="theme_mode",
-            on_change=one_stays("theme_mode", theme_choice()), label_visibility="collapsed",
+            on_change=one_stays("theme_mode", theme_choice(), _choose_appearance), label_visibility="collapsed",
             help="Slate is dark, for working. Paper is light, for reading and printing.",
         )
         # Mirror the widget into the DURABLE key and rerun, so the stylesheet at the top of

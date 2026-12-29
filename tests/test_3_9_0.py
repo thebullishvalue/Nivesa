@@ -250,7 +250,7 @@ def test_deleting_the_repayment_that_took_a_step_puts_the_step_back(book, apptes
         next(c for c in at.checkbox if c.label == "Delete this entry for good").check()
         next(b for b in at.button if b.label == "Delete transaction").click().run()
         assert not at.exception, [e.message for e in at.exception]
-        assert "deleted" in _md(at)
+        assert "is out of the ledger" in _md(at)
 
     delete("Principal Repayment")
     # HEMANG still held it that day: the face is back up and the instalment is due again

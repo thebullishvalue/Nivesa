@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.15.0] — 2026-12-29
+### Changed
+- **A page changes in one cut.** Each change went through an empty screen, with the footer thrown up it and the parts of the new page
+  arriving one by one; the appearance changed in as many stages. Now the old picture stays until the new one is drawn,
+  then gives way to it. Nothing fades or slides.
+- **The menu marks a page at the press,** not when the server answers.
+- **Nothing is washed out while it works.** A slow press faded the page to a third and back. It stays as it is; work past half a second
+  is said by one still line at the top edge.
+- **The first picture is light.** The app opened white, then black, then light.
+- **A chart costs the browser far less to draw.** Some of the stylesheet's rules made it re-read the whole page for every label.
+  They are written another way and look the same.
+- **The appearance is changed by one drawing of the page.** Each press drew it twice, first in the old colours.
+- **Less is sent.** The stylesheet goes without its notes, near half of it, and what the server sends is compressed.
+### Fixed
+- **A number being typed is not covered** by "Press Enter to submit form".
+
 ## [4.14.1] — 2026-12-29
 ### Changed
 - **The band at the top shows more than one thing.** Beside the book at cost it now gives the yield to cost.

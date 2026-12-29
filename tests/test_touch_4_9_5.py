@@ -99,7 +99,7 @@ def test_the_chosen_window_tapped_again_stays_chosen():
 
 def test_the_menu_button_stands_on_a_bar_of_its_own():
     """4.10.1: it lay on the page. The bar is painted with a colour that exists, and is not drawn on paper."""
-    rule = re.search(r'stExpandSidebarButton[^{}]*\[data-testid="stHeader"\] \{ ([^}]*)\}', CSS)[1]
+    rule = re.search(r'aria-expanded="false"\] ~ \* \[data-testid="stHeader"\] \{ ([^}]*)\}', CSS)[1]
     name = re.search(r"background: var\((--[\w-]+)\)", rule)[1]
     assert f"{name}:" in CSS and "height: 52px" in rule
 
