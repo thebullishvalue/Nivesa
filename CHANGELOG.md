@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.14.1] — 2026-12-29
+### Changed
+- **The band at the top shows more than one thing.** Beside the book at cost it now gives the yield to cost.
+  On a phone they stand on two short lines.
+### Fixed
+- **The footer stays in one place.** It stood wherever the page ended, so on a short page it was part way up the screen. It now
+  rests at the bottom of the screen there, and at the end of a longer page.
+
 ## [4.14.0] — 2026-12-29
 ### Added
 - **The band at the top says where you are.** With the sidebar folded it was empty. It gives the page's name, and once the

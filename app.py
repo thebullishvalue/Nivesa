@@ -295,7 +295,8 @@ def _top_bar(ctx: dict, *, windowed: bool = False, overview: bool = False) -> No
         meta.append(("Window", tf if tf in WINDOWS else "6M"))
     meta.append(("As of", bar["as_of"]))
     render_top_bar(target=SCOPE, eyebrow="Book at cost", value_text=bar["value"],
-                   status_label=bar["chip"][0], status_tone=bar["chip"][1], meta_items=meta)
+                   status_label=bar["chip"][0], status_tone=bar["chip"][1], meta_items=meta,
+                   band={"Yield to cost": ""}, band_keep=True)
     audit = [] if _AUDIT_OK else [{"kind": "danger", "title": "Audit off",
                                    "body": "The audit trail could not be switched on; changes are not being "
                                            "recorded. See the log."}]
