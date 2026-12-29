@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.13.9] — 2026-12-29
+### Fixed
+- **The name at the top of the sidebar has one shape in every app of the family:** the name, then one line under it. That
+  line was in wide capitals, broke in two on most sidebars, and came within 5px of the « button. It now gives the
+  name in its own script and what the app is; on a tablet's narrow sidebar, the script alone.
+- **The « is in the middle of its button.**
+
 ## [4.13.8] — 2026-12-28
 ### Fixed
 - **The note behind the small ? on a card is whole on a tablet and a desk too.** 4.13.4 cured the phone alone: the first card's note still ran
