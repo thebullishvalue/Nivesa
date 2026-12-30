@@ -21,9 +21,9 @@ def drawn(monkeypatch):
 
 
 def test_appearance_is_the_one_kept_and_nothing_else(monkeypatch):
-    for kept, want in (("Slate", "Slate"), ("Paper", "Paper"), ("", "Paper"), ("<script>", "Paper")):
+    for kept, want in (("Slate", "Slate"), ("Paper", "Paper"), ("", "Slate"), ("<script>", "Slate")):
         monkeypatch.setattr(theme, "kept_choice", lambda name, k=kept: k)
-        assert theme.kept_appearance(("Paper", "Slate")) == want
+        assert theme.kept_appearance(("Slate", "Paper")) == want
 
 
 def test_a_kept_choice_cannot_carry_script(monkeypatch):

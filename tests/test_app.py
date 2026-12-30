@@ -104,7 +104,7 @@ def test_navigation_registry_is_the_specified_order():
     assert [p[3] for p in app_module.PAGES] == list(FIRST_HEADER)
     windowed = {p[3] for p in app_module.PAGES if p[5]}
     assert windowed == {"cashflows", "ledger"}
-    assert app_module.APPEARANCES == ("Paper", "Slate")
+    assert app_module.APPEARANCES == ("Slate", "Paper")
 
 
 def test_every_page_renders_under_the_shell(apptest):

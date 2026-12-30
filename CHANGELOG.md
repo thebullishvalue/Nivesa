@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.16.0] — 2026-12-30
+### Changed
+- **The app opens in Slate.** It is the default in every app of the family, first on the switch, and what the browser draws before the page.
+  Paper is one press away and stays chosen in the browser that chose it.
+- **The look an earlier version kept is not used.** The old default was written down for everyone, chosen or not, and
+  would have hidden the new one. Whoever wants Paper chooses it once more.
+
+### Fixed
+- **A number box's − and + are seen in both looks when they are off,** at the end of the box's range. They took their
+  colour from the browser's own theme and were lost on the look that theme is not. A heatmap's ticks and
+  the loading ring took theirs there too.
+
 ## [4.15.0] — 2026-12-29
 ### Changed
 - **A page changes in one cut.** Each change went through an empty screen, with the footer thrown up it and the parts of the new page

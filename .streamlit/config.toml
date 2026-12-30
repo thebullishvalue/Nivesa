@@ -39,15 +39,15 @@ magicEnabled = false
 #
 # With ONE section Streamlit takes the other branch — a single "Custom Theme"
 # for every viewer, whatever their OS — so the native layer is a known, fixed
-# state. It is Paper, the first-run appearance, so that the app opens light: the
-# dark ramp that stood here was drawn first, a black screen before a light page.
+# state. It is Slate, the first-run appearance, so that the app opens dark: with
+# Paper's colours here a white screen would be drawn first, before a dark page.
 # What Streamlit paints from its own theme is painted from OUR tokens in
 # theme.css for both appearances. If you add a widget that paints itself from
-# Streamlit's theme, claim it in CSS and look at it on Slate; do not add a
+# Streamlit's theme, claim it in CSS and look at it on Paper; do not add a
 # section back here.
 [theme]
-base = "light"
+base = "dark"
 primaryColor = "#4A7DBE"
-backgroundColor = "#EBEEF1"
-secondaryBackgroundColor = "#F3F5F8"
-textColor = "#141920"
+backgroundColor = "#0D1015"
+secondaryBackgroundColor = "#1C2025"
+textColor = "#E1E7F0"

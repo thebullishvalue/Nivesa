@@ -1536,8 +1536,8 @@
 [data-testid="stSidebarNavLink"] svg { width: 15px; height: 15px; opacity: 0.85; }
 [data-testid="stSidebarNavLink"][aria-current="page"] svg { opacity: 1; color: var(--accent); }
 /* The LABEL inside each link, for BOTH appearances. Streamlit paints the
-   span/p inside the anchor from its own static theme (config.toml), which is
-   light-based because Paper is the default — so under Slate the page names
+   span/p inside the anchor from its own static theme (config.toml), which
+   names one look only — when that was Paper, under Slate the page names
    rendered as near-black ink on the graphite rail, all but invisible (Tattva
    2.8.0 claimed these only in LIGHT_TOKENS, i.e. only for Paper). Naming the
    inner text here, from the tokens, makes the token swap carry them in both. */
@@ -3828,6 +3828,10 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
 }
 [data-testid="stNumberInputContainer"] button:hover:not(:disabled) { background: var(--surface-2) !important; color: var(--ink) !important; }
 [data-testid="stNumberInputContainer"] button:disabled { color: var(--ink-quaternary) !important; opacity: 0.5 !important; }
+/* Streamlit colours these itself, for the one look config.toml names: on the other they were lost, or too strong. */
+[data-testid="stNumberInputContainer"] button:disabled :is(svg, path) { color: inherit !important; fill: currentColor !important; }
+.js-plotly-plot :is(path.xtick, path.ytick) { stroke: var(--line) !important; }
+[data-testid="stSpinnerIcon"] { border-color: var(--accent) var(--line) var(--line) !important; }
 
 /* A multi-select's chosen values: quiet chips, the value face. */
 [data-testid="stMultiSelect"] [data-baseweb="tag"] {

@@ -124,8 +124,8 @@ LIGHT_TOKENS = """
 
 /* ── Reclaiming Streamlit's own natives ──────────────────────────────────
    `.streamlit/config.toml` is a STATIC config — it cannot follow a runtime
-   theme switch. It is light-based (Paper is the default), but these rules
-   were written when it was dark-based, and they still claim Streamlit's
+   theme switch. It is dark-based (Slate is the default), so these rules
+   claim Streamlit's
    natives explicitly for Paper so the light appearance never depends on which
    base the static file happens to declare. The navigation labels are themed
    in theme.css for BOTH appearances (the Slate half was missing in Tattva
@@ -766,7 +766,8 @@ _TURN_GUARD_JS = (  # no double quotes or backslashes: it is embedded in a strin
 # ── What this browser last chose ─────────────────────────────────────────────
 # A refresh starts a new session, which used to bring back Paper whatever had been chosen. The choice is a cookie of the
 # app's own page. Nothing private goes in one: a name is kept as a short code (see the caller).
-_KEPT_APPEARANCE = "parivar_appearance"
+#: Not the "parivar_appearance" of before 30 Dec 2026: that one was written for everyone, chosen or not, and said Paper.
+_KEPT_APPEARANCE = "parivar_look"
 
 
 def kept_choice(name: str) -> str:

@@ -356,7 +356,7 @@ def test_maturity_page_shows_a_matured_position_in_amber(apptest, frozen, monkey
     assert ">Matured<" in _table_html(at)
     spec = " ".join(getattr(getattr(n, "proto", None), "spec", "") or "" for n in at.main
                     if type(n).__name__ == "UnknownElement")
-    assert '"Matured"' in spec and "#664A00" in spec          # Paper's amber, resolved at render
+    assert '"Matured"' in spec and "#F0C766" in spec          # Slate's amber (the default look), resolved at render
 
 
 @pytest.mark.parametrize("url", list(PAGES))
