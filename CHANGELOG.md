@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [4.16.1] — 2026-12-31
+### Fixed
+- **The calendar's empty squares are empty again.** The days before the 1st and after the month's last were each drawn in a
+  blue box, from 29 December. Only the highlighted day has a ring now.
+
 ## [4.16.0] — 2026-12-30
 ### Changed
 - **The app opens in Slate.** It is the default in every app of the family, first on the switch, and what the browser draws before the page.
